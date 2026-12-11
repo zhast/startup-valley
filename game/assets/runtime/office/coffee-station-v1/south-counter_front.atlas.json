@@ -1,0 +1,11 @@
+{
+  "image": "south-counter_front.png",
+  "frames": {
+    "south-counter_front": {
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 256
+    }
+  }
+}

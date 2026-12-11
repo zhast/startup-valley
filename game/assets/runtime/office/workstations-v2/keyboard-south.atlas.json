@@ -1,0 +1,11 @@
+{
+  "image": "keyboard-south.png",
+  "frames": {
+    "keyboard-south": {
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 224
+    }
+  }
+}

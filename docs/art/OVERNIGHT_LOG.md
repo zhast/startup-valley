@@ -51,3 +51,15 @@ References: `docs/art/reference/cayden-seaside-scene.jpg`, `docs/art/reference/c
 - **`concepts/office-town-characters-sheet.png` (Portrait regions)** — Updated Founder/Mina/Theo portrait regions from `golden-roster.png` (32-color snapped) so sidebar TEAM rail matches new style while keeping `test_character_portraits.gd` at 0 failures! **ACCEPTED (9.0/10)**.
 - **Bug caught & fixed**: `validate_project.gd` caught static row-1 col-0/1 back-idle frames; updated `tools/pack_character_sheet.py` to preserve subtle torso breathing while keeping 0px outer silhouette jitter.
 - **Playtest Round 2B**: `validate_project.gd` PASS, `run_all.gd` PASS, `test_character_portraits.gd` 0 failures, captured in `docs/art/playtest/round2b/`.
+
+### Phase 1 — Batch 3: Core Office & Courtyard Furniture (11 Families, 29 Runtime Layers)
+- **`workstations-v2/` (desk-south-rear/front, chair-south/north, monitor-south with brass lamp & mug, keyboard/mouse)** — 4 variants generated (`ws_desk_v1`/`v2`, `ws_chair_v1`, `ws_monitor_kit_v1`). QA PASS. **ACCEPTED (9.0/10)**.
+- **`coffee-station-v1/` (south espresso bar counter)** — 2 variants (`coffee_station_v1`/`v2`); winner `v1`. QA PASS. **ACCEPTED (9.2/10)**.
+- **`archive-v1/` (south walnut glass-front bookshelf)** — 2 variants (`archive_cabinet_v1`/`v2`); winner `v1` with trailing vine. QA PASS. **ACCEPTED (9.2/10)**.
+- **`approval-console-v1/` (south dual teal-screen console)** — 2 variants (`approval_console_v1`/`v2`); winner `v1`. QA PASS. **ACCEPTED (9.0/10)**.
+- **`collaboration-cluster-v2/` (south sticky-note oak meeting table)** — 2 variants (`collab_table_v1`/`v2`); winner `v1`. QA PASS. **ACCEPTED (9.1/10)**.
+- **`research-bench-v1/` & `prototype-bench-v1/` (corkboard research desk & pegboard oscilloscope bench)** — 2 variants; both crisp & detailed. QA PASS. **ACCEPTED (9.3/10)**.
+- **`cozy-furniture-v1/` (`cafe-table-south`, `cafe-chair-south`, `phone-booth-south`)** — 4 variants; winners `cafe_table_v1`, `cafe_chair_v1`, `phone_booth_v1`. QA PASS. **ACCEPTED (9.1/10)**.
+- **`furnishing-library/broadleaf_planter/`, `compact_desk/`, `shared_workbench/`** — Terracotta split-leaf monstera planter (canopy on `z=+5` foreground layer), oak compact desk, blueprint shared workbench. QA PASS. **ACCEPTED (9.0/10)**.
+- **Sync tool added**: Created `tools/sync_furniture_bounds.py` to synchronize `content_bounds`, `visual_bounds`, and `hit_bounds` in `furniture_catalog.json` & `furnishing_catalog.json` with exact `OfficeLayout` math.
+- **Playtest Round 3**: `validate_project.gd` PASS, `run_all.gd` PASS, all 5 scenes captured in `docs/art/playtest/round3/` (avg 8.2–8.5/10 across all scenes!).

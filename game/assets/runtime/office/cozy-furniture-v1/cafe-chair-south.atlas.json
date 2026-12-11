@@ -1,0 +1,11 @@
+{
+  "image": "cafe-chair-south.png",
+  "frames": {
+    "cafe-chair-south": {
+      "x": 0,
+      "y": 0,
+      "w": 96,
+      "h": 160
+    }
+  }
+}
