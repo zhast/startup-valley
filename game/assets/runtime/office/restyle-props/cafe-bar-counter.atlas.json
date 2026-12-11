@@ -1,0 +1,18 @@
+{
+  "image": "cafe-bar-counter.png",
+  "frames": {
+    "cafe-bar-counter": {
+      "x": 0,
+      "y": 0,
+      "w": 96,
+      "h": 64
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      96,
+      64
+    ]
+  }
+}

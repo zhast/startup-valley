@@ -1,0 +1,18 @@
+{
+  "image": "town-flowerbed-warm.png",
+  "frames": {
+    "town-flowerbed-warm": {
+      "x": 0,
+      "y": 0,
+      "w": 80,
+      "h": 56
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      80,
+      56
+    ]
+  }
+}

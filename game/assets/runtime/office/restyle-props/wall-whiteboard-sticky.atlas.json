@@ -1,0 +1,18 @@
+{
+  "image": "wall-whiteboard-sticky.png",
+  "frames": {
+    "wall-whiteboard-sticky": {
+      "x": 0,
+      "y": 0,
+      "w": 88,
+      "h": 56
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      88,
+      56
+    ]
+  }
+}

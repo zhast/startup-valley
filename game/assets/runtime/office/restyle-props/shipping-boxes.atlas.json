@@ -1,0 +1,18 @@
+{
+  "image": "shipping-boxes.png",
+  "frames": {
+    "shipping-boxes": {
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 56
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      64,
+      56
+    ]
+  }
+}

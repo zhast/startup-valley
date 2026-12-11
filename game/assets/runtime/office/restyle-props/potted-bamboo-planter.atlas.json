@@ -1,0 +1,18 @@
+{
+  "image": "potted-bamboo-planter.png",
+  "frames": {
+    "potted-bamboo-planter": {
+      "x": 0,
+      "y": 0,
+      "w": 56,
+      "h": 96
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      56,
+      96
+    ]
+  }
+}

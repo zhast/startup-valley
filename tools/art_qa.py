@@ -202,8 +202,8 @@ def run_qa(args: argparse.Namespace) -> int:
     if args.character:
         char_ok, char_errs, char_stats = check_character_sheet(
             rgba,
-            cell_w=args.cell_w,
-            cell_h=args.cell_h,
+            cell_w=args.cell_w or 48,
+            cell_h=args.cell_h or 80,
             expected_cols=args.cols,
             expected_rows=args.rows,
             min_height=args.min_char_height,
@@ -218,9 +218,13 @@ def run_qa(args: argparse.Namespace) -> int:
         # Generic animated sprite sheet check (horizontal strip or grid)
         cw = args.cell_w or (w // args.frames)
         ch = args.cell_h or h
-        cols = w // cw
-        rows = h // ch
-        total = cols * rows
+        if cw <= 0 or ch <= 0 or w % cw != 0 or h % ch != 0:
+            errors.append(f"sheet {w}x{h} not cleanly divisible by frame cell {cw}x{ch}")
+            cols, rows, total = 0, 0, 0
+        else:
+            cols = w // cw
+            rows = h // ch
+            total = cols * rows
         if total != args.frames:
             errors.append(f"wrong frame count: got {total}, expected {args.frames}")
         empty = []
@@ -250,10 +254,10 @@ def main() -> None:
     p.add_argument("--width", type=int, default=0)
     p.add_argument("--height", type=int, default=0)
     p.add_argument("--allow-off-palette-pct", type=float, default=0.0)
-    p.add_argument("--allow-partial-alpha", action="store_true")
+    p.add_argument("--allow-partial-alpha", "--allow-translucent", dest="allow_partial_alpha", action="store_true")
     p.add_argument("--character", action="store_true", help="Run character sheet QA (height, foot line, idle jitter)")
-    p.add_argument("--cell-w", type=int, default=48)
-    p.add_argument("--cell-h", type=int, default=80)
+    p.add_argument("--cell-w", type=int, default=0)
+    p.add_argument("--cell-h", type=int, default=0)
     p.add_argument("--cols", type=int, default=6)
     p.add_argument("--rows", type=int, default=4)
     p.add_argument("--frames", type=int, default=0, help="Expected frame count for non-character animation sheet")
