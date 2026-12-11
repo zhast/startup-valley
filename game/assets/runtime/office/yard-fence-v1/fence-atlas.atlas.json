@@ -1,0 +1,30 @@
+{
+  "image": "fence-atlas.png",
+  "frames": {
+    "post": {
+      "x": 0,
+      "y": 0,
+      "w": 16,
+      "h": 32
+    },
+    "horizontal": {
+      "x": 16,
+      "y": 0,
+      "w": 32,
+      "h": 32
+    },
+    "vertical": {
+      "x": 48,
+      "y": 0,
+      "w": 16,
+      "h": 64
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      64,
+      64
+    ]
+  }
+}

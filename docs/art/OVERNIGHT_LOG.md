@@ -30,3 +30,13 @@ References: `docs/art/reference/cayden-seaside-scene.jpg`, `docs/art/reference/c
   - Winner: v3 (`golden-roster.png`: Founder, Mina, Theo, Creative, Marco, Elena) + v1 (`golden-roster-extended.png`: Kenji, Priya)
   - Scores: Pal 9.0 | Out 9.0 | Scl 9.0 | Dep 9.0 | Rdb 9.5 | Coh 9.5 (**Avg 9.2**)
   - Disposition: **ACCEPTED** — compact ~3-head proportions, soft simple dot eyes, zero glossy pupils, all categories ≥ 8.
+
+### Phase 1 — Batch 1: Core Architecture, Windows, Terrain & Fence (7 Assets)
+- **`office/architecture/floor.png` (128×128 RGB)** — 4 variants generated (`floor_v1`..`v4`); v2 initially showed mild quantization mottling on dark planks in Round 1, switched to warm-graded `floor_v3` in Round 1B. QA PASS (0 off-palette). **ACCEPTED (8.8/10)**.
+- **`office/architecture/wall.png` (128×96 RGB)** — 4 variants generated (`north_wall_v1`..`v4`); winner `v1` (bracketed walnut crown + sunlit cream plaster + vertical walnut wainscoting), plaster edges leveled for seamless horizontal repeat. QA PASS. **ACCEPTED (9.0/10)**.
+- **`office/architecture/trim.png` (128×64 RGB)** — Reharmonized to STYLE.md walnut timber palette preserving exact 8-tile architectural join grid. QA PASS. **ACCEPTED (8.5/10)**.
+- **`office/architecture/window.png` (160×96 RGBA)** — 3 variants generated (`v1`, `v2`, `v4`; `v3` hit 503); winner `v4` (warm oak frame, brass hinges, overhanging pines & sunlit valley). QA PASS. **ACCEPTED (9.5/10)**.
+- **`office/architecture/door.png` (64×32 RGB)** — 2 variants generated (`door_threshold_v1`, `v2`); Round 1 QA caught 112 `#000000` corner pixels, fixed by compositing onto walnut wood base in Round 1B. QA PASS. **ACCEPTED (8.5/10)**.
+- **`office/terrain-v1/yard-atlas.png` (192×192 RGBA)** — 4 variants (`yard_grass_v1`/`v2`, `yard_paving_v1`, `yard_hedges_v1`); Round 1 caught repetitive bright white daisy specks & tiny gravel stones; Round 1B softened daisies to calm sage/olive tufts + chunky 8–12px flagstones + 3 lush bushes. QA PASS. **ACCEPTED (8.7/10)**.
+- **`office/yard-fence-v1/fence-atlas.png` (64×64 RGBA)** — 2 variants (`fence_pieces_v1`, `v2`); winner `v2` (chamfered post cap, notched double rails, vertical rail). QA PASS. **ACCEPTED (9.0/10)**.
+- **Playtest Round 1B**: `validate_project.gd` PASS, `run_all.gd` PASS, all 5 scenes captured in `docs/art/playtest/round1b/`.
