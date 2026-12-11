@@ -193,6 +193,14 @@ export class OfflineWorkerClient {
     return this.call("tycoon.takeLoan");
   }
 
+  listCatalog(productId: string): Promise<any> {
+    return this.call("tycoon.listCatalog", { productId });
+  }
+
+  delistCatalog(): Promise<any> {
+    return this.call("tycoon.delistCatalog");
+  }
+
   setClock(day: number, minuteOfDay: number, speed: number): Promise<any> {
     return this.call("clock.set", { day, minuteOfDay, speed });
   }

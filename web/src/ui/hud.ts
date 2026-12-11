@@ -68,6 +68,8 @@ export class StudioHud {
   private activeTab: DrawerTab = "projects";
   private toastTimer: number | null = null;
   private lastClockSyncMinute = 480;
+  private playtestedIds = new Set<string>();
+  private renamingProductId: string | null = null;
 
   // Pre-production selections
   private customTitle = "";
@@ -295,7 +297,7 @@ export class StudioHud {
     this.app.setUnlockedUpgrades(ownedUpgrades);
 
     const dev = tycoon?.developing ?? null;
-    const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.remaining ?? 0) : 0;
+    const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
     const dayPlan = dev?.dayPlan?.stat ?? "even";
     this.app.setProjectActive(Boolean(dev), bugsRem, dayPlan);
 
@@ -318,7 +320,7 @@ export class StudioHud {
 
     const text = buildCharacterDialogue(charId, {
       activeGameName: dev ? displayProductName(dev) : null,
-      bugsRemaining: typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.remaining ?? 0) : 0,
+      bugsRemaining: typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0,
       lastScore: lastShipped?.review?.score ?? null,
       lastGameName: lastShipped ? displayProductName(lastShipped) : null,
       season: tycoon?.calendar?.season ?? "spring",
@@ -343,7 +345,8 @@ export class StudioHud {
       },
     });
 
-    if (charId === "haru" && tycoon?.townDay?.enabled) {
+    const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
+    if (charId === "haru" && tycoon?.townDay && !tycoon.townDay.taken && cashCents >= Number(tycoon.townDay.costCents ?? 2000)) {
       actions.push({
         label: `Host Tea Picnic (${fmtMoney(tycoon.townDay.costCents)})`,
         variant: "amber",
@@ -411,10 +414,10 @@ export class StudioHud {
       <span class="hud-stat"><span class="lbl">${tierTxt}</span></span>
     `;
 
-    // Progressive single tutorial goal (FIXED: reads tycoon.history, never regresses!)
+    // Progressive single tutorial goal (FIXED: reads tycoon.history & bugs.count!)
     const dev = tycoon?.developing;
     const history: any[] = tycoon?.history ?? [];
-    const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.remaining ?? 0) : 0;
+    const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
     const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
 
     let goal = "Explore the veranda, chat with neighbors, or open Studio to plan your next game!";
@@ -478,22 +481,39 @@ export class StudioHud {
   }
 
   private renderProjectsTab(body: HTMLElement, tycoon: any): void {
+    const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
     const active = tycoon.developing;
     if (active) {
       const pct = Math.min(100, Math.round((active.devDays / Math.max(1, active.devDaysRequired)) * 100));
       const bugs = typeof active.bugs === "object" && active.bugs ? active.bugs : null;
-      const bugsRem = bugs ? Number(bugs.remaining ?? 0) : 0;
+      const bugsRem = bugs ? Number(bugs.count ?? 0) : 0;
       const curPlan = active.dayPlan?.stat ?? "even";
       const playtest = active.playtest;
+      const playtestBand = playtest?.band as "high" | "mid" | "low" | null;
+      const showForecast = Boolean(playtestBand && (this.playtestedIds.has(active.id) || playtestBand));
+      const forecastText =
+        playtestBand === "high"
+          ? "High (8–10/10)"
+          : playtestBand === "mid"
+          ? "Mid (5–7/10)"
+          : playtestBand === "low"
+          ? "Low (1–4/10)"
+          : "";
+      const prodTitle = displayProductName(active);
+      const isRenaming = this.renamingProductId === active.id;
 
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `
         <div class="card-title">
-          <span>${displayProductName(active)}</span>
+          ${
+            isRenaming
+              ? `<div class="inline-rename-row" style="flex:1"><input type="text" id="inp-inline-rename" maxlength="40" value="${prodTitle.replace(/"/g, "&quot;")}" /><button type="button" class="icon-mini-btn" id="btn-save-rename">✓</button></div>`
+              : `<span style="display:inline-flex;align-items:center;gap:5px">${prodTitle} <button type="button" class="icon-mini-btn" id="btn-edit-title" title="Rename build" style="padding:2px 5px;font-size:11px">✏️</button></span>`
+          }
           <span class="badge">${active.devDays}/${active.devDaysRequired} days</span>
         </div>
-        <div class="card-sub">${topicName(active.topicId, active.topicName)} · ${typeName(active.typeId, active.typeName)}</div>
+        <div class="card-sub">${topicName(active.topicId, active.topicName)} · ${typeName(active.typeId, active.typeName)}${active.sequel?.isSequel ? " · Sequel" : ""}${active.publisher?.signed ? " · Published" : ""}</div>
         <div class="stat-chips">
           <span class="stat-chip">Design ${active.design ?? 0}</span>
           <span class="stat-chip">Code ${active.tech ?? 0}</span>
@@ -501,8 +521,41 @@ export class StudioHud {
           ${bugsRem > 0 ? `<span class="badge danger">🐞 ${bugsRem} Bug${bugsRem === 1 ? "" : "s"}</span>` : `<span class="badge great">✓ Clean Build</span>`}
         </div>
         <div class="progress-bar"><span style="width:${pct}%"></span></div>
-        ${playtest?.ran ? `<div class="card-sub"><strong>Playtest Forecast:</strong> Likely ${playtest.low}–${playtest.high}/10 (${sanitizeText(playtest.note || "Playtest complete")})</div>` : ""}
+        ${
+          showForecast && playtestBand && this.playtestedIds.has(active.id)
+            ? `<div class="forecast-pill ${playtestBand}" id="playtest-forecast-pill"><span>Playtest Review Forecast</span><span>${forecastText}</span></div>`
+            : ""
+        }
       `;
+
+      // Wire inline build title rename!
+      const editTitleBtn = card.querySelector("#btn-edit-title");
+      if (editTitleBtn) {
+        editTitleBtn.addEventListener("click", () => {
+          this.app.audio.playUiClick();
+          this.renamingProductId = active.id;
+          this.renderDrawer();
+        });
+      }
+      const saveRenameBtn = card.querySelector("#btn-save-rename");
+      const renameInput = card.querySelector<HTMLInputElement>("#inp-inline-rename");
+      if (saveRenameBtn && renameInput) {
+        const commitRename = () => {
+          const v = renameInput.value.trim();
+          if (v) saveCustomGameTitle(active.id, v);
+          this.renamingProductId = null;
+          this.refreshChrome();
+          this.renderDrawer();
+        };
+        saveRenameBtn.addEventListener("click", commitRename);
+        renameInput.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") commitRename();
+          if (e.key === "Escape") {
+            this.renamingProductId = null;
+            this.renderDrawer();
+          }
+        });
+      }
 
       // Daily Focus Plan 4-pill selector (Game Dev Tycoon phase steering!)
       const planLabel = document.createElement("div");
@@ -526,15 +579,16 @@ export class StudioHud {
       }
       card.appendChild(pillGroup);
 
-      // Tactical Dev Actions Grid
+      // Tactical Dev Actions Grid (ALL wired to exact harness/src/tycoon.ts schemas!)
       const tactGrid = document.createElement("div");
       tactGrid.className = "btn-grid-2";
 
-      if (bugs && bugs.fixEnabled) {
+      if (bugs && (bugsRem > 0 || bugs.fixing)) {
         const bugBtn = document.createElement("button");
         bugBtn.className = "action-btn danger";
         bugBtn.textContent = bugs.fixing ? "Bug Pass Armed ✓" : `Squash Bugs (${bugsRem})`;
         bugBtn.disabled = Boolean(bugs.fixing);
+        bugBtn.title = bugs.fixing ? "Tomorrow's work pass will squash bugs." : "Spend next work day clearing bugs for a cleaner review.";
         bugBtn.addEventListener("click", () =>
           void this.runAction(
             () => this.worker.fixBugs(),
@@ -545,40 +599,80 @@ export class StudioHud {
         tactGrid.appendChild(bugBtn);
       }
 
-      if (playtest && !playtest.ran) {
+      if (playtest) {
+        const alreadyRan = this.playtestedIds.has(active.id) && Boolean(playtestBand);
         const ptBtn = document.createElement("button");
         ptBtn.className = "action-btn soft";
-        ptBtn.textContent = playtest.enabled ? "Run Playtest" : "Playtest (Soon)";
+        ptBtn.textContent = alreadyRan ? `Forecast: ${playtestBand?.toUpperCase()}` : playtest.enabled ? "Run Playtest" : "Playtest (Day 1+)";
         ptBtn.disabled = !playtest.enabled;
-        ptBtn.addEventListener("click", () => void this.runAction(() => this.worker.playtest(), "Playtest complete! Check the review forecast."));
+        ptBtn.title = playtest.enabled
+          ? "Preview your likely critic review band before launch."
+          : sanitizeText(playtest.reason || "Complete at least 1 dev day first.");
+        ptBtn.addEventListener("click", () =>
+          void this.runAction(
+            () => this.worker.playtest(),
+            `Playtest complete! Forecast: ${playtestBand === "high" ? "High (8–10)" : playtestBand === "mid" ? "Mid (5–7)" : "Low (1–4)"}`,
+            () => {
+              this.playtestedIds.add(active.id);
+              this.renderDrawer();
+            },
+          ),
+        );
         tactGrid.appendChild(ptBtn);
       }
 
-      if (active.feature && !active.feature.added) {
+      if (active.feature) {
         const ftBtn = document.createElement("button");
         ftBtn.className = "action-btn soft";
-        ftBtn.textContent = "+Side-Quest (+1d, +10%)";
-        ftBtn.disabled = !active.feature.enabled;
+        const added = Boolean(active.feature.added);
+        ftBtn.textContent = added ? "Side-Quest Added ✓" : "+Side-Quest (+1d, +10%)";
+        ftBtn.disabled = added;
+        ftBtn.title = added ? "Bonus Side-Quest DLC already added." : "Adds 1 build day and +10% launch demand (free).";
         ftBtn.addEventListener("click", () => void this.runAction(() => this.worker.addFeature(), "Added Bonus Side-Quest! (+10% launch demand)"));
         tactGrid.appendChild(ftBtn);
       }
 
-      if (active.pressDemo && !active.pressDemo.shown) {
+      if (active.pressDemo) {
+        const shown = Boolean(active.pressDemo.shown);
+        const cost = Number(active.pressDemo.costCents ?? 3000);
+        const canAfford = cashCents >= cost;
         const pdBtn = document.createElement("button");
         pdBtn.className = "action-btn soft";
-        pdBtn.textContent = `Press Demo (${fmtMoney(active.pressDemo.costCents)})`;
-        pdBtn.disabled = !active.pressDemo.enabled;
+        pdBtn.textContent = shown ? "Press Demo Shown ✓" : `Press Demo (${fmtMoney(cost)})`;
+        pdBtn.disabled = shown || !canAfford;
+        pdBtn.title = shown ? "Already previewed for press." : canAfford ? "Show early build to press for +4 Fans." : `Need ${fmtMoney(cost)} cash.`;
         pdBtn.addEventListener("click", () => void this.runAction(() => this.worker.showPressDemo(), "Press Demo impressed reviewers! (+4 Fans)"));
         tactGrid.appendChild(pdBtn);
       }
 
-      if (active.crunch && active.crunch.state === "idle") {
+      if (active.crunch) {
+        const st = active.crunch.state as "idle" | "armed" | "resting";
         const crBtn = document.createElement("button");
         crBtn.className = "action-btn soft";
-        crBtn.textContent = "Focus Sprint";
-        crBtn.disabled = !active.crunch.enabled;
+        crBtn.textContent = st === "armed" ? "Sprint Armed ✓" : st === "resting" ? "Resting Tomorrow" : "Focus Sprint";
+        crBtn.disabled = st !== "idle";
+        crBtn.title = st === "idle" ? "Push an extra craft burst on the next dev day (+1 bug risk, then 1 rest day)." : st === "armed" ? "Focus sprint armed for next dev day." : "Team is recovering from a sprint.";
         crBtn.addEventListener("click", () => void this.runAction(() => this.worker.crunch(), "Evening sprint armed—extra craft points today!"));
         tactGrid.appendChild(crBtn);
+      }
+
+      if (active.publisher) {
+        const signed = Boolean(active.publisher.signed);
+        const pubBtn = document.createElement("button");
+        pubBtn.className = "action-btn soft";
+        pubBtn.textContent = signed ? "Publisher Signed ✓" : `Publisher (+${fmtMoney(active.publisher.advanceCents)})`;
+        pubBtn.disabled = signed;
+        pubBtn.title = signed
+          ? `Indie Collective takes ${active.publisher.cutPercent}% of sales.`
+          : `Receive +${fmtMoney(active.publisher.advanceCents)} advance cash now (${active.publisher.cutPercent}% launch sales cut).`;
+        pubBtn.addEventListener("click", () =>
+          void this.runAction(
+            () => this.worker.signPublisher(),
+            `Signed with Indie Collective! (+${fmtMoney(active.publisher.advanceCents)} advance)`,
+            () => this.app.audio.playCoin(),
+          ),
+        );
+        tactGrid.appendChild(pubBtn);
       }
 
       if (tactGrid.children.length > 0) card.appendChild(tactGrid);
@@ -755,8 +849,11 @@ export class StudioHud {
       for (const prod of shipped.slice(0, 8)) {
         const pCard = document.createElement("div");
         pCard.className = "card";
-        const score = prod.review?.score ? `${prod.review.score}/10` : "Released";
-        const scoreCls = (prod.review?.score ?? 0) >= 8 ? "great" : "amber";
+        const origName = displayProductName(prod);
+        const baseScore = Number(prod.review?.score ?? 0);
+        const patched = Boolean(prod.patch?.applied);
+        const score = baseScore ? `${baseScore}/10` : "Released";
+        const scoreCls = baseScore >= 8 ? "great" : "amber";
         const salesTxt =
           prod.status === "released"
             ? `Selling Day ${prod.salesDays}/${prod.salesDaysTotal}`
@@ -764,7 +861,7 @@ export class StudioHud {
 
         pCard.innerHTML = `
           <div class="card-title">
-            <span>${displayProductName(prod)}</span>
+            <span>${origName}</span>
             <span class="badge ${scoreCls}">★ ${score}</span>
           </div>
           <div class="card-sub">${topicName(prod.topicId, prod.topicName)} ${typeName(prod.typeId, prod.typeName)} · ${salesTxt}</div>
@@ -772,42 +869,123 @@ export class StudioHud {
             <span class="stat-chip">Sales ${fmtMoney(prod.salesCents ?? 0)}</span>
             <span class="stat-chip">+${prod.fans ?? 0} Fans</span>
             ${prod.fit ? `<span class="stat-chip">Fit: ${prod.fit}</span>` : ""}
+            ${patched ? `<span class="badge great">Patched (+1 sales score)</span>` : ""}
           </div>
         `;
 
-        // Post-launch lifecycle actions (Patch, Trailer, Diary, Port, Localize, Awards, Sequel!)
+        // Post-launch lifecycle actions (ALL wired to exact harness/src/tycoon.ts schemas!)
         const actionsRow = document.createElement("div");
         actionsRow.className = "btn-row-wrap";
 
-        const addPostBtn = (label: string, enabled: boolean, fn: () => Promise<any>, msg: string) => {
+        const addPostBtn = (label: string, enabled: boolean, reason: string, fn: () => Promise<any>, msg: string) => {
           const b = document.createElement("button");
           b.className = "action-btn soft compact";
           b.textContent = label;
           b.disabled = !enabled;
+          if (reason) b.title = sanitizeText(reason);
           b.addEventListener("click", () => void this.runAction(fn, msg));
           actionsRow.appendChild(b);
         };
 
         if (prod.patch && !prod.patch.applied && prod.status === "released") {
-          addPostBtn(`Patch (${fmtMoney(prod.patch.costCents)})`, prod.patch.enabled, () => this.worker.patch(prod.id), "Shipped day-one quality patch! (+1 Score)");
+          const atMax = baseScore >= 10;
+          addPostBtn(
+            atMax ? "Patch (10/10 Max)" : `Patch (${fmtMoney(prod.patch.costCents)})`,
+            !atMax && Boolean(prod.patch.enabled),
+            atMax ? "Already a 10/10 masterpiece!" : prod.patch.reason || `Spend ${fmtMoney(prod.patch.costCents)} for +1 sales score on remaining days.`,
+            () => this.worker.patch(prod.id),
+            "Shipped day-one quality patch! (+1 sales score on remaining days)",
+          );
         }
         if (prod.trailer && !prod.trailer.made && prod.status === "released") {
-          addPostBtn(`Trailer (${fmtMoney(prod.trailer.costCents)})`, prod.trailer.enabled, () => this.worker.makeTrailer(prod.id), "Released launch gameplay trailer! (+6 Fans)");
+          const cost = Number(prod.trailer.costCents ?? 2500);
+          const ok = cashCents >= cost;
+          addPostBtn(
+            `Trailer (${fmtMoney(cost)})`,
+            ok,
+            ok ? `Cut launch gameplay trailer (+${prod.trailer.fans ?? 6} Fans).` : `Need ${fmtMoney(cost)} cash.`,
+            () => this.worker.makeTrailer(prod.id),
+            "Released launch gameplay trailer! (+6 Fans)",
+          );
         }
         if (prod.diary && !prod.diary.written && prod.status === "complete") {
-          addPostBtn(`Dev Diary (${fmtMoney(prod.diary.costCents)})`, prod.diary.enabled, () => this.worker.writeDiary(prod.id), "Published behind-the-scenes dev diary! (+1 Fan)");
+          const cost = Number(prod.diary.costCents ?? 1500);
+          const ok = cashCents >= cost;
+          addPostBtn(
+            `Dev Diary (${fmtMoney(cost)})`,
+            ok,
+            ok ? `Publish studio post-mortem (+${prod.diary.fans ?? 1} Fan).` : `Need ${fmtMoney(cost)} cash.`,
+            () => this.worker.writeDiary(prod.id),
+            "Published behind-the-scenes dev diary! (+1 Fan)",
+          );
         }
-        if (prod.port && !prod.port.ported && prod.status === "complete") {
-          addPostBtn(`Handheld Port (${fmtMoney(prod.port.costCents)})`, prod.port.enabled, () => this.worker.port(prod.id), "Launched Handheld Console Port!");
+        if (prod.port && prod.port.phase === "" && prod.status === "complete") {
+          addPostBtn(
+            `Handheld Port (${fmtMoney(prod.port.costCents)})`,
+            Boolean(prod.port.enabled),
+            prod.port.reason || "Ship handheld console port for an extra sales day.",
+            () => this.worker.port(prod.id),
+            "Launched Handheld Console Port!",
+          );
         }
-        if (prod.localization && !prod.localization.localized && prod.status === "complete") {
-          addPostBtn(`Localize (${fmtMoney(prod.localization.costCents)})`, prod.localization.enabled, () => this.worker.localize(prod.id), "Shipped Global EN + JP Edition!");
+        if (prod.localization && prod.localization.phase === "" && prod.status === "complete") {
+          addPostBtn(
+            `Localize (${fmtMoney(prod.localization.costCents)})`,
+            Boolean(prod.localization.enabled),
+            prod.localization.reason || "Ship Global EN + JP Edition.",
+            () => this.worker.localize(prod.id),
+            "Shipped Global EN + JP Edition!",
+          );
         }
-        if (prod.award && !prod.award.outcome && prod.status === "complete") {
-          addPostBtn(`Enter Awards (${fmtMoney(prod.award.costCents)})`, prod.award.enabled, () => this.worker.award(prod.id), "Entered Kamakura Indie Awards!");
+        if (prod.award && !prod.award.entered && prod.status === "complete") {
+          addPostBtn(
+            `Enter Awards (${fmtMoney(prod.award.costCents)})`,
+            Boolean(prod.award.enabled),
+            prod.award.reason || "Enter Kamakura Indie Awards for bonus fans.",
+            () => this.worker.award(prod.id),
+            "Entered Kamakura Indie Awards!",
+          );
         }
         if (prod.sequel && prod.sequel.enabled && !tycoon.developing) {
-          addPostBtn("Start Sequel", true, () => this.worker.sequel(prod.id), `Started sequel to "${displayProductName(prod)}"!`);
+          const seqBtn = document.createElement("button");
+          seqBtn.className = "action-btn soft compact";
+          seqBtn.textContent = "Start Sequel";
+          seqBtn.title = "Start a sequel (-1 build day, +1 score if original scored 6+).";
+          seqBtn.addEventListener("click", async () => {
+            this.app.audio.playUiClick();
+            const seqTitle = origName.endsWith(" II") ? `${origName.slice(0, -3)} III` : `${origName} II`;
+            try {
+              await this.worker.sequel(prod.id);
+              const boot = await this.worker.bootstrap();
+              const newId = boot?.journey?.tycoon?.developing?.id;
+              if (newId) saveCustomGameTitle(newId, seqTitle);
+              await this.syncFromBootstrap(boot);
+              this.app.spawnWorkBubblesNow();
+              this.toast(`Started sequel "${seqTitle}"! (Click ✏️ to rename anytime)`);
+            } catch (e: any) {
+              this.toast(sanitizeText(e.message || "Could not start sequel"));
+            }
+          });
+          actionsRow.appendChild(seqBtn);
+        }
+        if (tycoon.catalog && prod.status === "complete") {
+          const isListed = tycoon.catalog.productId === prod.id;
+          if (isListed) {
+            const b = document.createElement("button");
+            b.className = "action-btn soft compact";
+            b.textContent = `Back-Catalog (${fmtMoney(tycoon.catalog.checkCents)}/season) ×`;
+            b.title = "Remove from seasonal back-catalog shelf.";
+            b.addEventListener("click", () => void this.runAction(() => this.worker.delistCatalog(), "Removed from back-catalog shelf."));
+            actionsRow.appendChild(b);
+          } else if (tycoon.catalog.list?.enabled && !tycoon.catalog.productId) {
+            addPostBtn(
+              "List Back-Catalog",
+              true,
+              "Earn passive royalties every season payday based on review score.",
+              () => this.worker.listCatalog(prod.id),
+              `Listed "${origName}" in your seasonal Back-Catalog!`,
+            );
+          }
         }
 
         // Let player replay the critic review card anytime!
@@ -912,8 +1090,22 @@ export class StudioHud {
         `;
         const btn = document.createElement("button");
         btn.className = "action-btn";
-        btn.textContent = c.available ? `Recruit ${staffName(c.id, c.name)}` : sanitizeText(c.reason || "Locked");
-        btn.disabled = !c.available;
+        const shippedCount = (tycoon.history ?? []).length;
+        const lockReason =
+          c.id === "theo"
+            ? `Ship 1 game to unlock Theo (${shippedCount}/1)`
+            : c.id === "creative"
+            ? `Ship 3 games to unlock Sora (${shippedCount}/3)`
+            : sanitizeText(c.reason || "Locked");
+        const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
+        const canAffordHire = cashCents >= Number(c.costCents ?? 0);
+        btn.textContent = !c.available
+          ? lockReason
+          : !canAffordHire
+          ? `Need ${fmtMoney(c.costCents)} to Recruit`
+          : `Recruit ${staffName(c.id, c.name)}`;
+        btn.disabled = !c.available || !canAffordHire;
+        btn.title = btn.textContent;
         btn.addEventListener("click", async () => {
           this.app.audio.playUiClick();
           try {
@@ -1032,6 +1224,7 @@ export class StudioHud {
   }
 
   private renderBoardTab(body: HTMLElement, tycoon: any): void {
+    const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
     // 1. Season Calendar, Trends & Events
     const cal = tycoon.calendar;
     if (cal) {
@@ -1047,18 +1240,36 @@ export class StudioHud {
       const row = document.createElement("div");
       row.className = "btn-grid-2";
       if (tycoon.townDay) {
+        const taken = Boolean(tycoon.townDay.taken);
+        const cost = Number(tycoon.townDay.costCents ?? 2000);
+        const ok = !taken && cashCents >= cost;
         const tdBtn = document.createElement("button");
         tdBtn.className = "action-btn soft";
-        tdBtn.textContent = tycoon.townDay.enabled ? `Tea Picnic (${fmtMoney(tycoon.townDay.costCents)}, +2★)` : sanitizeText(tycoon.townDay.reason || "Tea Picnic Done");
-        tdBtn.disabled = !tycoon.townDay.enabled;
+        tdBtn.id = "btn-tea-picnic";
+        tdBtn.textContent = taken
+          ? "Tea Picnic Done ✓"
+          : ok
+          ? `Tea Picnic (${fmtMoney(cost)}, +${tycoon.townDay.fans ?? 2}★)`
+          : `Tea Picnic (Need ${fmtMoney(cost)})`;
+        tdBtn.disabled = !ok;
+        tdBtn.title = taken ? "Already hosted this season's matcha picnic." : ok ? "Host a cozy Kamakura veranda picnic (+2 Fans)." : `Need ${fmtMoney(cost)} cash.`;
         tdBtn.addEventListener("click", () => void this.handleTownDay());
         row.appendChild(tdBtn);
       }
       if (tycoon.expo) {
+        const booked = Boolean(tycoon.expo.booked);
+        const cost = Number(tycoon.expo.costCents ?? 6000);
+        const ok = !booked && cashCents >= cost;
         const exBtn = document.createElement("button");
         exBtn.className = "action-btn soft";
-        exBtn.textContent = tycoon.expo.enabled ? `Expo Booth (${fmtMoney(tycoon.expo.costCents)}, +3★)` : sanitizeText(tycoon.expo.reason || "Expo Booked");
-        exBtn.disabled = !tycoon.expo.enabled;
+        exBtn.id = "btn-expo-booth";
+        exBtn.textContent = booked
+          ? `Expo Booked ✓ (${tycoon.expo.when})`
+          : ok
+          ? `Expo Booth (${fmtMoney(cost)}, +${tycoon.expo.fans ?? 3}★)`
+          : `Expo Booth (Need ${fmtMoney(cost)})`;
+        exBtn.disabled = !ok;
+        exBtn.title = booked ? `Booth reserved for ${tycoon.expo.when}.` : ok ? `Reserve a booth at Enoshima Pixel Expo (${tycoon.expo.when}) for +3 Fans.` : `Need ${fmtMoney(cost)} cash.`;
         exBtn.addEventListener("click", () => void this.runAction(() => this.worker.bookBooth(), "Booked booth at Enoshima Pixel Expo!"));
         row.appendChild(exBtn);
       }
@@ -1069,6 +1280,7 @@ export class StudioHud {
     // 2. Freelance Contract Card
     if (tycoon.contract) {
       const ct = tycoon.contract;
+      const isAccepted = ct.status === "accepted" || ct.status === "building";
       const ctCard = document.createElement("div");
       ctCard.className = "card";
       ctCard.innerHTML = `
@@ -1077,8 +1289,15 @@ export class StudioHud {
       `;
       const btn = document.createElement("button");
       btn.className = "action-btn";
-      btn.textContent = ct.accepted ? "Commission Active ✓" : ct.enabled ? "Accept Commission" : sanitizeText(ct.reason || "Unavailable");
-      btn.disabled = Boolean(ct.accepted || !ct.enabled);
+      btn.textContent = ct.status === "building"
+        ? "Commission Building ✓"
+        : isAccepted
+        ? "Commission Active ✓"
+        : ct.enabled
+        ? "Accept Commission"
+        : sanitizeText(ct.reason || "Unavailable");
+      btn.disabled = isAccepted || !ct.enabled;
+      btn.title = sanitizeText(ct.reason || "Accept client commission.");
       btn.addEventListener("click", () => void this.runAction(() => this.worker.acceptContract(), "Accepted client commission! Build & launch it for the bonus."));
       ctCard.appendChild(btn);
       body.appendChild(ctCard);
@@ -1128,20 +1347,32 @@ export class StudioHud {
       body.appendChild(rLab);
     }
 
-    // 5. Payroll & Studio Credit Union
+    // 5. Payroll & Studio Credit Union (FIXED: reads pay.cents, pay.payday, loan.outstanding!)
     if (tycoon.payroll) {
       const pay = tycoon.payroll;
       const pCard = document.createElement("div");
       pCard.className = "card";
       pCard.innerHTML = `
-        <div class="card-title"><span>Studio Finances</span><span class="badge">${fmtMoney(pay.totalCents ?? 0)} / Season</span></div>
-        <div class="card-sub">Next payday in ${pay.daysUntil ?? 28} day${pay.daysUntil === 1 ? "" : "s"}. Keep a cash cushion for team salaries & patches!</div>
+        <div class="card-title"><span>Studio Finances</span><span class="badge" id="payroll-amount">${fmtMoney(pay.cents ?? 0)} / Season</span></div>
+        <div class="card-sub">Next payday: <strong>${pay.payday || "Season Day 28"}</strong>. Keep a cash cushion for team salaries & patches!</div>
+        ${pay.notice ? `<div class="card-sub" style="color:#8a2626"><strong>Recent:</strong> ${sanitizeText(pay.notice)}</div>` : ""}
       `;
-      if (tycoon.loan && !tycoon.loan.active && tycoon.loan.enabled) {
+      if (tycoon.loan) {
+        const out = Boolean(tycoon.loan.outstanding);
         const lb = document.createElement("button");
         lb.className = "action-btn soft";
-        lb.textContent = `Credit Union Loan (+${fmtMoney(tycoon.loan.amountCents)})`;
-        lb.addEventListener("click", () => void this.runAction(() => this.worker.takeLoan(), "Received Kamakura Credit Union bridge loan."));
+        lb.textContent = out
+          ? `Loan Outstanding (${fmtMoney(tycoon.loan.repayCents)} due ${tycoon.loan.due})`
+          : `Credit Union Loan (+${fmtMoney(tycoon.loan.amountCents)}, repay ${fmtMoney(tycoon.loan.repayCents)})`;
+        lb.disabled = out;
+        lb.title = out ? `Repays automatically on ${tycoon.loan.due}.` : `Borrow ${fmtMoney(tycoon.loan.amountCents)} now; repay ${fmtMoney(tycoon.loan.repayCents)} on ${tycoon.loan.due}.`;
+        lb.addEventListener("click", () =>
+          void this.runAction(
+            () => this.worker.takeLoan(),
+            "Received Kamakura Credit Union bridge loan.",
+            () => this.app.audio.playCoin(),
+          ),
+        );
         pCard.appendChild(lb);
       }
       body.appendChild(pCard);
@@ -1225,6 +1456,7 @@ export class StudioHud {
           fansBefore,
           fansAfter: Number(company.reputation ?? fansBefore),
           devSummary,
+          payrollNotice: tycoon.payroll?.notice || "",
           nextEvent: tycoon.calendar?.nextEvent ?? null,
         },
         () => {

@@ -814,16 +814,104 @@ html, body {
   font-style: italic;
 }
 
+.ceremony-drumroll {
+  text-align: center;
+  padding: 10px 12px;
+  background: #f4e8d2;
+  border: 1px dashed #c7ad82;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #7c5633;
+  letter-spacing: 0.02em;
+}
+
 .ceremony-summary {
   display: flex;
-  justify-content: space-between;
-  align-items: center;
+  flex-direction: column;
+  gap: 6px;
   padding: 11px 14px;
   background: #f0e3ca;
   border: 1px solid #cfb68e;
   border-radius: 10px;
   font-size: 13px;
   font-weight: 700;
+  transition: opacity 0.3s ease, transform 0.3s ease;
+}
+
+.ceremony-summary.pending {
+  display: none;
+  opacity: 0;
+  transform: translateY(6px);
+}
+
+.ceremony-summary.revealed {
+  display: flex;
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.ceremony-summary-main {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.ceremony-contract-line {
+  font-size: 12px;
+  padding-top: 6px;
+  border-top: 1px dashed #c8af86;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.forecast-pill {
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.forecast-pill.high {
+  background: #dff3e4;
+  color: #1c5930;
+  border: 1px solid #8ec99e;
+}
+
+.forecast-pill.mid {
+  background: #faedd6;
+  color: #824d13;
+  border: 1px solid #dfba7c;
+}
+
+.forecast-pill.low {
+  background: #fae2e0;
+  color: #8a2626;
+  border: 1px solid #e09f99;
+}
+
+.inline-rename-row {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.inline-rename-row input {
+  flex: 1;
+  padding: 4px 7px;
+  border-radius: 6px;
+  border: 1px solid #bfa684;
+  background: #fffdf8;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #24160d;
+  user-select: text;
 }
 
 .ledger-rows {
