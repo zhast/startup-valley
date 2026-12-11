@@ -1,6 +1,6 @@
 import { Container, Graphics, Text, TextStyle } from "pixi.js";
 
-export type BubbleKind = "design" | "code" | "art" | "hype" | "bug" | "ship";
+export type BubbleKind = "design" | "code" | "art" | "hype" | "bug" | "ship" | "heart";
 
 const BUBBLE_COLORS: Record<BubbleKind, { bg: number; border: number; label: string }> = {
   design: { bg: 0x3b7a75, border: 0x1d3f3c, label: "+Design" },
@@ -9,6 +9,7 @@ const BUBBLE_COLORS: Record<BubbleKind, { bg: number; border: number; label: str
   hype:   { bg: 0xb85334, border: 0x592214, label: "+Hype" },
   bug:    { bg: 0x993535, border: 0x451414, label: "Bug!" },
   ship:   { bg: 0xd99b26, border: 0x5c3c09, label: "SHIPPED!" },
+  heart:  { bg: 0xd45b74, border: 0x6b1d30, label: "♥" },
 };
 
 interface ActiveBubble {
@@ -28,8 +29,9 @@ const STYLE = new TextStyle({
 export class TycoonBubbles {
   readonly layer = new Container();
   private active: ActiveBubble[] = [];
+  onSpawn?: (kind: BubbleKind) => void;
 
-  spawn(x: number, y: number, kind: BubbleKind, customText?: string): void {
+  spawn(x: number, y: number, kind: BubbleKind, customText?: string, silent = false): void {
     const spec = BUBBLE_COLORS[kind];
     const node = new Container();
     const txt = new Text({ text: customText ?? spec.label, style: STYLE });
@@ -47,7 +49,8 @@ export class TycoonBubbles {
     node.x = Math.round(x);
     node.y = Math.round(y);
     this.layer.addChild(node);
-    this.active.push({ node, age: 0, life: 1.65, startY: y });
+    this.active.push({ node, age: 0, life: 1.75, startY: y });
+    if (!silent) this.onSpawn?.(kind);
   }
 
   update(dt: number): void {

@@ -1,14 +1,18 @@
-# Startup Valley (Web PixiJS 8) — Architecture & Art Pipeline Decisions
+# Kamakura Seaside Studio — Design & Engineering Decisions
 
-## Why This Architecture Matches `@Cayden970207`'s Look
-1. **True 2:1 Isometric Cutaway Diorama (`26.5°` diagonal axes)** instead of a flat orthogonal 32×32 tile box: every studio tier opens continuously through sliding shoji doors straight onto an elevated coastal cedar *engawa* deck on stilts overlooking the sea.
-2. **Scene-First Pre-Rendered Layered Plates (Zero Sticker Collage)**:
-   - Master plates (`1344×756` native 2× pixel blocks from `gemini-nano-banana-3`) are downsampled exactly 2× to `672×378` and center-cropped to a **locked `640×360` pixel canvas** (exact 2× integer scale to `1280×720`, zero mixels, zero non-integer stretching).
-   - **No 32-color palette crunch**: preserves Nano Banana 3's rich natural ~150–250 atmospheric color palette, warm sunlight bounce, and baked ambient occlusion.
-3. **16px Vertical Strip Diagonal Occluder Slicing (`tools/build_web_dioramas.py`)**:
-   - Cutting diagonal foreground railings, cutaway shoji walls, coffee counters, and tables into 16px vertical strips—each assigned its exact bottom `zY` baseline—makes 2:1 isometric walk-behind Y-sort occlusion mathematically seamless along arbitrary diagonal angles (59 slices in Tier 1, 48 slices in Tier 2).
-4. **In-Context Image-to-Image Diff Upgrades**:
-   - Earned upgrades (sleeping ginger cat on zabuton, retro wooden arcade cabinets, walnut devkit & golden award trophy pedestal) are generated directly on top of the master diorama plate and diff-extracted with `binary_fill_holes` + 1px baked floor shadow margin—so unlocked props blend with **0px seam and 100% shared lighting**.
-5. **Offline Browser Runtime Reuse (Zero Duplicated Tycoon Rules)**:
-   - The PixiJS 8 frontend (`web/src/engine/` + `web/src/ui/`) talks strictly to the existing `web/src/bridge.ts` + `web/src/worker.ts` OPFS SAHPool SQLite WASM Worker powered by `harness/`.
-   - Verified zero console/page errors and full OPFS SQLite persistence across full page reload (`tools/playtest_web_diorama.mjs`).
+## 1. Architecture Boundaries (Strictly Preserved)
+- **Single source of offline tycoon truth**: All simulation rules, SQLite persistence (OPFS WASM), reviews, sales curves, seasons, contracts, rivals, upgrades, research, and payroll stay inside `harness/` and `web/src/worker.ts` + `web/src/bridge.ts`.
+- **Clean presentation theme layer (`web/src/ui/japaneseTheme.ts`)**: Maps authoritative worker IDs (`gaming`, `course`, `standing_desk`, `creative`, etc.) to cohesive Kamakura Japanese indie game studio prose (`Pixel Dungeon`, `Cozy RPG`, `Cedar Standing Desk & Studio Cat`, `Sora`, `Famitsu Indie`, `Enoshima Pixel Expo`) without mutating `harness/` contracts or breaking `eval:offline` or Godot tests.
+- **Custom player titles & friendship hearts**: Persisted cleanly in `localStorage` keyed by SQLite `product.id` / `charId`, complementing the authoritative OPFS SQLite database without schema migrations.
+
+## 2. Interactive PixiJS 8 Hit-Testing Fix
+- Putting `hitArea = app.screen` on `app.stage` swallowed child pointer events in PixiJS v8.
+- Moving click-to-walk onto `loaded.baseSprite` (`zIndex = -1000`, `eventMode = "static"`) and marking foreground occluders `eventMode = "none"` ensures floating station pins (`zIndex = 900`), teammates, neighborhood NPCs, and unlocked upgrades (like Mikan the `studio_cat`) cleanly receive hover tooltips and click events first.
+
+## 3. Living Clock, Schedules & Seasonal Weather
+- `DioramaApp` runs a smooth ticking `minuteOfDay` (`08:00 → 19:00`, `Pause / 1× / 2×`) periodically synced to `clock.set` in SQLite.
+- Automatic cross-fade through `Morning → Sunny → Golden Hour → Cozy Lantern Dusk`, plus `12:30–13:30` lunch break routing where hired teammates walk through the shoji doors onto the seaside veranda to sip matcha beside Haru.
+- `AmbientEffects` pairs `tycoon.calendar.season` (`spring` sakura petals, `summer` warm motes, `fall` maple leaves, `winter` snow flurries) with deterministic coastal rain days (angled rain streaks, ocean ripples, boosted warm lantern halos).
+
+## 4. Zero-Asset Synthesized Web Audio (`web/src/engine/audio.ts`)
+- Pure Web Audio API (unlocked on first gesture, with persistent mute toggle): procedural Kamakura surf noise with tidal LFO swell, gentle D-major pentatonic Rhodes-style ambient chords, wooden UI taps, per-character typewriter voice blips, ascending bubble-pop chimes vs low bug buzz, critic card flip chimes, coin clinks, tea pours, and cat purrs.

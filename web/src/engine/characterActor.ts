@@ -12,6 +12,13 @@ const BARK_STYLE = new TextStyle({
   fill: 0x261a12,
 });
 
+const NAME_TAG_STYLE = new TextStyle({
+  fontFamily: '"Courier New", monospace',
+  fontSize: 7,
+  fontWeight: "bold",
+  fill: 0xfff8eb,
+});
+
 export class CharacterActor {
   readonly id: string;
   readonly name: string;
@@ -20,12 +27,15 @@ export class CharacterActor {
   private readonly shadow: Graphics;
   readonly barkBox = new Container();
   private readonly cuePin = new Container();
+  private readonly hoverTag = new Container();
   private frames: Texture[][] = [];
 
   x = 0;
   y = 0;
   facing: Facing4 = "SE";
   working = false;
+  private arrivalFacing: Facing4 | null = null;
+  private arrivalWorking = false;
   private path: Point2[] = [];
   private speed = 56;
   private animTime = 0;
@@ -53,17 +63,37 @@ export class CharacterActor {
     this.sprite.roundPixels = true;
     this.root.addChild(this.sprite);
 
-    // Subtle Cayden-style 12x11 mini icon cue above head when working or chatting
+    // Subtle Cayden-style 12x11 mini icon cue above head when working, lunching, or debugging
     this.cuePin.y = -42;
     this.cuePin.visible = false;
     this.root.addChild(this.cuePin);
+
+    // Crisp hover name tag
+    const tagTxt = new Text({ text: name, style: NAME_TAG_STYLE });
+    tagTxt.resolution = 2;
+    const tw = Math.ceil(tagTxt.width) + 8;
+    const tagBg = new Graphics();
+    tagBg.roundRect(-tw / 2, -55, tw, 11, 2).fill({ color: 0x2b1c12, alpha: 0.92 }).stroke({ color: 0xe6a94c, width: 1 });
+    tagTxt.x = Math.round(-tagTxt.width / 2);
+    tagTxt.y = -54;
+    this.hoverTag.addChild(tagBg, tagTxt);
+    this.hoverTag.visible = false;
+    this.root.addChild(this.hoverTag);
 
     this.barkBox.visible = false;
 
     if (onClick) {
       this.root.eventMode = "static";
       this.root.cursor = "pointer";
-      this.root.hitArea = new Rectangle(-12, -40, 24, 42);
+      this.root.hitArea = new Rectangle(-14, -44, 28, 46);
+      this.root.on("pointerover", () => {
+        this.hoverTag.visible = true;
+        this.sprite.tint = 0xfff6e5;
+      });
+      this.root.on("pointerout", () => {
+        this.hoverTag.visible = false;
+        this.sprite.tint = 0xffffff;
+      });
       this.root.on("pointerdown", (ev) => {
         ev.stopPropagation();
         onClick();
@@ -99,13 +129,16 @@ export class CharacterActor {
     this.barkBox.y = Math.round(y - 44);
   }
 
-  setPath(points: Point2[]): void {
+  setPath(points: Point2[], arrivalFacing?: Facing4, arrivalWorking = false): void {
     this.path = points.slice();
     this.working = false;
+    this.arrivalFacing = arrivalFacing ?? null;
+    this.arrivalWorking = arrivalWorking;
   }
 
   clearPath(): void {
     this.path = [];
+    this.arrivalFacing = null;
   }
 
   isMoving(): boolean {
@@ -116,10 +149,10 @@ export class CharacterActor {
     this.patrol = points;
     this.barks = barks;
     this.patrolIdx = points.length > 1 ? 1 : 0;
-    this.speed = 32;
+    this.speed = 30;
   }
 
-  setMiniCue(symbol: string | null, accent = 0x3b7a75): void {
+  setMiniCue(symbol: "code" | "tea" | "bug" | null, accent = 0x3b7a75): void {
     this.cuePin.removeChildren();
     if (!symbol) {
       this.cuePin.visible = false;
@@ -128,9 +161,15 @@ export class CharacterActor {
     const bg = new Graphics();
     bg.roundRect(-7, -10, 14, 10, 2).fill({ color: 0xfff8eb, alpha: 0.94 }).stroke({ color: 0x3a2618, width: 1 });
     bg.poly([-2, 0, 2, 0, 0, 2]).fill({ color: 0x3a2618 });
-    const dot = new Graphics();
-    dot.rect(-4, -7, 8, 4).fill({ color: accent, alpha: 0.9 });
-    this.cuePin.addChild(bg, dot);
+    const icon = new Graphics();
+    if (symbol === "bug") {
+      icon.circle(0, -5, 2.6).fill({ color: 0xb83232 });
+    } else if (symbol === "tea") {
+      icon.rect(-3, -7, 5, 4).rect(2, -6, 2, 2).fill({ color: 0x5c8c4a });
+    } else {
+      icon.rect(-4, -8, 3, 1).rect(-4, -6, 5, 1).rect(-4, -4, 4, 1).fill({ color: accent, alpha: 0.95 });
+    }
+    this.cuePin.addChild(bg, icon);
     this.cuePin.visible = true;
   }
 
@@ -153,6 +192,10 @@ export class CharacterActor {
     return line;
   }
 
+  faceToward(tx: number, ty: number): void {
+    this.facing = this.facingFromVector(tx - this.x, ty - this.y);
+  }
+
   private facingFromVector(dx: number, dy: number): Facing4 {
     if (dx >= 0 && dy >= 0) return "SE";
     if (dx < 0 && dy >= 0) return "SW";
@@ -164,6 +207,7 @@ export class CharacterActor {
     if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
     this.path = [];
     this.working = false;
+    this.arrivalFacing = null;
     const len = Math.hypot(dx, dy);
     const ux = dx / len;
     const uy = dy / len;
@@ -187,7 +231,7 @@ export class CharacterActor {
     // Patrol logic for neighborhood NPCs
     if (this.patrol.length >= 2 && this.path.length === 0 && this.barkTimer <= 0) {
       this.patrolPause += dt;
-      if (this.patrolPause >= 2.4) {
+      if (this.patrolPause >= 2.6) {
         this.patrolPause = 0;
         this.path = [this.patrol[this.patrolIdx]];
         this.patrolIdx = (this.patrolIdx + 1) % this.patrol.length;
@@ -204,6 +248,11 @@ export class CharacterActor {
       if (dist <= Math.max(1.5, step)) {
         this.setPosition(tx, ty);
         this.path.shift();
+        if (this.path.length === 0) {
+          if (this.arrivalFacing) this.facing = this.arrivalFacing;
+          this.working = this.arrivalWorking;
+          this.arrivalFacing = null;
+        }
       } else {
         this.facing = this.facingFromVector(dx, dy);
         this.setPosition(this.x + (dx / dist) * step, this.y + (dy / dist) * step);
@@ -217,12 +266,10 @@ export class CharacterActor {
       this.sprite.texture = this.frames[row][col];
       this.sprite.y = 0;
     } else if (this.working) {
-      // Subtle rhythmic desk typing motion
       const cycle = Math.floor(this.animTime * 5.0) % 2;
       this.sprite.texture = this.frames[row][cycle === 0 ? 0 : 1];
       this.sprite.y = cycle === 0 ? 0 : -1;
     } else {
-      // Periodic gentle blink (brief 160ms every 3.6s)
       const t = (this.animTime + this.blinkOffset) % 3.6;
       const col = t > 3.44 ? 1 : 0;
       this.sprite.texture = this.frames[row][col];

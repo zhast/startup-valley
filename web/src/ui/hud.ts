@@ -1,6 +1,28 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { DioramaApp } from "../engine/dioramaApp";
-import type { LightingMood } from "../engine/types";
+import type { DayPhase, DioramaApp } from "../engine/dioramaApp";
+import type { LightingMood, SeasonId, WeatherKind } from "../engine/types";
+import { PortraitDialogueBox } from "./dialogueBox";
+import {
+  buildCharacterDialogue,
+  contractClientName,
+  displayProductName,
+  eventDisplay,
+  generateCozyGameTitle,
+  getFriendship,
+  officeBlurb,
+  officeName,
+  recordFriendlyChat,
+  rivalName,
+  sanitizeText,
+  saveCustomGameTitle,
+  staffName,
+  staffPortrait,
+  staffRole,
+  topicName,
+  typeName,
+  upgradeView,
+} from "./japaneseTheme";
+import { StudioModals } from "./modals";
 import type { OfflineWorkerClient } from "./workerClient";
 
 export type DrawerTab = "projects" | "team" | "upgrades" | "story";
@@ -13,27 +35,58 @@ const MOOD_LABEL: Record<LightingMood, string> = {
   dusk: "Dusk",
 };
 
+const SEASON_ICON: Record<SeasonId, string> = {
+  spring: "🌸",
+  summer: "☀",
+  fall: "🍁",
+  winter: "❄",
+};
+
 function fmtMoney(cents: number): string {
   const dollars = Math.round((cents || 0) / 100);
-  return `$${dollars.toLocaleString()}`;
+  return `${dollars < 0 ? "-" : ""}$${Math.abs(dollars).toLocaleString()}`;
+}
+
+export function weatherForDay(day: number, season: SeasonId): WeatherKind {
+  // Cozy Kamakura coastal weather cadence (~25% soft coastal rain, never on Day 1)
+  if (day <= 1) return "breeze";
+  const hash = (day * 17 + season.charCodeAt(0) * 7) % 10;
+  if (hash === 2 || hash === 7) return "rain";
+  if (hash % 2 === 0) return "sunny";
+  return "breeze";
 }
 
 export class StudioHud {
   private readonly root: HTMLElement;
   private readonly app: DioramaApp;
   private readonly worker: OfflineWorkerClient;
+  readonly dialogue: PortraitDialogueBox;
+  readonly modals: StudioModals;
 
   private state: any = null;
   private drawerOpen = false;
   private activeTab: DrawerTab = "projects";
   private toastTimer: number | null = null;
+  private lastClockSyncMinute = 480;
+
+  // Pre-production selections
+  private customTitle = "";
   private selectedTopic = "gaming";
-  private selectedType = "software";
+  private selectedType = "course";
+  private selectedSize = "catalog";
+  private selectedFocus = "balanced";
+  private selectedAudience = "everyone";
+  private selectedPrice = 100;
+  private selectedMarketing = "none";
+  private selectedEngine = "";
 
   private topStatsEl!: HTMLElement;
   private goalEl!: HTMLElement;
+  private speedBtn!: HTMLButtonElement;
   private zoomBtn!: HTMLButtonElement;
   private moodBtn!: HTMLButtonElement;
+  private audioBtn!: HTMLButtonElement;
+  private endDayBtn!: HTMLButtonElement;
   private avatarDockEl!: HTMLElement;
   private drawerEl!: HTMLElement;
   private drawerBodyEl!: HTMLElement;
@@ -44,6 +97,10 @@ export class StudioHud {
     this.app = app;
     this.worker = worker;
     this.buildDom();
+    this.dialogue = new PortraitDialogueBox(this.root.querySelector(".hud-layer")!, this.app.audio);
+    this.modals = new StudioModals(this.root.querySelector(".hud-layer")!, this.app.audio, (paused) => {
+      this.app.setModalPaused(paused);
+    });
   }
 
   private buildDom(): void {
@@ -51,11 +108,13 @@ export class StudioHud {
       <div class="hud-layer">
         <div class="hud-top-left">
           <div class="hud-pill" id="hud-stats">Loading Kamakura Studio…</div>
-          <div class="hud-goal"><span class="hud-goal-dot"></span><span id="hud-goal-text">Opening persistent save…</span></div>
+          <div class="hud-goal"><span class="hud-goal-dot"></span><span id="hud-goal-text">Opening seaside studio…</span></div>
         </div>
         <div class="hud-top-right">
+          <button class="hud-btn" id="btn-speed" title="Clock speed (Pause / 1× / 2×)">1×</button>
           <button class="hud-btn" id="btn-zoom" title="Toggle camera zoom (Z)">1× View</button>
           <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
+          <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${this.app.audio.isMuted() ? "🔇" : "🔊"}</button>
           <button class="hud-btn primary" id="btn-end-day">End Day</button>
           <button class="hud-btn teal" id="btn-studio">Studio</button>
         </div>
@@ -70,7 +129,7 @@ export class StudioHud {
             <button class="drawer-tab active" data-tab="projects">Projects</button>
             <button class="drawer-tab" data-tab="team">Team</button>
             <button class="drawer-tab" data-tab="upgrades">Studio</button>
-            <button class="drawer-tab" data-tab="story">Story</button>
+            <button class="drawer-tab" data-tab="story">Board</button>
           </div>
           <div class="drawer-body" id="drawer-body"></div>
         </aside>
@@ -79,23 +138,42 @@ export class StudioHud {
 
     this.topStatsEl = this.root.querySelector("#hud-stats")!;
     this.goalEl = this.root.querySelector("#hud-goal-text")!;
+    this.speedBtn = this.root.querySelector("#btn-speed")!;
     this.zoomBtn = this.root.querySelector("#btn-zoom")!;
     this.moodBtn = this.root.querySelector("#btn-mood")!;
+    this.audioBtn = this.root.querySelector("#btn-audio")!;
+    this.endDayBtn = this.root.querySelector("#btn-end-day")!;
     this.avatarDockEl = this.root.querySelector("#avatar-dock")!;
     this.drawerEl = this.root.querySelector("#studio-drawer")!;
     this.drawerBodyEl = this.root.querySelector("#drawer-body")!;
     this.toastEl = this.root.querySelector("#hud-toast")!;
 
+    this.speedBtn.addEventListener("click", () => {
+      this.app.audio.playUiClick();
+      const cur = this.app.getClockSpeed();
+      const next: 0 | 1 | 2 = cur === 1 ? 2 : cur === 2 ? 0 : 1;
+      this.app.setClockSpeed(next);
+      this.speedBtn.textContent = next === 0 ? "⏸" : `${next}×`;
+    });
+
     this.zoomBtn.addEventListener("click", () => {
+      this.app.audio.playUiClick();
       const z = this.app.toggleZoom();
       this.zoomBtn.textContent = z > 1.05 ? "1.5× Close" : "1× View";
     });
 
     this.moodBtn.addEventListener("click", () => {
+      this.app.audio.playUiClick();
       const cur = this.app.getMood();
       const next = MOOD_ORDER[(MOOD_ORDER.indexOf(cur) + 1) % MOOD_ORDER.length];
-      this.app.setMood(next);
+      this.app.setMood(next, true);
       this.moodBtn.textContent = MOOD_LABEL[next];
+    });
+
+    this.audioBtn.addEventListener("click", () => {
+      const muted = this.app.audio.toggleMute();
+      this.audioBtn.textContent = muted ? "🔇" : "🔊";
+      if (!muted) this.app.audio.playUiClick();
     });
 
     this.root.querySelector("#btn-studio")!.addEventListener("click", () => {
@@ -104,12 +182,14 @@ export class StudioHud {
     this.root.querySelector("#btn-drawer-close")!.addEventListener("click", () => {
       this.toggleDrawer(false);
     });
-    this.root.querySelector("#btn-end-day")!.addEventListener("click", () => {
+    this.endDayBtn.addEventListener("click", () => {
+      this.app.audio.playUiClick();
       void this.handleEndDay();
     });
 
     this.root.querySelectorAll<HTMLButtonElement>(".drawer-tab").forEach((btn) => {
       btn.addEventListener("click", () => {
+        this.app.audio.playUiClick();
         this.openDrawer((btn.dataset.tab as DrawerTab) || "projects");
       });
     });
@@ -124,11 +204,13 @@ export class StudioHud {
 
   openDrawer(tab: DrawerTab): void {
     this.activeTab = tab;
+    this.dialogue.close();
     this.toggleDrawer(true);
     this.renderDrawer();
   }
 
   toggleDrawer(open: boolean): void {
+    if (this.drawerOpen !== open) this.app.audio.playDrawer(open);
     this.drawerOpen = open;
     this.drawerEl.classList.toggle("open", open);
     this.root.querySelectorAll<HTMLButtonElement>(".drawer-tab").forEach((btn) => {
@@ -137,21 +219,51 @@ export class StudioHud {
     if (open) this.renderDrawer();
   }
 
+  onClockTick(minuteOfDay: number, mood: LightingMood, phase: DayPhase): void {
+    this.moodBtn.textContent = MOOD_LABEL[mood];
+    if (this.state) {
+      const clock = { ...(this.state.clock ?? { day: 1 }), minuteOfDay };
+      this.state.clock = clock;
+      const journey = this.state.journey ?? {};
+      const tycoon = journey.tycoon ?? {};
+      const company = journey.company ?? {};
+      const hiredIds = (this.state.employees ?? []).map((e: any) => e.id);
+      this.renderTopBar(clock, company, tycoon, hiredIds);
+
+      // Periodically persist flowing clock minute to SQLite (every 30 in-game minutes)
+      if (Math.abs(minuteOfDay - this.lastClockSyncMinute) >= 30) {
+        this.lastClockSyncMinute = minuteOfDay;
+        void this.worker.setClock(Number(clock.day ?? 1), minuteOfDay, this.app.getClockSpeed()).catch(() => {});
+      }
+      if (phase === "lunch" && minuteOfDay === 750) {
+        this.toast("12:30 — Team stepped out onto the seaside veranda for lunch & matcha!");
+      }
+    }
+  }
+
+  onDayReadyToEnd(): void {
+    this.endDayBtn.classList.add("pulse");
+    this.toast("Evening lanterns are glowing by the bay — click End Day when ready!");
+  }
+
   refreshChrome(overrideHired?: string[]): void {
+    const sp = this.app.getClockSpeed();
+    this.speedBtn.textContent = sp === 0 ? "⏸" : `${sp}×`;
     this.zoomBtn.textContent = this.app.getZoom() > 1.05 ? "1.5× Close" : "1× View";
     this.moodBtn.textContent = MOOD_LABEL[this.app.getMood()];
+    this.audioBtn.textContent = this.app.audio.isMuted() ? "🔇" : "🔊";
     if (this.state) {
       const journey = this.state.journey ?? {};
       const tycoon = journey.tycoon ?? {};
       const company = journey.company ?? {};
-      const clock = this.state.clock ?? { day: 1, minuteOfDay: 480 };
+      const clock = { ...(this.state.clock ?? { day: 1 }), minuteOfDay: this.app.getMinuteOfDay() };
       const hiredIds = overrideHired ?? (this.state.employees ?? []).map((e: any) => e.id);
       this.renderTopBar(clock, company, tycoon, hiredIds);
       this.renderAvatarDock(hiredIds);
     }
   }
 
-  async syncFromBootstrap(boot: any): Promise<void> {
+  async syncFromBootstrap(boot: any, resetDayClock = false): Promise<void> {
     this.state = boot;
     const journey = boot?.journey ?? {};
     const tycoon = journey?.tycoon ?? {};
@@ -163,63 +275,174 @@ export class StudioHud {
       await this.app.loadTier(officeLevel);
     }
 
+    const season = (tycoon?.calendar?.season ?? "spring") as SeasonId;
+    const weather = weatherForDay(Number(clock.day ?? 1), season);
+    this.app.setSeasonAndWeather(season, weather);
+
+    if (resetDayClock) {
+      this.endDayBtn.classList.remove("pulse");
+      this.app.setMinuteOfDay(480, true);
+      this.lastClockSyncMinute = 480;
+    } else if (typeof clock.minuteOfDay === "number" && this.lastClockSyncMinute === 480 && clock.minuteOfDay > 480) {
+      this.app.setMinuteOfDay(clock.minuteOfDay, false);
+      this.lastClockSyncMinute = clock.minuteOfDay;
+    }
+
     const hiredIds: string[] = (boot?.employees ?? []).map((e: any) => e.id);
     await this.app.syncHiredEmployees(hiredIds);
 
     const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
     this.app.setUnlockedUpgrades(ownedUpgrades);
 
-    const hasActiveBuild = Boolean(tycoon?.developing);
-    this.app.setProjectActive(hasActiveBuild);
+    const dev = tycoon?.developing ?? null;
+    const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.remaining ?? 0) : 0;
+    const dayPlan = dev?.dayPlan?.stat ?? "even";
+    this.app.setProjectActive(Boolean(dev), bugsRem, dayPlan);
 
-    this.renderTopBar(clock, company, tycoon, hiredIds);
+    const liveClock = { ...clock, minuteOfDay: this.app.getMinuteOfDay() };
+    this.renderTopBar(liveClock, company, tycoon, hiredIds);
     this.renderAvatarDock(hiredIds);
     if (this.drawerOpen) this.renderDrawer();
+  }
+
+  openCharacterDialogue(charId: string): void {
+    const journey = this.state?.journey ?? {};
+    const tycoon = journey?.tycoon ?? {};
+    const day = Number(this.state?.clock?.day ?? 1);
+    const dev = tycoon?.developing ?? null;
+    const history: any[] = tycoon?.history ?? [];
+    const lastShipped = history[0] ?? null;
+
+    const { record, heartGained } = recordFriendlyChat(charId, day, 1);
+    if (heartGained) this.app.spawnHeartAt(charId);
+
+    const text = buildCharacterDialogue(charId, {
+      activeGameName: dev ? displayProductName(dev) : null,
+      bugsRemaining: typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.remaining ?? 0) : 0,
+      lastScore: lastShipped?.review?.score ?? null,
+      lastGameName: lastShipped ? displayProductName(lastShipped) : null,
+      season: tycoon?.calendar?.season ?? "spring",
+      weather: this.app.getWeather(),
+      mood: this.app.getMood(),
+      isLunch: this.app.getDayPhase() === "lunch",
+      hearts: record.hearts,
+    });
+
+    const isTeammate = ["mira", "theo", "creative"].includes(charId);
+    const actions: Array<{ label: string; variant?: "primary" | "amber" | "soft"; onClick: () => void }> = [];
+
+    actions.push({
+      label: "Share Matcha ♥",
+      variant: "soft",
+      onClick: () => {
+        const res = recordFriendlyChat(charId, day + 1000, 1);
+        this.app.audio.playTeaPour();
+        this.app.spawnHeartAt(charId);
+        this.toast(`Shared warm Uji matcha with ${staffName(charId)}! (${"♥".repeat(Math.max(1, res.record.hearts))})`);
+        this.dialogue.close();
+      },
+    });
+
+    if (charId === "haru" && tycoon?.townDay?.enabled) {
+      actions.push({
+        label: `Host Tea Picnic (${fmtMoney(tycoon.townDay.costCents)})`,
+        variant: "amber",
+        onClick: () => {
+          this.dialogue.close();
+          void this.handleTownDay();
+        },
+      });
+    }
+
+    if (isTeammate) {
+      actions.push({
+        label: "Train / Stats",
+        variant: "primary",
+        onClick: () => {
+          this.dialogue.close();
+          this.openDrawer("team");
+        },
+      });
+    } else {
+      actions.push({
+        label: "Close",
+        variant: "primary",
+        onClick: () => this.dialogue.close(),
+      });
+    }
+
+    this.toggleDrawer(false);
+    this.toastEl.classList.remove("visible");
+    this.dialogue.open({
+      charId,
+      text,
+      hearts: record.hearts,
+      heartGained,
+      actions,
+    });
   }
 
   private renderTopBar(clock: any, company: any, tycoon: any, hiredIds: string[]): void {
     const mins = Number(clock.minuteOfDay ?? 480);
     const hh = String(Math.floor(mins / 60)).padStart(2, "0");
     const mm = String(mins % 60).padStart(2, "0");
-    const fans = Number(tycoon?.fans ?? company?.reputation ?? 0);
-    const tierTxt = this.app.getTier() === 2 ? "Tier 2 Loft" : "Tier 1 Seaside";
+    const fans = Number(company?.reputation ?? 0);
+    const rp = Number(tycoon?.researchPoints ?? 0);
+    const cal = tycoon?.calendar;
+    const season = (cal?.season ?? "spring") as SeasonId;
+    const sIcon = SEASON_ICON[season] ?? "🌸";
+    const wIcon = this.app.getWeather() === "rain" ? "🌧" : this.app.getWeather() === "sunny" ? "☀" : "🍃";
+    const calShort = cal ? `${cal.seasonName} ${cal.dayOfSeason} · Y${cal.year}` : `Spring ${clock.day ?? 1}`;
+    const tierTxt = this.app.getTier() === 2 ? "Ocean Loft" : "Seaside Studio";
 
     this.topStatsEl.innerHTML = `
       <span class="hud-stat"><span class="lbl">Day</span><span class="val">${clock.day ?? 1}</span></span>
       <span class="hud-sep"></span>
-      <span class="hud-stat"><span class="val">${hh}:${mm}</span></span>
+      <span class="hud-stat"><span class="val">${sIcon} ${calShort}</span></span>
+      <span class="hud-sep"></span>
+      <span class="hud-stat"><span class="val">${wIcon} ${hh}:${mm}</span></span>
       <span class="hud-sep"></span>
       <span class="hud-stat"><span class="lbl">Cash</span><span class="val">${fmtMoney(company.cashCents ?? 0)}</span></span>
       <span class="hud-sep"></span>
       <span class="hud-stat"><span class="lbl">Fans</span><span class="val">★ ${fans}</span></span>
       <span class="hud-sep"></span>
+      <span class="hud-stat"><span class="lbl">RP</span><span class="val">${rp}</span></span>
+      <span class="hud-sep"></span>
       <span class="hud-stat"><span class="lbl">${tierTxt}</span></span>
     `;
 
-    // Clear progressive single tutorial goal
+    // Progressive single tutorial goal (FIXED: reads tycoon.history, never regresses!)
     const dev = tycoon?.developing;
-    let goal = "Click the deck to explore or open Studio to plan your next release.";
+    const history: any[] = tycoon?.history ?? [];
+    const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.remaining ?? 0) : 0;
+    const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
+
+    let goal = "Explore the veranda, chat with neighbors, or open Studio to plan your next game!";
     if (hiredIds.length === 0) {
-      goal = "Open Studio → Team to hire Mina, your first co-founder!";
-    } else if (!dev && (tycoon?.products?.length ?? 0) === 0) {
-      goal = "Open Studio → Projects to start building your studio's first game!";
+      goal = "Open Studio → Team to recruit Mina, your first game designer!";
+    } else if (!dev && history.length === 0) {
+      goal = "Click the Dev Desks or Studio → Projects to pitch & start your first indie game!";
     } else if (dev?.ready) {
-      goal = `"${dev.name}" is ready—open Studio → Projects to ship it!`;
+      goal = bugsRem > 0
+        ? `"${displayProductName(dev)}" is ready (${bugsRem} bugs left)—squash bugs or Ship Release!`
+        : `"${displayProductName(dev)}" is ready—open Projects to launch & see critic reviews!`;
     } else if (dev) {
-      goal = `Developing "${dev.name}" (${dev.devDays}/${dev.devDaysRequired} days · D${dev.design} C${dev.tech} H${dev.hype}) — End Day to progress!`;
+      goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype}) — tune Day Plan or End Day!`;
+    } else if (ownedUpgrades === 0 && (tycoon?.upgrades ?? []).some((u: any) => u.affordable)) {
+      goal = "You can afford a Studio Upgrade! Open Studio → Studio to adopt Mikan the studio cat!";
     } else if (this.app.getTier() === 1) {
-      goal = "Grow cash & team to unlock studio upgrades and expand to the Tier 2 Seaside Loft!";
+      goal = `Shipped ${history.length} game${history.length === 1 ? "" : "s"}! Hire teammates, upgrade desks & expand to the Two-Tier Ocean Loft!`;
     }
     this.goalEl.textContent = goal;
   }
 
   private renderAvatarDock(hiredIds: string[]): void {
     const people: { id: string; name: string; img: string }[] = [
-      { id: "founder", name: "Founder", img: "./sprites/portraits/founder.png" },
+      { id: "founder", name: "Founder", img: staffPortrait("founder") },
     ];
-    if (hiredIds.includes("mira")) people.push({ id: "mira", name: "Mina", img: "./sprites/portraits/mina.png" });
-    if (hiredIds.includes("theo")) people.push({ id: "theo", name: "Theo", img: "./sprites/portraits/theo.png" });
-    if (hiredIds.includes("creative")) people.push({ id: "creative", name: "Sora", img: "./sprites/portraits/sora.png" });
+    if (hiredIds.includes("mira")) people.push({ id: "mira", name: "Mina", img: staffPortrait("mira") });
+    if (hiredIds.includes("theo")) people.push({ id: "theo", name: "Theo", img: staffPortrait("theo") });
+    if (hiredIds.includes("creative")) people.push({ id: "creative", name: "Sora", img: staffPortrait("creative") });
 
     this.avatarDockEl.innerHTML = "";
     for (const p of people) {
@@ -227,8 +450,10 @@ export class StudioHud {
       card.className = "avatar-card";
       card.innerHTML = `<span class="avatar-status"></span><img src="${p.img}" alt="${p.name}" /><span class="name">${p.name}</span>`;
       card.addEventListener("click", () => {
+        this.app.audio.playUiClick();
         this.app.focusActor(p.id);
         this.zoomBtn.textContent = "1.5× Close";
+        if (p.id !== "founder") this.openCharacterDialogue(p.id);
       });
       this.avatarDockEl.appendChild(card);
     }
@@ -242,234 +467,772 @@ export class StudioHud {
     body.innerHTML = "";
 
     if (this.activeTab === "projects") {
-      const active = tycoon.developing;
-      if (active) {
-        const pct = Math.min(100, Math.round((active.devDays / Math.max(1, active.devDaysRequired)) * 100));
-        const card = document.createElement("div");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="card-title"><span>${active.name}</span><span class="badge">${active.devDays}/${active.devDaysRequired} days</span></div>
-          <div class="card-sub">${active.topicName} · ${active.typeName} · Design ${active.design ?? 0} · Code ${active.tech ?? 0} · Hype ${active.hype ?? 0}</div>
-          <div class="progress-bar"><span style="width:${pct}%"></span></div>
-        `;
-        if (active.ready) {
-          const btn = document.createElement("button");
-          btn.className = "action-btn amber";
-          btn.textContent = "Ship Release!";
-          btn.addEventListener("click", () => void this.handleRelease(active.id));
-          card.appendChild(btn);
-        } else {
-          const btn = document.createElement("button");
-          btn.className = "action-btn";
-          btn.textContent = "Work & End Day";
-          btn.addEventListener("click", () => void this.handleEndDay());
-          card.appendChild(btn);
-        }
-        body.appendChild(card);
-      } else {
-        const topics: any[] = (tycoon.topics ?? []).filter((t: any) => t.unlocked !== false);
-        const types: any[] = (tycoon.types ?? []).filter((t: any) => t.unlocked !== false);
-        if (topics.length && !topics.some((t) => t.id === this.selectedTopic)) this.selectedTopic = topics[0].id;
-        if (types.length && !types.some((t) => t.id === this.selectedType)) this.selectedType = types[0].id;
-
-        const card = document.createElement("div");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="card-title"><span>Start New Game Build</span><span class="badge amber">Offline Sim</span></div>
-          <div class="field-row">
-            <label for="sel-topic">Theme / Topic</label>
-            <select id="sel-topic">${topics.map((t) => `<option value="${t.id}" ${t.id === this.selectedTopic ? "selected" : ""}>${t.name}</option>`).join("")}</select>
-          </div>
-          <div class="field-row">
-            <label for="sel-type">Format / Type</label>
-            <select id="sel-type">${types.map((t) => `<option value="${t.id}" ${t.id === this.selectedType ? "selected" : ""}>${t.name} (${t.devDays}d)</option>`).join("")}</select>
-          </div>
-        `;
-        const startBtn = document.createElement("button");
-        startBtn.className = "action-btn";
-        startBtn.textContent = "Start Development";
-        startBtn.addEventListener("click", async () => {
-          const tSel = (card.querySelector("#sel-topic") as HTMLSelectElement).value;
-          const pSel = (card.querySelector("#sel-type") as HTMLSelectElement).value;
-          this.selectedTopic = tSel;
-          this.selectedType = pSel;
-          const staffIds = ["founder", ...(this.state.employees ?? []).map((e: any) => e.id)];
-          try {
-            await this.worker.startProject(tSel, pSel, staffIds);
-            const boot = await this.worker.bootstrap();
-            await this.syncFromBootstrap(boot);
-            this.app.spawnWorkBubblesNow();
-            this.toast("Development started! Watch the team work at their desks.");
-          } catch (e: any) {
-            this.toast(e.message || "Could not start build");
-          }
-        });
-        card.appendChild(startBtn);
-        body.appendChild(card);
-      }
-
-      const shipped: any[] = tycoon.products ?? [];
-      if (shipped.length > 0) {
-        for (const prod of shipped.slice(0, 6)) {
-          const pCard = document.createElement("div");
-          pCard.className = "card";
-          const score = prod.review?.score ? `${prod.review.score}/10` : "Released";
-          pCard.innerHTML = `
-            <div class="card-title"><span>${prod.name}</span><span class="badge amber">★ ${score}</span></div>
-            <div class="card-sub">${prod.topicName} ${prod.typeName} · Sales ${fmtMoney(prod.salesCents ?? 0)} · +${prod.fans ?? 0} fans</div>
-          `;
-          body.appendChild(pCard);
-        }
-      }
+      this.renderProjectsTab(body, tycoon);
     } else if (this.activeTab === "team") {
-      const candidates: any[] = journey.candidates ?? [];
-      const portraitById: Record<string, string> = {
-        mira: "./sprites/portraits/mina.png",
-        theo: "./sprites/portraits/theo.png",
-        creative: "./sprites/portraits/sora.png",
-      };
-      for (const c of candidates) {
-        const card = document.createElement("div");
-        card.className = "card";
-        const img = portraitById[c.id] ?? "./sprites/portraits/mina.png";
-        card.innerHTML = `
-          <div class="staff-row">
-            <img src="${img}" alt="${c.name}" />
-            <div style="flex:1">
-              <div class="card-title"><span>${c.name}</span><span class="badge ${c.hired ? "" : "amber"}">${c.hired ? "On Team" : fmtMoney(c.costCents ?? 0)}</span></div>
-              <div class="card-sub">${c.role || "Indie Game Teammate"}</div>
-            </div>
-          </div>
-        `;
-        if (!c.hired) {
-          const btn = document.createElement("button");
-          btn.className = "action-btn";
-          btn.textContent = c.available ? `Hire ${c.name}` : (c.reason || "Locked");
-          btn.disabled = !c.available;
-          btn.addEventListener("click", async () => {
-            try {
-              const boot = await this.worker.hire(c.id);
-              await this.syncFromBootstrap(boot);
-              this.toast(`${c.name} joined the Kamakura studio!`);
-            } catch (e: any) {
-              this.toast(e.message || "Hire failed");
-            }
-          });
-          card.appendChild(btn);
-        }
-        body.appendChild(card);
-      }
+      this.renderTeamTab(body, journey, tycoon);
     } else if (this.activeTab === "upgrades") {
-      // Studio Tier Expansion card + live preview toggle
-      const office = tycoon.office ?? { level: 1, name: "Seaside Studio", next: null };
-      const expCard = document.createElement("div");
-      expCard.className = "card";
-      expCard.innerHTML = `
-        <div class="card-title"><span>${office.name || "Kamakura Studio"}</span><span class="badge">Tier ${office.level}</span></div>
-        <div class="card-sub">${office.next ? `Next: ${office.next.name} (${fmtMoney(office.next.costCents)})` : "Fully expanded waterfront studio loft!"}</div>
-      `;
-      if (office.next) {
-        const btn = document.createElement("button");
-        btn.className = "action-btn amber";
-        btn.textContent = office.next.enabled ? `Expand Studio (${fmtMoney(office.next.costCents)})` : office.next.reason;
-        btn.disabled = !office.next.enabled;
-        btn.addEventListener("click", async () => {
-          try {
-            await this.worker.expandOffice();
-            const boot = await this.worker.bootstrap();
-            await this.syncFromBootstrap(boot);
-            this.toast("Expanded to the Tier 2 Seaside Studio Loft!");
-          } catch (e: any) {
-            this.toast(e.message || "Expansion unavailable");
-          }
-        });
-        expCard.appendChild(btn);
-      }
-      const previewBtn = document.createElement("button");
-      previewBtn.className = "action-btn";
-      previewBtn.textContent = this.app.getTier() === 1 ? "Preview Tier 2 Loft Diorama" : "Return to Tier 1 Seaside Studio";
-      previewBtn.addEventListener("click", async () => {
-        const nextTier: 1 | 2 = this.app.getTier() === 1 ? 2 : 1;
-        await this.app.loadTier(nextTier);
-        this.renderDrawer();
-        this.toast(`Viewing Tier ${nextTier} Isometric Diorama`);
-      });
-      expCard.appendChild(previewBtn);
-      body.appendChild(expCard);
-
-      const upgrades: any[] = tycoon.upgrades ?? [];
-      for (const u of upgrades) {
-        const card = document.createElement("div");
-        card.className = "card";
-        card.innerHTML = `
-          <div class="card-title"><span>${u.name}</span><span class="badge ${u.owned ? "" : "amber"}">${u.owned ? "Owned" : fmtMoney(u.priceCents)}</span></div>
-          <div class="card-sub">${u.blurb} (${u.effect})</div>
-        `;
-        if (!u.owned) {
-          const btn = document.createElement("button");
-          btn.className = "action-btn";
-          btn.textContent = u.enabled ? `Buy (${fmtMoney(u.priceCents)})` : (u.reason || "Need more cash");
-          btn.disabled = !u.enabled;
-          btn.addEventListener("click", async () => {
-            try {
-              await this.worker.buyUpgrade(u.id);
-              const boot = await this.worker.bootstrap();
-              await this.syncFromBootstrap(boot);
-              this.toast(`Installed ${u.name} in the studio!`);
-            } catch (e: any) {
-              this.toast(e.message || "Upgrade failed");
-            }
-          });
-          card.appendChild(btn);
-        }
-        body.appendChild(card);
-      }
+      this.renderStudioTab(body, tycoon);
     } else {
-      const milestones: any[] = journey.milestones ?? [];
+      this.renderBoardTab(body, tycoon);
+    }
+  }
+
+  private renderProjectsTab(body: HTMLElement, tycoon: any): void {
+    const active = tycoon.developing;
+    if (active) {
+      const pct = Math.min(100, Math.round((active.devDays / Math.max(1, active.devDaysRequired)) * 100));
+      const bugs = typeof active.bugs === "object" && active.bugs ? active.bugs : null;
+      const bugsRem = bugs ? Number(bugs.remaining ?? 0) : 0;
+      const curPlan = active.dayPlan?.stat ?? "even";
+      const playtest = active.playtest;
+
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `
-        <div class="card-title"><span>Studio Milestones</span><span class="badge">SQLite Persistent</span></div>
-        <div class="card-sub">Every day, build, upgrade, and hire persists offline in your browser's OPFS SQLite database.</div>
+        <div class="card-title">
+          <span>${displayProductName(active)}</span>
+          <span class="badge">${active.devDays}/${active.devDaysRequired} days</span>
+        </div>
+        <div class="card-sub">${topicName(active.topicId, active.topicName)} · ${typeName(active.typeId, active.typeName)}</div>
+        <div class="stat-chips">
+          <span class="stat-chip">Design ${active.design ?? 0}</span>
+          <span class="stat-chip">Code ${active.tech ?? 0}</span>
+          <span class="stat-chip">Hype ${active.hype ?? 0}</span>
+          ${bugsRem > 0 ? `<span class="badge danger">🐞 ${bugsRem} Bug${bugsRem === 1 ? "" : "s"}</span>` : `<span class="badge great">✓ Clean Build</span>`}
+        </div>
+        <div class="progress-bar"><span style="width:${pct}%"></span></div>
+        ${playtest?.ran ? `<div class="card-sub"><strong>Playtest Forecast:</strong> Likely ${playtest.low}–${playtest.high}/10 (${sanitizeText(playtest.note || "Playtest complete")})</div>` : ""}
       `;
+
+      // Daily Focus Plan 4-pill selector (Game Dev Tycoon phase steering!)
+      const planLabel = document.createElement("div");
+      planLabel.className = "section-label";
+      planLabel.textContent = "Today's Focus Plan";
+      card.appendChild(planLabel);
+
+      const pillGroup = document.createElement("div");
+      pillGroup.className = "pill-group";
+      for (const opt of [
+        { id: "even", label: "Balanced" },
+        { id: "design", label: "Design" },
+        { id: "tech", label: "Code" },
+        { id: "hype", label: "Hype" },
+      ]) {
+        const b = document.createElement("button");
+        b.className = `pill-opt ${curPlan === opt.id ? "active" : ""}`;
+        b.textContent = opt.label;
+        b.addEventListener("click", () => void this.runAction(() => this.worker.setDayPlan(opt.id), `Today's studio focus: ${opt.label}`));
+        pillGroup.appendChild(b);
+      }
+      card.appendChild(pillGroup);
+
+      // Tactical Dev Actions Grid
+      const tactGrid = document.createElement("div");
+      tactGrid.className = "btn-grid-2";
+
+      if (bugs && bugs.fixEnabled) {
+        const bugBtn = document.createElement("button");
+        bugBtn.className = "action-btn danger";
+        bugBtn.textContent = bugs.fixing ? "Bug Pass Armed ✓" : `Squash Bugs (${bugsRem})`;
+        bugBtn.disabled = Boolean(bugs.fixing);
+        bugBtn.addEventListener("click", () =>
+          void this.runAction(
+            () => this.worker.fixBugs(),
+            "Bug-squash pass scheduled! Team is hunting glitches.",
+            () => this.app.burstBugSquash(),
+          ),
+        );
+        tactGrid.appendChild(bugBtn);
+      }
+
+      if (playtest && !playtest.ran) {
+        const ptBtn = document.createElement("button");
+        ptBtn.className = "action-btn soft";
+        ptBtn.textContent = playtest.enabled ? "Run Playtest" : "Playtest (Soon)";
+        ptBtn.disabled = !playtest.enabled;
+        ptBtn.addEventListener("click", () => void this.runAction(() => this.worker.playtest(), "Playtest complete! Check the review forecast."));
+        tactGrid.appendChild(ptBtn);
+      }
+
+      if (active.feature && !active.feature.added) {
+        const ftBtn = document.createElement("button");
+        ftBtn.className = "action-btn soft";
+        ftBtn.textContent = "+Side-Quest (+1d, +10%)";
+        ftBtn.disabled = !active.feature.enabled;
+        ftBtn.addEventListener("click", () => void this.runAction(() => this.worker.addFeature(), "Added Bonus Side-Quest! (+10% launch demand)"));
+        tactGrid.appendChild(ftBtn);
+      }
+
+      if (active.pressDemo && !active.pressDemo.shown) {
+        const pdBtn = document.createElement("button");
+        pdBtn.className = "action-btn soft";
+        pdBtn.textContent = `Press Demo (${fmtMoney(active.pressDemo.costCents)})`;
+        pdBtn.disabled = !active.pressDemo.enabled;
+        pdBtn.addEventListener("click", () => void this.runAction(() => this.worker.showPressDemo(), "Press Demo impressed reviewers! (+4 Fans)"));
+        tactGrid.appendChild(pdBtn);
+      }
+
+      if (active.crunch && active.crunch.state === "idle") {
+        const crBtn = document.createElement("button");
+        crBtn.className = "action-btn soft";
+        crBtn.textContent = "Focus Sprint";
+        crBtn.disabled = !active.crunch.enabled;
+        crBtn.addEventListener("click", () => void this.runAction(() => this.worker.crunch(), "Evening sprint armed—extra craft points today!"));
+        tactGrid.appendChild(crBtn);
+      }
+
+      if (tactGrid.children.length > 0) card.appendChild(tactGrid);
+
+      if (active.ready) {
+        const btn = document.createElement("button");
+        btn.className = "action-btn amber";
+        btn.id = "btn-ship-release";
+        btn.textContent = "🚀 Ship Release & View Critic Reviews!";
+        btn.addEventListener("click", () => void this.handleRelease(active.id));
+        card.appendChild(btn);
+      } else {
+        const btn = document.createElement("button");
+        btn.className = "action-btn";
+        btn.textContent = "Work & End Day";
+        btn.addEventListener("click", () => void this.handleEndDay());
+        card.appendChild(btn);
+      }
       body.appendChild(card);
-      for (const m of milestones.slice(0, 6)) {
-        const mc = document.createElement("div");
-        mc.className = "card";
-        mc.innerHTML = `
-          <div class="card-title"><span>${m.title || m.label}</span><span class="badge ${m.completed ? "" : "amber"}">${m.completed ? "Done" : "Active"}</span></div>
-          <div class="card-sub">${m.summary || m.description || ""}</div>
+    } else {
+      // Pre-Production Game Pitch Card
+      const topics: any[] = (tycoon.topics ?? []).filter((t: any) => t.unlocked !== false);
+      const types: any[] = (tycoon.types ?? []).filter((t: any) => t.unlocked !== false);
+      if (topics.length && !topics.some((t) => t.id === this.selectedTopic)) this.selectedTopic = topics[0].id;
+      if (types.length && !types.some((t) => t.id === this.selectedType)) this.selectedType = types[0].id;
+      if (!this.customTitle) this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
+
+      // Look up discovered Combo Fit + Seasonal Trend!
+      const fitRow = (tycoon.fits ?? []).find((f: any) => f.topicId === this.selectedTopic && f.typeId === this.selectedType);
+      const isFavored = (tycoon.calendar?.favoredTopics ?? []).some((ft: any) => ft.id === this.selectedTopic);
+      const isRivalTopic = tycoon.rival?.topicId === this.selectedTopic;
+
+      let fitBadge = `<span class="badge">New Combo — Discover on Launch</span>`;
+      if (fitRow?.fit === "great") fitBadge = `<span class="badge great">★ Great Combo!</span>`;
+      else if (fitRow?.fit === "good") fitBadge = `<span class="badge">Good Fit</span>`;
+      else if (fitRow?.fit === "okay") fitBadge = `<span class="badge amber">Okay Fit</span>`;
+      else if (fitRow?.fit === "bad") fitBadge = `<span class="badge danger">Tough Match</span>`;
+
+      const sizes: any[] = tycoon.sizeOptions ?? [{ id: "catalog", label: "Standard" }, { id: "short", label: "Mini (-1d)" }, { id: "long", label: "Epic (+1d)" }];
+      const focuses: any[] = tycoon.focusOptions ?? [{ id: "balanced", label: "Balanced" }, { id: "design", label: "Design" }, { id: "tech", label: "Code" }, { id: "hype", label: "Hype" }];
+      const audiences: any[] = tycoon.audienceOptions ?? [{ id: "everyone", label: "Everyone" }, { id: "regulars", label: "Series Fans" }, { id: "newcomers", label: "New Players" }];
+      const prices: any[] = tycoon.priceSteps ?? [{ percent: 80, label: "-20% Indie" }, { percent: 100, label: "Standard" }, { percent: 120, label: "+20% Deluxe" }];
+      const mktOpts: any[] = tycoon.marketingOptions ?? [{ id: "none", label: "Word of Mouth", costCents: 0, enabled: true }];
+      const engineOwned = Boolean(tycoon.engine?.owned);
+
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-title"><span>Pitch Next Indie Game</span><span class="badge amber">Pre-Production</span></div>
+        <div class="field-row">
+          <label for="inp-game-title">Game Title</label>
+          <div class="title-input-wrap">
+            <input type="text" id="inp-game-title" maxlength="40" value="${this.customTitle.replace(/"/g, "&quot;")}" placeholder="Name your game…" />
+            <button type="button" class="icon-mini-btn" id="btn-roll-title" title="Generate cozy Japanese indie title">🎲</button>
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field-row">
+            <label for="sel-topic">Theme</label>
+            <select id="sel-topic">${topics.map((t) => `<option value="${t.id}" ${t.id === this.selectedTopic ? "selected" : ""}>${topicName(t.id, t.name)}</option>`).join("")}</select>
+          </div>
+          <div class="field-row">
+            <label for="sel-type">Genre</label>
+            <select id="sel-type">${types.map((t) => `<option value="${t.id}" ${t.id === this.selectedType ? "selected" : ""}>${typeName(t.id, t.name)} (${t.devDays}d)</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="btn-row-wrap">
+          ${fitBadge}
+          ${isFavored ? `<span class="badge great">🔥 Season Trend +20%</span>` : ""}
+          ${isRivalTopic ? `<span class="badge danger">⚔ Rival Theme (-10%)</span>` : ""}
+        </div>
+        <div class="field-grid-2">
+          <div class="field-row">
+            <label for="sel-size">Scope</label>
+            <select id="sel-size">${sizes.map((s) => `<option value="${s.id}" ${s.id === this.selectedSize ? "selected" : ""}>${s.label}</option>`).join("")}</select>
+          </div>
+          <div class="field-row">
+            <label for="sel-focus">Craft Focus</label>
+            <select id="sel-focus">${focuses.map((f) => `<option value="${f.id}" ${f.id === this.selectedFocus ? "selected" : ""}>${f.label}</option>`).join("")}</select>
+          </div>
+          <div class="field-row">
+            <label for="sel-audience">Audience</label>
+            <select id="sel-audience">${audiences.map((a) => `<option value="${a.id}" ${a.id === this.selectedAudience ? "selected" : ""}>${a.label}</option>`).join("")}</select>
+          </div>
+          <div class="field-row">
+            <label for="sel-price">Launch Price</label>
+            <select id="sel-price">${prices.map((p) => `<option value="${p.percent}" ${Number(p.percent) === this.selectedPrice ? "selected" : ""}>${p.label}</option>`).join("")}</select>
+          </div>
+        </div>
+        <div class="field-grid-2">
+          <div class="field-row">
+            <label for="sel-mkt">Launch Promo</label>
+            <select id="sel-mkt">${mktOpts.map((m) => `<option value="${m.id}" ${m.id === this.selectedMarketing ? "selected" : ""} ${m.enabled === false ? "disabled" : ""}>${m.label}${m.costCents ? ` (${fmtMoney(m.costCents)})` : ""}</option>`).join("")}</select>
+          </div>
+          <div class="field-row">
+            <label for="sel-engine">Game Engine</label>
+            <select id="sel-engine">
+              <option value="" ${this.selectedEngine === "" ? "selected" : ""}>Hand-Rolled</option>
+              ${engineOwned ? `<option value="${tycoon.engine.id}" ${this.selectedEngine === tycoon.engine.id ? "selected" : ""}>Kuma2D (+1 Score)</option>` : `<option value="" disabled>Kuma2D (Unlock in Studio)</option>`}
+            </select>
+          </div>
+        </div>
+      `;
+
+      const titleInput = card.querySelector<HTMLInputElement>("#inp-game-title")!;
+      titleInput.addEventListener("input", () => {
+        this.customTitle = titleInput.value;
+      });
+      card.querySelector("#btn-roll-title")!.addEventListener("click", () => {
+        this.app.audio.playUiClick();
+        this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
+        titleInput.value = this.customTitle;
+      });
+      card.querySelector<HTMLSelectElement>("#sel-topic")!.addEventListener("change", (e) => {
+        this.selectedTopic = (e.target as HTMLSelectElement).value;
+        this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
+        this.renderDrawer();
+      });
+      card.querySelector<HTMLSelectElement>("#sel-type")!.addEventListener("change", (e) => {
+        this.selectedType = (e.target as HTMLSelectElement).value;
+        this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
+        this.renderDrawer();
+      });
+
+      const startBtn = document.createElement("button");
+      startBtn.className = "action-btn";
+      startBtn.id = "btn-start-dev";
+      startBtn.textContent = "Start Development";
+      startBtn.addEventListener("click", async () => {
+        this.app.audio.playUiClick();
+        this.selectedSize = (card.querySelector("#sel-size") as HTMLSelectElement).value;
+        this.selectedFocus = (card.querySelector("#sel-focus") as HTMLSelectElement).value;
+        this.selectedAudience = (card.querySelector("#sel-audience") as HTMLSelectElement).value;
+        this.selectedPrice = Number((card.querySelector("#sel-price") as HTMLSelectElement).value || 100);
+        this.selectedMarketing = (card.querySelector("#sel-mkt") as HTMLSelectElement).value;
+        this.selectedEngine = (card.querySelector("#sel-engine") as HTMLSelectElement).value;
+        const chosenTitle = titleInput.value.trim() || generateCozyGameTitle(this.selectedTopic, this.selectedType);
+        const staffIds = ["founder", ...(this.state.employees ?? []).map((e: any) => e.id)];
+        try {
+          await this.worker.startProject({
+            topicId: this.selectedTopic,
+            typeId: this.selectedType,
+            staffIds,
+            size: this.selectedSize,
+            focus: this.selectedFocus,
+            audience: this.selectedAudience,
+            pricePercent: this.selectedPrice,
+            marketing: this.selectedMarketing,
+            engine: this.selectedEngine || undefined,
+          });
+          const boot = await this.worker.bootstrap();
+          const newId = boot?.journey?.tycoon?.developing?.id;
+          if (newId) saveCustomGameTitle(newId, chosenTitle);
+          this.customTitle = "";
+          await this.syncFromBootstrap(boot);
+          this.app.spawnWorkBubblesNow();
+          this.toast(`Development started on "${chosenTitle}"!`);
+        } catch (e: any) {
+          this.toast(sanitizeText(e.message || "Could not start game build"));
+        }
+      });
+      card.appendChild(startBtn);
+      body.appendChild(card);
+    }
+
+    // Released Games Shelf (FIXED: reads tycoon.history!)
+    const shipped: any[] = tycoon.history ?? [];
+    if (shipped.length > 0) {
+      const hdr = document.createElement("div");
+      hdr.className = "section-label";
+      hdr.textContent = `Released Games Shelf (${shipped.length})`;
+      body.appendChild(hdr);
+
+      for (const prod of shipped.slice(0, 8)) {
+        const pCard = document.createElement("div");
+        pCard.className = "card";
+        const score = prod.review?.score ? `${prod.review.score}/10` : "Released";
+        const scoreCls = (prod.review?.score ?? 0) >= 8 ? "great" : "amber";
+        const salesTxt =
+          prod.status === "released"
+            ? `Selling Day ${prod.salesDays}/${prod.salesDaysTotal}`
+            : "Sales Complete";
+
+        pCard.innerHTML = `
+          <div class="card-title">
+            <span>${displayProductName(prod)}</span>
+            <span class="badge ${scoreCls}">★ ${score}</span>
+          </div>
+          <div class="card-sub">${topicName(prod.topicId, prod.topicName)} ${typeName(prod.typeId, prod.typeName)} · ${salesTxt}</div>
+          <div class="stat-chips">
+            <span class="stat-chip">Sales ${fmtMoney(prod.salesCents ?? 0)}</span>
+            <span class="stat-chip">+${prod.fans ?? 0} Fans</span>
+            ${prod.fit ? `<span class="stat-chip">Fit: ${prod.fit}</span>` : ""}
+          </div>
         `;
-        body.appendChild(mc);
+
+        // Post-launch lifecycle actions (Patch, Trailer, Diary, Port, Localize, Awards, Sequel!)
+        const actionsRow = document.createElement("div");
+        actionsRow.className = "btn-row-wrap";
+
+        const addPostBtn = (label: string, enabled: boolean, fn: () => Promise<any>, msg: string) => {
+          const b = document.createElement("button");
+          b.className = "action-btn soft compact";
+          b.textContent = label;
+          b.disabled = !enabled;
+          b.addEventListener("click", () => void this.runAction(fn, msg));
+          actionsRow.appendChild(b);
+        };
+
+        if (prod.patch && !prod.patch.applied && prod.status === "released") {
+          addPostBtn(`Patch (${fmtMoney(prod.patch.costCents)})`, prod.patch.enabled, () => this.worker.patch(prod.id), "Shipped day-one quality patch! (+1 Score)");
+        }
+        if (prod.trailer && !prod.trailer.made && prod.status === "released") {
+          addPostBtn(`Trailer (${fmtMoney(prod.trailer.costCents)})`, prod.trailer.enabled, () => this.worker.makeTrailer(prod.id), "Released launch gameplay trailer! (+6 Fans)");
+        }
+        if (prod.diary && !prod.diary.written && prod.status === "complete") {
+          addPostBtn(`Dev Diary (${fmtMoney(prod.diary.costCents)})`, prod.diary.enabled, () => this.worker.writeDiary(prod.id), "Published behind-the-scenes dev diary! (+1 Fan)");
+        }
+        if (prod.port && !prod.port.ported && prod.status === "complete") {
+          addPostBtn(`Handheld Port (${fmtMoney(prod.port.costCents)})`, prod.port.enabled, () => this.worker.port(prod.id), "Launched Handheld Console Port!");
+        }
+        if (prod.localization && !prod.localization.localized && prod.status === "complete") {
+          addPostBtn(`Localize (${fmtMoney(prod.localization.costCents)})`, prod.localization.enabled, () => this.worker.localize(prod.id), "Shipped Global EN + JP Edition!");
+        }
+        if (prod.award && !prod.award.outcome && prod.status === "complete") {
+          addPostBtn(`Enter Awards (${fmtMoney(prod.award.costCents)})`, prod.award.enabled, () => this.worker.award(prod.id), "Entered Kamakura Indie Awards!");
+        }
+        if (prod.sequel && prod.sequel.enabled && !tycoon.developing) {
+          addPostBtn("Start Sequel", true, () => this.worker.sequel(prod.id), `Started sequel to "${displayProductName(prod)}"!`);
+        }
+
+        // Let player replay the critic review card anytime!
+        if (prod.review) {
+          const revBtn = document.createElement("button");
+          revBtn.className = "action-btn soft compact";
+          revBtn.textContent = "Reviews";
+          revBtn.addEventListener("click", () => {
+            this.app.audio.playUiClick();
+            this.modals.showReviewCeremony(prod);
+          });
+          actionsRow.appendChild(revBtn);
+        }
+
+        if (actionsRow.children.length > 0) pCard.appendChild(actionsRow);
+        body.appendChild(pCard);
       }
     }
   }
 
+  private renderTeamTab(body: HTMLElement, journey: any, tycoon: any): void {
+    const staffList: any[] = tycoon.staff ?? [];
+    const candidates: any[] = journey.candidates ?? [];
+
+    const hiredSection = document.createElement("div");
+    hiredSection.className = "section-label";
+    hiredSection.textContent = "Kamakura Studio Roster";
+    body.appendChild(hiredSection);
+
+    for (const s of staffList.filter((st: any) => st.hired)) {
+      const card = document.createElement("div");
+      card.className = "card";
+      const hearts = s.id === "founder" ? "" : "♥".repeat(getFriendship(s.id).hearts) + "♡".repeat(5 - getFriendship(s.id).hearts);
+      card.innerHTML = `
+        <div class="staff-row">
+          <img src="${staffPortrait(s.id)}" alt="${staffName(s.id, s.name)}" />
+          <div style="flex:1">
+            <div class="card-title">
+              <span>${staffName(s.id, s.name)}</span>
+              ${hearts ? `<span class="hearts-row">${hearts}</span>` : `<span class="badge">Director</span>`}
+            </div>
+            <div class="card-sub">${staffRole(s.id)}</div>
+            <div class="stat-chips" style="margin-top:4px">
+              <span class="stat-chip">Des ${s.design}</span>
+              <span class="stat-chip">Code ${s.tech}</span>
+              <span class="stat-chip">Hype ${s.hype}</span>
+            </div>
+          </div>
+        </div>
+      `;
+
+      const row = document.createElement("div");
+      row.className = "btn-row-wrap";
+      if (s.id !== "founder") {
+        const talkBtn = document.createElement("button");
+        talkBtn.className = "action-btn soft compact";
+        talkBtn.textContent = "Talk";
+        talkBtn.addEventListener("click", () => this.openCharacterDialogue(s.id));
+        row.appendChild(talkBtn);
+      }
+
+      // Training buttons (+Design / +Code / +Hype)
+      for (const stat of ["design", "tech", "hype"] as const) {
+        const offer = s.training?.[stat];
+        if (!offer) continue;
+        const lbl = stat === "tech" ? "Code" : stat === "design" ? "Design" : "Hype";
+        const tb = document.createElement("button");
+        tb.className = "action-btn soft compact";
+        tb.textContent = `+${lbl} (${fmtMoney(offer.costCents)})`;
+        tb.disabled = !offer.enabled;
+        tb.title = sanitizeText(offer.reason || `Train ${lbl}`);
+        tb.addEventListener("click", () =>
+          void this.runAction(() => this.worker.train(s.id, stat), `${staffName(s.id)} trained +1 ${lbl}!`),
+        );
+        row.appendChild(tb);
+      }
+      card.appendChild(row);
+      body.appendChild(card);
+    }
+
+    const recruits = candidates.filter((c: any) => !c.hired);
+    if (recruits.length > 0) {
+      const recHdr = document.createElement("div");
+      recHdr.className = "section-label";
+      recHdr.textContent = "Available Indie Recruits";
+      body.appendChild(recHdr);
+
+      for (const c of recruits) {
+        const card = document.createElement("div");
+        card.className = "card";
+        card.innerHTML = `
+          <div class="staff-row">
+            <img src="${staffPortrait(c.id)}" alt="${staffName(c.id, c.name)}" />
+            <div style="flex:1">
+              <div class="card-title">
+                <span>${staffName(c.id, c.name)}</span>
+                <span class="badge amber">${c.costCents ? fmtMoney(c.costCents) : "Co-Founder"}</span>
+              </div>
+              <div class="card-sub">${staffRole(c.id, sanitizeText(c.role || ""))}</div>
+            </div>
+          </div>
+        `;
+        const btn = document.createElement("button");
+        btn.className = "action-btn";
+        btn.textContent = c.available ? `Recruit ${staffName(c.id, c.name)}` : sanitizeText(c.reason || "Locked");
+        btn.disabled = !c.available;
+        btn.addEventListener("click", async () => {
+          this.app.audio.playUiClick();
+          try {
+            const boot = await this.worker.hire(c.id);
+            await this.syncFromBootstrap(boot);
+            this.app.audio.playCoin();
+            this.toast(`${staffName(c.id, c.name)} joined your Kamakura studio!`);
+          } catch (e: any) {
+            this.toast(sanitizeText(e.message || "Hire failed"));
+          }
+        });
+        card.appendChild(btn);
+        body.appendChild(card);
+      }
+    }
+  }
+
+  private renderStudioTab(body: HTMLElement, tycoon: any): void {
+    // 1. Studio Tier Expansion Card
+    const office = tycoon.office ?? { level: 1, next: null };
+    const expCard = document.createElement("div");
+    expCard.className = "card";
+    expCard.innerHTML = `
+      <div class="card-title"><span>${officeName(office.level)}</span><span class="badge">Tier ${office.level}</span></div>
+      <div class="card-sub">${officeBlurb(office.level)}</div>
+      ${office.next ? `<div class="card-sub"><strong>Next Tier:</strong> ${officeName(2)} (${fmtMoney(office.next.costCents)})</div>` : ""}
+    `;
+    if (office.next) {
+      const btn = document.createElement("button");
+      btn.className = "action-btn amber";
+      btn.textContent = office.next.enabled ? `Expand to ${officeName(2)} (${fmtMoney(office.next.costCents)})` : sanitizeText(office.next.reason);
+      btn.disabled = !office.next.enabled;
+      btn.addEventListener("click", () =>
+        void this.runAction(() => this.worker.expandOffice(), `Expanded to the ${officeName(2)}!`),
+      );
+      expCard.appendChild(btn);
+    }
+    const previewBtn = document.createElement("button");
+    previewBtn.className = "action-btn soft";
+    previewBtn.textContent = this.app.getTier() === 1 ? "Preview Two-Tier Ocean Loft" : "Return to Seaside Studio";
+    previewBtn.addEventListener("click", async () => {
+      this.app.audio.playUiClick();
+      const nextTier: 1 | 2 = this.app.getTier() === 1 ? 2 : 1;
+      await this.app.loadTier(nextTier);
+      this.refreshChrome();
+      this.renderDrawer();
+      this.toast(`Viewing ${officeName(nextTier)}`);
+    });
+    expCard.appendChild(previewBtn);
+    body.appendChild(expCard);
+
+    // 2. Custom In-House Engine Card (Kuma2D)
+    if (tycoon.engine) {
+      const eng = tycoon.engine;
+      const eCard = document.createElement("div");
+      eCard.className = "card";
+      eCard.innerHTML = `
+        <div class="card-title">
+          <span>Kuma2D Custom Engine</span>
+          <span class="badge ${eng.owned ? "great" : "amber"}">${eng.owned ? "Owned" : fmtMoney(eng.priceCents ?? eng.costCents ?? 12000)}</span>
+        </div>
+        <div class="card-sub">In-house pixel renderer & dialogue scripting kit. (+1 review score on games built with it)</div>
+      `;
+      if (!eng.owned) {
+        const eb = document.createElement("button");
+        eb.className = "action-btn";
+        const canBuy = Boolean(eng.enabled ?? eng.affordable);
+        eb.textContent = canBuy ? `Build Engine (${fmtMoney(eng.priceCents ?? eng.costCents ?? 12000)})` : sanitizeText(eng.reason || "Need more cash");
+        eb.disabled = !canBuy;
+        eb.addEventListener("click", () => void this.runAction(() => this.worker.buyEngine(eng.id), "Built Kuma2D Custom Engine!"));
+        eCard.appendChild(eb);
+      }
+      body.appendChild(eCard);
+    }
+
+    // 3. Studio Upgrades (FIXED: uses u.affordable!)
+    const upHdr = document.createElement("div");
+    upHdr.className = "section-label";
+    upHdr.textContent = "Studio Upgrades & Furnishings";
+    body.appendChild(upHdr);
+
+    const upgrades: any[] = tycoon.upgrades ?? [];
+    for (const u of upgrades) {
+      const view = upgradeView(u);
+      const canBuy = Boolean(u.affordable);
+      const card = document.createElement("div");
+      card.className = "card";
+      card.innerHTML = `
+        <div class="card-title">
+          <span>${view.name}</span>
+          <span class="badge ${u.owned ? "great" : "amber"}">${u.owned ? "Installed ✓" : fmtMoney(u.priceCents)}</span>
+        </div>
+        <div class="card-sub">${view.blurb}</div>
+        <div class="stat-chips"><span class="stat-chip">${view.effect}</span></div>
+      `;
+      if (!u.owned) {
+        const btn = document.createElement("button");
+        btn.className = "action-btn";
+        btn.dataset.upgradeId = u.id;
+        btn.textContent = canBuy ? `Install (${fmtMoney(u.priceCents)})` : `Need ${fmtMoney(u.priceCents)}`;
+        btn.disabled = !canBuy;
+        btn.addEventListener("click", () =>
+          void this.runAction(
+            () => this.worker.buyUpgrade(u.id),
+            `Installed ${view.name}! Look around the studio!`,
+            () => {
+              this.app.audio.playCoin();
+              if (u.id === "standing_desk") this.app.petCat();
+            },
+          ),
+        );
+        card.appendChild(btn);
+      }
+      body.appendChild(card);
+    }
+  }
+
+  private renderBoardTab(body: HTMLElement, tycoon: any): void {
+    // 1. Season Calendar, Trends & Events
+    const cal = tycoon.calendar;
+    if (cal) {
+      const favNames = (cal.favoredTopics ?? []).map((t: any) => topicName(t.id, t.name)).join(", ");
+      const nextEv = cal.nextEvent ? eventDisplay(cal.nextEvent) : null;
+      const calCard = document.createElement("div");
+      calCard.className = "card";
+      calCard.innerHTML = `
+        <div class="card-title"><span>${SEASON_ICON[cal.season as SeasonId] ?? "🌸"} ${cal.label}</span><span class="badge">Season Trends</span></div>
+        <div class="card-sub"><strong>Trending Themes (+20% sales):</strong> ${favNames || "All genres"}</div>
+        ${nextEv ? `<div class="card-sub"><strong>Next Festival:</strong> ${nextEv.name} in ${cal.nextEvent.daysUntil}d — ${nextEv.blurb}</div>` : ""}
+      `;
+      const row = document.createElement("div");
+      row.className = "btn-grid-2";
+      if (tycoon.townDay) {
+        const tdBtn = document.createElement("button");
+        tdBtn.className = "action-btn soft";
+        tdBtn.textContent = tycoon.townDay.enabled ? `Tea Picnic (${fmtMoney(tycoon.townDay.costCents)}, +2★)` : sanitizeText(tycoon.townDay.reason || "Tea Picnic Done");
+        tdBtn.disabled = !tycoon.townDay.enabled;
+        tdBtn.addEventListener("click", () => void this.handleTownDay());
+        row.appendChild(tdBtn);
+      }
+      if (tycoon.expo) {
+        const exBtn = document.createElement("button");
+        exBtn.className = "action-btn soft";
+        exBtn.textContent = tycoon.expo.enabled ? `Expo Booth (${fmtMoney(tycoon.expo.costCents)}, +3★)` : sanitizeText(tycoon.expo.reason || "Expo Booked");
+        exBtn.disabled = !tycoon.expo.enabled;
+        exBtn.addEventListener("click", () => void this.runAction(() => this.worker.bookBooth(), "Booked booth at Enoshima Pixel Expo!"));
+        row.appendChild(exBtn);
+      }
+      if (row.children.length > 0) calCard.appendChild(row);
+      body.appendChild(calCard);
+    }
+
+    // 2. Freelance Contract Card
+    if (tycoon.contract) {
+      const ct = tycoon.contract;
+      const ctCard = document.createElement("div");
+      ctCard.className = "card";
+      ctCard.innerHTML = `
+        <div class="card-title"><span>Freelance Commission</span><span class="badge amber">+${fmtMoney(ct.bonusCents)} Bonus</span></div>
+        <div class="card-sub"><strong>${contractClientName(ct.client)}</strong> wants a <strong>${topicName(ct.topicId)} ${typeName(ct.typeId)}</strong>. Bonus pays on launch!</div>
+      `;
+      const btn = document.createElement("button");
+      btn.className = "action-btn";
+      btn.textContent = ct.accepted ? "Commission Active ✓" : ct.enabled ? "Accept Commission" : sanitizeText(ct.reason || "Unavailable");
+      btn.disabled = Boolean(ct.accepted || !ct.enabled);
+      btn.addEventListener("click", () => void this.runAction(() => this.worker.acceptContract(), "Accepted client commission! Build & launch it for the bonus."));
+      ctCard.appendChild(btn);
+      body.appendChild(ctCard);
+    }
+
+    // 3. Coastal Rival Watch
+    if (tycoon.rival) {
+      const rCard = document.createElement("div");
+      rCard.className = "card";
+      rCard.innerHTML = `
+        <div class="card-title"><span>⚔ Rival Studio Watch</span><span class="badge danger">${rivalName(tycoon.rival.shop)}</span></div>
+        <div class="card-sub">Launching a <strong>${topicName(tycoon.rival.topicId)}</strong> title this season—expect −10% demand if you compete head-to-head.</div>
+      `;
+      body.appendChild(rCard);
+    }
+
+    // 4. Research Lab (Unlock new Themes & Genres with RP!)
+    const lockedTopics = (tycoon.topics ?? []).filter((t: any) => t.unlocked === false);
+    const lockedTypes = (tycoon.types ?? []).filter((t: any) => t.unlocked === false);
+    const rp = Number(tycoon.researchPoints ?? 0);
+    if (lockedTopics.length > 0 || lockedTypes.length > 0) {
+      const rLab = document.createElement("div");
+      rLab.className = "card";
+      rLab.innerHTML = `
+        <div class="card-title"><span>Research Lab</span><span class="badge">${rp} RP Available</span></div>
+        <div class="card-sub">Spend Research Points earned from shipping games to unlock fresh genres & themes (+6 combo fit bonus!).</div>
+      `;
+      const rRow = document.createElement("div");
+      rRow.className = "btn-row-wrap";
+      for (const t of lockedTopics.slice(0, 4)) {
+        const b = document.createElement("button");
+        b.className = "action-btn soft compact";
+        b.textContent = `Theme: ${topicName(t.id, t.name)} (${t.researchCost} RP)`;
+        b.disabled = rp < t.researchCost;
+        b.addEventListener("click", () => void this.runAction(() => this.worker.research("topic", t.id), `Unlocked theme: ${topicName(t.id)}!`));
+        rRow.appendChild(b);
+      }
+      for (const g of lockedTypes.slice(0, 3)) {
+        const b = document.createElement("button");
+        b.className = "action-btn soft compact";
+        b.textContent = `Genre: ${typeName(g.id, g.name)} (${g.researchCost} RP)`;
+        b.disabled = rp < g.researchCost;
+        b.addEventListener("click", () => void this.runAction(() => this.worker.research("type", g.id), `Unlocked genre: ${typeName(g.id)}!`));
+        rRow.appendChild(b);
+      }
+      rLab.appendChild(rRow);
+      body.appendChild(rLab);
+    }
+
+    // 5. Payroll & Studio Credit Union
+    if (tycoon.payroll) {
+      const pay = tycoon.payroll;
+      const pCard = document.createElement("div");
+      pCard.className = "card";
+      pCard.innerHTML = `
+        <div class="card-title"><span>Studio Finances</span><span class="badge">${fmtMoney(pay.totalCents ?? 0)} / Season</span></div>
+        <div class="card-sub">Next payday in ${pay.daysUntil ?? 28} day${pay.daysUntil === 1 ? "" : "s"}. Keep a cash cushion for team salaries & patches!</div>
+      `;
+      if (tycoon.loan && !tycoon.loan.active && tycoon.loan.enabled) {
+        const lb = document.createElement("button");
+        lb.className = "action-btn soft";
+        lb.textContent = `Credit Union Loan (+${fmtMoney(tycoon.loan.amountCents)})`;
+        lb.addEventListener("click", () => void this.runAction(() => this.worker.takeLoan(), "Received Kamakura Credit Union bridge loan."));
+        pCard.appendChild(lb);
+      }
+      body.appendChild(pCard);
+    }
+  }
+
+  private async runAction(fn: () => Promise<any>, successMsg: string, after?: () => void): Promise<void> {
+    this.app.audio.playUiClick();
+    try {
+      await fn();
+      const boot = await this.worker.bootstrap();
+      await this.syncFromBootstrap(boot);
+      after?.();
+      this.toast(successMsg);
+    } catch (e: any) {
+      this.toast(sanitizeText(e.message || "Action unavailable"));
+    }
+  }
+
+  private async handleTownDay(): Promise<void> {
+    await this.runAction(
+      () => this.worker.takeTownDay(),
+      "Hosted a Kamakura Matcha Tea Picnic on the veranda! (+2 Fans)",
+      () => this.app.hostTeaBreakVisual(),
+    );
+  }
+
   private async handleRelease(productId: string): Promise<void> {
+    this.app.audio.playUiClick();
     try {
       await this.worker.releaseProject(productId);
       const boot = await this.worker.bootstrap();
       await this.syncFromBootstrap(boot);
       this.app.burstShipCelebration();
-      this.toast("Game shipped! Reviews and launch sales are rolling in!");
+      this.toggleDrawer(false);
+      const shipped = (boot?.journey?.tycoon?.history ?? []).find((p: any) => p.id === productId) ?? boot?.journey?.tycoon?.history?.[0];
+      if (shipped) {
+        this.modals.showReviewCeremony(shipped, () => {
+          this.toast(`"${displayProductName(shipped)}" is now selling! Check the Games Shelf for patches & sequels.`);
+        });
+      } else {
+        this.toast("Game shipped! Launch sales are rolling in!");
+      }
     } catch (e: any) {
-      this.toast(e.message || "Release failed");
+      this.toast(sanitizeText(e.message || "Release failed"));
     }
   }
 
   private async handleEndDay(): Promise<void> {
     if (!this.state) return;
     try {
-      const day = Number(this.state.clock?.day ?? 1);
-      await this.worker.endDay(day);
+      const prevDay = Number(this.state.clock?.day ?? 1);
+      const cashBefore = Number(this.state.journey?.company?.cashCents ?? 0);
+      const fansBefore = Number(this.state.journey?.company?.reputation ?? 0);
+
+      await this.worker.endDay(prevDay);
       const boot = await this.worker.bootstrap();
-      await this.syncFromBootstrap(boot);
-      if (boot?.journey?.tycoon?.developing) {
-        this.app.spawnWorkBubblesNow();
-      }
-      this.toast(`Day ${boot.clock?.day ?? day + 1} begins by the Kamakura sea.`);
+      await this.syncFromBootstrap(boot, true);
+
+      const tycoon = boot?.journey?.tycoon ?? {};
+      const company = boot?.journey?.company ?? {};
+      const nextDay = Number(boot?.clock?.day ?? prevDay + 1);
+      const dev = tycoon.developing;
+      const devSummary = dev
+        ? dev.ready
+          ? `"${displayProductName(dev)}" is READY TO SHIP!`
+          : `"${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype})`
+        : "Studio rested & refreshed";
+
+      if (dev) this.app.spawnWorkBubblesNow();
+
+      const nextSeason = (tycoon.calendar?.season ?? "spring") as SeasonId;
+      this.modals.showDayLedger(
+        {
+          finishedDay: prevDay,
+          nextDay,
+          calendarLabel: tycoon.calendar?.label ?? `Spring ${nextDay} · Year 1`,
+          nextWeather: weatherForDay(nextDay, nextSeason),
+          cashBeforeCents: cashBefore,
+          cashAfterCents: Number(company.cashCents ?? cashBefore),
+          fansBefore,
+          fansAfter: Number(company.reputation ?? fansBefore),
+          devSummary,
+          nextEvent: tycoon.calendar?.nextEvent ?? null,
+        },
+        () => {
+          this.toast(`Day ${nextDay} begins by the Kamakura sea.`);
+        },
+      );
     } catch (e: any) {
-      this.toast(e.message || "Could not advance day");
+      this.toast(sanitizeText(e.message || "Could not advance day"));
     }
   }
 }

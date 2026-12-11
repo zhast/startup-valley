@@ -6,7 +6,19 @@ export interface WorkerResponseEnvelope {
   id?: string;
   ok?: boolean;
   result?: any;
-  error?: { code?: string; message?: string };
+  error?: { code?: string; message?: string } | string;
+}
+
+export interface StartProjectParams {
+  topicId: string;
+  typeId: string;
+  staffIds: string[];
+  pricePercent?: number;
+  marketing?: string;
+  engine?: string;
+  focus?: string;
+  audience?: string;
+  size?: string;
 }
 
 export class OfflineWorkerClient {
@@ -63,12 +75,98 @@ export class OfflineWorkerClient {
     return this.call("hiring.complete", { employeeId });
   }
 
-  startProject(topicId: string, typeId: string, staffIds: string[]): Promise<any> {
-    return this.call("tycoon.start", { topicId, typeId, staffIds });
+  startProject(
+    topicOrParams: string | StartProjectParams,
+    typeId?: string,
+    staffIds?: string[],
+  ): Promise<any> {
+    if (typeof topicOrParams === "string") {
+      return this.call("tycoon.start", { topicId: topicOrParams, typeId, staffIds });
+    }
+    const payload: Record<string, unknown> = {
+      topicId: topicOrParams.topicId,
+      typeId: topicOrParams.typeId,
+      staffIds: topicOrParams.staffIds,
+    };
+    if (topicOrParams.pricePercent !== undefined) payload.pricePercent = topicOrParams.pricePercent;
+    if (topicOrParams.marketing) payload.marketing = topicOrParams.marketing;
+    if (topicOrParams.engine) payload.engine = topicOrParams.engine;
+    if (topicOrParams.focus) payload.focus = topicOrParams.focus;
+    if (topicOrParams.audience) payload.audience = topicOrParams.audience;
+    if (topicOrParams.size) payload.size = topicOrParams.size;
+    return this.call("tycoon.start", payload);
   }
 
   releaseProject(productId: string): Promise<any> {
     return this.call("tycoon.release", { productId });
+  }
+
+  setDayPlan(stat: string): Promise<any> {
+    return this.call("tycoon.setDayPlan", { stat });
+  }
+
+  fixBugs(): Promise<any> {
+    return this.call("tycoon.fixBugs");
+  }
+
+  playtest(): Promise<any> {
+    return this.call("tycoon.playtest");
+  }
+
+  addFeature(): Promise<any> {
+    return this.call("tycoon.addFeature");
+  }
+
+  showPressDemo(): Promise<any> {
+    return this.call("tycoon.showPressDemo");
+  }
+
+  crunch(): Promise<any> {
+    return this.call("tycoon.crunch");
+  }
+
+  acceptContract(): Promise<any> {
+    return this.call("tycoon.acceptContract");
+  }
+
+  train(staffId: string, stat: string): Promise<any> {
+    return this.call("tycoon.train", { staffId, stat });
+  }
+
+  patch(productId: string): Promise<any> {
+    return this.call("tycoon.patch", { productId });
+  }
+
+  sequel(productId: string): Promise<any> {
+    return this.call("tycoon.sequel", { productId });
+  }
+
+  award(productId: string): Promise<any> {
+    return this.call("tycoon.award", { productId });
+  }
+
+  port(productId: string): Promise<any> {
+    return this.call("tycoon.port", { productId });
+  }
+
+  localize(productId: string): Promise<any> {
+    return this.call("tycoon.localize", { productId });
+  }
+
+  makeTrailer(productId: string): Promise<any> {
+    return this.call("tycoon.makeTrailer", { productId });
+  }
+
+  writeDiary(productId: string): Promise<any> {
+    return this.call("tycoon.writeDiary", { productId });
+  }
+
+  research(kind: "topic" | "type", id: string): Promise<any> {
+    return this.call("tycoon.research", { kind, id });
+  }
+
+  buyEngine(id: string): Promise<any> {
+    return this.call("tycoon.buyEngine", { id });
   }
 
   buyUpgrade(id: string): Promise<any> {
@@ -77,6 +175,26 @@ export class OfflineWorkerClient {
 
   expandOffice(): Promise<any> {
     return this.call("tycoon.expandOffice");
+  }
+
+  takeTownDay(): Promise<any> {
+    return this.call("tycoon.takeTownDay");
+  }
+
+  bookBooth(): Promise<any> {
+    return this.call("tycoon.bookBooth");
+  }
+
+  signPublisher(): Promise<any> {
+    return this.call("tycoon.signPublisher");
+  }
+
+  takeLoan(): Promise<any> {
+    return this.call("tycoon.takeLoan");
+  }
+
+  setClock(day: number, minuteOfDay: number, speed: number): Promise<any> {
+    return this.call("clock.set", { day, minuteOfDay, speed });
   }
 
   endDay(day: number): Promise<any> {

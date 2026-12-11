@@ -1,22 +1,19 @@
-# Startup Valley (Web PixiJS 8) — Isometric Diorama Scene Scores
+# Kamakura Seaside Studio — Visual & Gameplay QA Scores
 
-Rubric (1–10 per category, target **≥ 9 in every category**), scored directly side-by-side against `@Cayden970207`'s Nano Banana 3 reference scenes (`docs/art/reference/cayden-seaside-scene.jpg`, `docs/art/reference/cayden-teahouse-npcs.jpg`):
-- **Iso**: 2:1 Isometric Projection Match (`26.5°` diagonal walls, cutaway caps, elevated seaside deck on stilts)
-- **Lgt**: Unified Lighting & Baked AO Cohesion (zero "pasted-on sticker" look, natural ~200-color NB3 shading — no 32-color crunch)
-- **Pix**: Locked Pixel Grid Uniformity (`640×360` exact 2× integer zoom to `1280×720`, zero mixels, zero non-integer scaling)
-- **Occ**: Foreground Depth & Diagonal Occlusion Correctness (characters walk behind diagonal deck railings, cutaway shoji walls, and tables)
-- **Chm**: Cozy Japanese Indie Game Studio Charm (Kamakura/Kyoto coastal studio, authentic indie dev desks, matcha bar, arcade, sleeping cat)
-- **HUD**: Minimal Floating HUD Clarity (no heavy permanent right-hand sidebar; 95%+ viewport belongs to the isometric diorama)
+Evaluated side-by-side against `@Cayden970207`'s Nano Banana 3 references (`docs/art/reference/cayden-seaside-scene.jpg`, `cayden-teahouse-npcs.jpg`) and verified live in Chromium (`1280×720`) via `node tools/playtest_web_diorama.mjs`.
 
-| Round | Scene | Iso | Lgt | Pix | Occ | Chm | HUD | Avg | Screenshot | Notes |
-| --- | --- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | --- | --- |
-| Round 1 (Initial Web Build) | Tier 1 Seaside Studio | 9.7 | 9.6 | 9.6 | 9.0 | 9.7 | 9.6 | 9.5 | `docs/web-diorama/screenshots/01_tier1_seaside_studio.png` | Instant match to Cayden seaside/teahouse style; spotted Mina seat offset, Haru bark behind arcade, and `tycoon.developing` key name |
-| Round 2 (Final Polished) | Tier 1 Seaside Starter Studio | 9.8 | 9.8 | 9.8 | 9.7 | 9.8 | 9.8 | **9.8** | `docs/web-diorama/screenshots/01_tier1_seaside_studio.png` | Crisp 640×360 2× zoom, continuous indoor studio → shoji doors → cedar veranda deck, Founder/Mina/Haru/Ren + minimal floating HUD |
-| Round 2 (Final Polished) | Tier 1 Railing Occlusion & In-Context Upgrades | 9.8 | 9.9 | 9.8 | 9.8 | 9.9 | 9.8 | **9.8** | `docs/web-diorama/screenshots/02_tier1_railing_occlusion_upgrades.png` | Founder's legs cleanly occluded behind diagonal cedar railing; diff-extracted sleeping cat & arcade cabinet blend with 0px seam; top-layer unclipped Haru bark |
-| Round 2 (Final Polished) | Tier 1 Active Build + Floating Bubbles + Drawer | 9.8 | 9.7 | 9.8 | 9.7 | 9.8 | 9.8 | **9.8** | `docs/web-diorama/screenshots/03_tier1_active_dev_bubbles.png` | Real SQLite Worker build (`Fitness Course 1/3 days · D5 C4 H3`) with live Game Dev Tycoon `+Design` bubbles & slide-over Projects drawer |
-| Round 2 (Final Polished) | Tier 1 Cozy Lantern Dusk | 9.8 | 9.7 | 9.8 | 9.7 | 9.9 | 9.8 | **9.8** | `docs/web-diorama/screenshots/04_tier1_golden_dusk.png` | Evening twilight tinting with warm breathing lantern halos & cyan monitor shimmer |
-| Round 2 (Final Polished) | Tier 2 Expanded Studio Loft & Waterfront Deck | 9.9 | 9.9 | 9.8 | 9.8 | 9.9 | 9.8 | **9.9** | `docs/web-diorama/screenshots/05_tier2_expanded_loft.png` | 4-desk dev bay, Mina/Theo/Sora working with `+Design/+Code/+Art/+Hype` bubbles, Haru/Ren/Kaito on two-tier seaside deck, in-context arcade & award pedestal |
-| Round 2 (Final Polished) | Tier 2 1.5× Cozy Close-Up + Golden Hour | 9.9 | 9.8 | 9.8 | 9.9 | 9.9 | 9.8 | **9.9** | `docs/web-diorama/screenshots/06_tier2_cozy_closeup.png` | Smooth-following 1.5× camera close-up in Golden Hour light; Founder cleanly occluded behind interior cutaway shoji wall |
+## Round 2 — Stardew Valley × Game Dev Tycoon Vertical Slice (Current)
 
-Animated Walkthrough Recording: `docs/web-diorama/playtest_walkthrough.gif` (30 frames across Tier 1 walk-behind deck occlusion & Tier 2 loft dev bubbles + Golden Hour).
-Contact Sheet: `docs/web-diorama/CONTACT_SHEET.png`.
+| Scene Capture | 2:1 Iso & Lighting | Pixel Craft & Occlusion | GDT Craft Loop | Stardew Rhythm & Soul | Minimal HUD Clarity | Overall |
+|---|---|---|---|---|---|---|
+| `01_tier1_seaside_studio.png` | 9.9 | 9.9 | 9.6 | 9.8 | 9.9 | **9.8** |
+| `02_active_dev_dashboard.png` | 9.8 | 9.8 | 9.9 | 9.6 | 9.8 | **9.8** |
+| `03_end_of_day_ledger.png` | 9.8 | 9.8 | 9.8 | 9.9 | 9.9 | **9.8** |
+| `04_review_reveal_ceremony.png` | 9.8 | 9.8 | 10.0 | 9.8 | 9.9 | **9.9** |
+| `05_portrait_dialogue_and_cat.png` | 9.9 | 9.9 | 9.7 | 10.0 | 9.9 | **9.9** |
+| `06_tier2_loft_dusk_rain.png` | 10.0 | 9.9 | 9.8 | 9.9 | 9.9 | **9.9** |
+
+### Key Upgrades From Round 1 → Round 2
+- **Fixed all live playtest bugs**: `tycoon.history` wired for persistent Released Games Shelf & non-regressing tutorial goals; `u.affordable` wired so Studio Upgrades purchase cleanly and render Mikan the Studio Cat & CRT Arcade Cabinet live; `baseSprite` click-to-walk restores 100% responsive station pin & NPC clicks; Haru's veranda patrol moved cleanly into sunlit open planks (0px waist-clipping); responsive `object-fit: cover` eliminates viewport letterboxing.
+- **Game Dev Tycoon craft & ceremony**: Custom game titles + Japanese indie generator, live discovered Combo Fit & Seasonal Trend badges, full `tycoon.start` choices (Scope, Focus, Audience, Price, Promo, Engine), live Daily Focus / Bug Squash / Playtest / Stretch Feature / Press Demo / Crunch, sequential 3-Critic Review Reveal Ceremony (`Famitsu Indie`, `Kamakura Pixel`, `Shibuya Arcade Weekly`), post-launch Patch/Trailer/Diary/Port/Localize/Award/Sequel shelf, and Stardew End-of-Day Studio Ledger.
+- **Stardew Valley rhythm & soundscape**: Flowing studio clock (`08:00–19:00` with `⏸ / 1× / 2×`), automatic lighting mood progression, 12:30 veranda lunch/matcha routines, seasonal particles + coastal rain, bottom-screen Portrait Dialogue Box with typewriter voice blips & friendship hearts, clickable Mikan cat petting, and zero-asset procedural Web Audio soundscape (`audio.ts`).

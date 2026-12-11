@@ -1,5 +1,7 @@
 export type Facing4 = "SE" | "SW" | "NW" | "NE";
 export type LightingMood = "morning" | "afternoon" | "golden" | "dusk";
+export type SeasonId = "spring" | "summer" | "fall" | "winter";
+export type WeatherKind = "sunny" | "breeze" | "rain";
 export type Point2 = [number, number];
 
 export interface OccluderSpec {
@@ -63,6 +65,8 @@ export interface DioramaManifest {
   height: number;
   basePlate: string;
   spawn: { x: number; y: number };
+  founderSeat?: { x: number; y: number; facing: Facing4 };
+  lunchSpots?: { x: number; y: number; facing: Facing4 }[];
   walkablePolygons: Point2[][];
   seats: SeatSpec[];
   stations: StationSpec[];

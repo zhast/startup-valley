@@ -22,13 +22,29 @@ async function boot(): Promise<void> {
 
   const app = new DioramaApp({
     onStationClick: (st) => {
-      hud.openDrawer(st.action);
+      if (st.id === "seaside-deck") {
+        hud.openCharacterDialogue("haru");
+      } else {
+        hud.openDrawer(st.action);
+      }
     },
-    onEmployeeClick: () => {
-      hud.openDrawer("team");
+    onCharacterClick: (charId) => {
+      hud.openCharacterDialogue(charId);
     },
-    onNpcBark: (_id, line) => {
-      hud.toast(line);
+    onUpgradeClick: (up) => {
+      if (up.id === "studio_cat") {
+        hud.toast("Mikan the studio cat purrs happily in the Kamakura sun! ♥");
+      } else if (up.id === "retro_arcade" || up.id === "deck_arcade") {
+        hud.openDrawer("projects");
+      } else {
+        hud.openDrawer("upgrades");
+      }
+    },
+    onClockTick: (minuteOfDay, mood, phase) => {
+      hud.onClockTick(minuteOfDay, mood, phase);
+    },
+    onDayReadyToEnd: () => {
+      hud.onDayReadyToEnd();
     },
   });
 

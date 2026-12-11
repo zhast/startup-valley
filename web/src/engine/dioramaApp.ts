@@ -1,22 +1,42 @@
 import { Application, Container, TextureStyle } from "pixi.js";
 import { AmbientEffects } from "./ambientEffects";
+import { StudioAudio } from "./audio";
 import { CharacterActor } from "./characterActor";
 import { loadDiorama, type LoadedDiorama } from "./dioramaLoader";
 import { clampToWalkable, findWalkPath } from "./isoNav";
 import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
-import type { DioramaManifest, LightingMood, StationSpec } from "./types";
+import type { DioramaManifest, LightingMood, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
 export const VIRTUAL_W = 640;
 export const VIRTUAL_H = 360;
 
+export type DayPhase = "morning" | "lunch" | "afternoon" | "evening";
+
 export interface DioramaCallbacks {
   onStationClick: (station: StationSpec) => void;
-  onEmployeeClick: (employeeId: string) => void;
-  onNpcBark?: (npcId: string, line: string) => void;
+  onCharacterClick: (charId: string) => void;
+  onUpgradeClick?: (upgrade: UpgradeSpec) => void;
+  onClockTick?: (minuteOfDay: number, mood: LightingMood, phase: DayPhase) => void;
+  onDayReadyToEnd?: () => void;
+}
+
+export function moodForMinute(minuteOfDay: number): LightingMood {
+  if (minuteOfDay < 690) return "morning";     // 08:00 - 11:30
+  if (minuteOfDay < 930) return "afternoon";   // 11:30 - 15:30
+  if (minuteOfDay < 1065) return "golden";     // 15:30 - 17:45
+  return "dusk";                               // 17:45+
+}
+
+export function phaseForMinute(minuteOfDay: number): DayPhase {
+  if (minuteOfDay < 750) return "morning";     // 08:00 - 12:30
+  if (minuteOfDay < 810) return "lunch";       // 12:30 - 13:30
+  if (minuteOfDay < 1050) return "afternoon";  // 13:30 - 17:30
+  return "evening";                            // 17:30+
 }
 
 export class DioramaApp {
   readonly app = new Application();
+  readonly audio = new StudioAudio();
   private readonly cameraRoot = new Container();
   private readonly worldLayer = new Container();
   private readonly ambient = new AmbientEffects();
@@ -34,13 +54,27 @@ export class DioramaApp {
   private zoomTarget = 1.0;
   private zoomCurrent = 1.0;
   private activeProjectWorking = false;
+  private activeBugsCount = 0;
+  private activeDayPlan = "even";
   private bubbleTimer = 0;
+  private bubbleCycle = 0;
   private hiredIds = new Set<string>();
   private unlockedUpgradeCount = 0;
+
+  // Flowing Stardew-style clock
+  private minuteOfDay = 480; // 08:00
+  private clockSpeed: 0 | 1 | 2 = 1;
+  private manualMoodOverride = false;
+  private currentPhase: DayPhase = "morning";
+  private lastReportedMinute = -1;
+  private endDayNotified = false;
+  private modalPaused = false;
+
   private callbacks: DioramaCallbacks;
 
   constructor(callbacks: DioramaCallbacks) {
     this.callbacks = callbacks;
+    this.bubbles.onSpawn = (kind) => this.audio.playBubble(kind);
   }
 
   async init(mount: HTMLElement): Promise<void> {
@@ -58,11 +92,17 @@ export class DioramaApp {
     canvas.style.imageRendering = "pixelated";
     canvas.style.width = "100%";
     canvas.style.height = "100%";
-    canvas.style.objectFit = "contain";
+    canvas.style.objectFit = "cover";
     canvas.style.display = "block";
     mount.appendChild(canvas);
 
     this.worldLayer.sortableChildren = true;
+    this.ambient.waterLayer.eventMode = "none";
+    this.ambient.fxLayer.eventMode = "none";
+    this.bubbles.layer.eventMode = "none";
+    this.barkLayer.eventMode = "none";
+    this.ambient.moodOverlay.eventMode = "none";
+
     this.cameraRoot.addChild(
       this.worldLayer,
       this.ambient.waterLayer,
@@ -71,28 +111,15 @@ export class DioramaApp {
       this.barkLayer,
       this.ambient.moodOverlay,
     );
-    this.ambient.waterLayer.zIndex = -900;
-    this.ambient.fxLayer.zIndex = 920;
-    this.bubbles.layer.zIndex = 960;
-    this.ambient.moodOverlay.zIndex = 980;
     this.cameraRoot.sortableChildren = false;
     this.app.stage.addChild(this.cameraRoot);
 
-    // Click-to-walk on the diorama canvas
-    this.app.stage.eventMode = "static";
-    this.app.stage.hitArea = this.app.screen;
-    this.app.stage.on("pointerdown", (ev) => {
-      if (!this.loaded || !this.founder) return;
-      const worldPt = this.cameraRoot.toLocal(ev.global);
-      const path = findWalkPath([this.founder.x, this.founder.y], [worldPt.x, worldPt.y], this.loaded.manifest.walkablePolygons);
-      this.founder.setPath(path);
-    });
-
-    // Keyboard WASD + Z zoom toggle
+    // Keyboard WASD + Z zoom toggle + Space pause/resume
     window.addEventListener("keydown", (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
-      this.keys.add(e.key.toLowerCase());
-      if (e.key.toLowerCase() === "z") this.toggleZoom();
+      const k = e.key.toLowerCase();
+      this.keys.add(k);
+      if (k === "z") this.toggleZoom();
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.key.toLowerCase());
@@ -112,8 +139,29 @@ export class DioramaApp {
     this.npcs.clear();
     this.bubbles.clear();
 
-    const loaded = await loadDiorama(slug, this.callbacks.onStationClick);
+    const loaded = await loadDiorama(
+      slug,
+      (st) => {
+        this.audio.playUiClick();
+        this.callbacks.onStationClick(st);
+      },
+      (up) => {
+        if (up.id === "studio_cat") {
+          this.petCat();
+        }
+        this.callbacks.onUpgradeClick?.(up);
+      },
+    );
     this.loaded = loaded;
+
+    // Click-to-walk on baseSprite ONLY (behind all pins, NPCs, employees, and upgrades!)
+    loaded.baseSprite.on("pointerdown", (ev) => {
+      if (!this.loaded || !this.founder || this.modalPaused) return;
+      const worldPt = this.cameraRoot.toLocal(ev.global);
+      const path = findWalkPath([this.founder.x, this.founder.y], [worldPt.x, worldPt.y], this.loaded.manifest.walkablePolygons);
+      this.founder.setPath(path);
+    });
+
     this.worldLayer.addChild(loaded.baseSprite);
     for (const occ of loaded.occluderSprites) this.worldLayer.addChild(occ);
     for (const up of loaded.upgradeSprites.values()) this.worldLayer.addChild(up);
@@ -130,8 +178,13 @@ export class DioramaApp {
     // Spawn neighborhood seaside deck NPCs
     for (const np of loaded.manifest.npcPatrols) {
       const actor = await CharacterActor.load(np.id, np.name, `./sprites/characters/${np.id}.png`, () => {
-        const line = actor.triggerBark();
-        this.callbacks.onNpcBark?.(np.id, line);
+        if (this.founder) {
+          actor.faceToward(this.founder.x, this.founder.y);
+          this.founder.faceToward(actor.x, actor.y);
+        }
+        actor.triggerBark();
+        this.audio.playUiClick();
+        this.callbacks.onCharacterClick(np.id);
       });
       actor.setPosition(np.points[0][0], np.points[0][1]);
       actor.setPatrol(np.points, np.barks);
@@ -145,7 +198,7 @@ export class DioramaApp {
 
     await this.syncHiredEmployees([...this.hiredIds]);
     this.setUnlockedUpgrades(this.unlockedUpgradeCount);
-    this.setProjectActive(this.activeProjectWorking);
+    this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan);
     return loaded.manifest;
   }
 
@@ -159,31 +212,34 @@ export class DioramaApp {
       creative: { file: "sora.png", name: "Sora" },
     };
 
-    // Remove unhired
     for (const [eid, actor] of this.employees) {
       if (!this.hiredIds.has(eid)) {
         this.worldLayer.removeChild(actor.root);
+        this.barkLayer.removeChild(actor.barkBox);
         this.employees.delete(eid);
       }
     }
 
-    // Add newly hired at their isometric desks
     for (const eid of ids) {
       if (this.employees.has(eid) || !spriteMap[eid]) continue;
       const seat = this.loaded.manifest.seats.find((s) => s.employee === eid) ?? this.loaded.manifest.seats[0];
       const info = spriteMap[eid];
       const actor = await CharacterActor.load(eid, info.name, `./sprites/characters/${info.file}`, () => {
-        this.callbacks.onEmployeeClick(eid);
+        if (this.founder) {
+          actor.faceToward(this.founder.x, this.founder.y);
+          this.founder.faceToward(actor.x, actor.y);
+        }
+        this.audio.playUiClick();
+        this.callbacks.onCharacterClick(eid);
       });
       actor.setPosition(seat.x, seat.y);
       actor.facing = seat.facing;
-      actor.working = this.activeProjectWorking;
-      if (this.activeProjectWorking) {
-        actor.setMiniCue("code", eid === "mira" ? 0x3b7a75 : eid === "theo" ? 0x3f6594 : 0xc97b3a);
-      }
       this.employees.set(eid, actor);
       this.worldLayer.addChild(actor.root);
+      this.barkLayer.addChild(actor.barkBox);
     }
+
+    this.applyRoutineForPhase(this.currentPhase, true);
   }
 
   setUnlockedUpgrades(count: number): void {
@@ -196,18 +252,194 @@ export class DioramaApp {
     }
   }
 
-  setProjectActive(active: boolean): void {
+  setProjectActive(active: boolean, bugsCount = 0, dayPlan = "even"): void {
+    const justStarted = active && !this.activeProjectWorking;
     this.activeProjectWorking = active;
+    this.activeBugsCount = bugsCount;
+    this.activeDayPlan = dayPlan || "even";
+    this.applyEmployeeCues();
+
+    // Seat Founder at studio workstation when a build begins (user can still move freely!)
+    if (justStarted && this.founder && this.loaded?.manifest.founderSeat && this.currentPhase !== "lunch") {
+      const fs = this.loaded.manifest.founderSeat;
+      const path = findWalkPath([this.founder.x, this.founder.y], [fs.x, fs.y], this.loaded.manifest.walkablePolygons);
+      this.founder.setPath(path, fs.facing, true);
+    } else if (!active && this.founder) {
+      this.founder.working = false;
+    }
+  }
+
+  private applyEmployeeCues(): void {
+    const isLunch = this.currentPhase === "lunch";
+    const isEvening = this.currentPhase === "evening";
+    let bugMarked = false;
     for (const [eid, emp] of this.employees) {
-      emp.working = active;
-      emp.setMiniCue(active ? "code" : null, eid === "mira" ? 0x3b7a75 : eid === "theo" ? 0x3f6594 : 0xc97b3a);
+      if (isLunch) {
+        emp.working = false;
+        emp.setMiniCue("tea");
+      } else if (isEvening) {
+        emp.working = false;
+        emp.setMiniCue(null);
+      } else if (this.activeProjectWorking) {
+        if (!emp.isMoving()) emp.working = true;
+        if (this.activeBugsCount > 0 && (eid === "theo" || (!this.employees.has("theo") && !bugMarked))) {
+          emp.setMiniCue("bug");
+          bugMarked = true;
+        } else {
+          emp.setMiniCue("code", eid === "mira" ? 0x3b7a75 : eid === "theo" ? 0x3f6594 : 0xc97b3a);
+        }
+      } else {
+        emp.working = false;
+        emp.setMiniCue(null);
+      }
+    }
+  }
+
+  private applyRoutineForPhase(phase: DayPhase, instant = false): void {
+    if (!this.loaded) return;
+    const lunchSpots = this.loaded.manifest.lunchSpots ?? [];
+    let idx = 0;
+
+    for (const [eid, emp] of this.employees) {
+      if (phase === "lunch" && lunchSpots.length > 0) {
+        const spot = lunchSpots[idx % lunchSpots.length];
+        if (instant) {
+          emp.clearPath();
+          emp.setPosition(spot.x, spot.y);
+          emp.facing = spot.facing;
+          emp.working = false;
+        } else {
+          const path = findWalkPath([emp.x, emp.y], [spot.x, spot.y], this.loaded.manifest.walkablePolygons);
+          emp.setPath(path, spot.facing, false);
+        }
+      } else {
+        const seat = this.loaded.manifest.seats.find((s) => s.employee === eid) ?? this.loaded.manifest.seats[0];
+        const shouldWork = this.activeProjectWorking && phase !== "evening";
+        if (instant) {
+          emp.clearPath();
+          emp.setPosition(seat.x, seat.y);
+          emp.facing = seat.facing;
+          emp.working = shouldWork;
+        } else {
+          const path = findWalkPath([emp.x, emp.y], [seat.x, seat.y], this.loaded.manifest.walkablePolygons);
+          emp.setPath(path, seat.facing, shouldWork);
+        }
+      }
+      idx += 1;
+    }
+
+    if (this.founder) {
+      if (phase === "lunch" || phase === "evening") {
+        this.founder.working = false;
+      }
+    }
+
+    this.applyEmployeeCues();
+  }
+
+  // Flowing clock API
+  setMinuteOfDay(mins: number, resetManualMood = false): void {
+    this.minuteOfDay = Math.max(480, Math.min(1170, mins));
+    if (resetManualMood) {
+      this.manualMoodOverride = false;
+      this.endDayNotified = false;
+    }
+    const nextPhase = phaseForMinute(this.minuteOfDay);
+    if (nextPhase !== this.currentPhase) {
+      this.currentPhase = nextPhase;
+      this.applyRoutineForPhase(nextPhase, false);
+    }
+    if (!this.manualMoodOverride) {
+      const m = moodForMinute(this.minuteOfDay);
+      if (m !== this.ambient.getMood()) this.ambient.setMood(m, VIRTUAL_W, VIRTUAL_H);
+    }
+    const rounded = Math.floor(this.minuteOfDay);
+    this.lastReportedMinute = rounded;
+    this.callbacks.onClockTick?.(rounded, this.ambient.getMood(), this.currentPhase);
+  }
+
+  getMinuteOfDay(): number {
+    return Math.floor(this.minuteOfDay);
+  }
+
+  getDayPhase(): DayPhase {
+    return this.currentPhase;
+  }
+
+  setClockSpeed(speed: 0 | 1 | 2): void {
+    this.clockSpeed = speed;
+  }
+
+  getClockSpeed(): 0 | 1 | 2 {
+    return this.clockSpeed;
+  }
+
+  setModalPaused(paused: boolean): void {
+    this.modalPaused = paused;
+  }
+
+  setSeasonAndWeather(season: SeasonId, weather: WeatherKind): void {
+    this.ambient.setSeason(season);
+    this.ambient.setWeather(weather);
+  }
+
+  getWeather(): WeatherKind {
+    return this.ambient.getWeather();
+  }
+
+  getSeason(): SeasonId {
+    return this.ambient.getSeason();
+  }
+
+  petCat(): void {
+    if (!this.loaded) return;
+    const cat = this.loaded.manifest.upgrades.find((u) => u.id === "studio_cat");
+    const cx = cat ? cat.x + cat.w * 0.5 : 476;
+    const cy = cat ? cat.y + 4 : 216;
+    this.audio.playPurr();
+    this.bubbles.spawn(cx, cy, "heart", "♥ Purr!", true);
+  }
+
+  hostTeaBreakVisual(): void {
+    this.audio.playTeaPour();
+    if (this.loaded) {
+      const spots = this.loaded.manifest.lunchSpots ?? [];
+      let idx = 0;
+      for (const emp of this.employees.values()) {
+        if (spots.length > 0) {
+          const s = spots[idx % spots.length];
+          const path = findWalkPath([emp.x, emp.y], [s.x, s.y], this.loaded.manifest.walkablePolygons);
+          emp.setPath(path, s.facing, false);
+        }
+        this.bubbles.spawn(emp.x, emp.y - 40, "heart", "Matcha ♥", true);
+        idx++;
+      }
+      if (this.founder) {
+        this.bubbles.spawn(this.founder.x, this.founder.y - 42, "heart", "Tea Break ♥", true);
+      }
+    }
+  }
+
+  spawnHeartAt(charId: string): void {
+    const actor = this.employees.get(charId) ?? this.npcs.get(charId) ?? this.founder;
+    if (!actor) return;
+    this.bubbles.spawn(actor.x, actor.y - 42, "heart", "♥");
+  }
+
+  burstBugSquash(): void {
+    for (const emp of this.employees.values()) {
+      this.bubbles.spawn(emp.x, emp.y - 40, "code", "Fixed!");
+    }
+    if (this.founder) {
+      this.bubbles.spawn(this.founder.x, this.founder.y - 42, "code", "0 Bugs!");
     }
   }
 
   burstShipCelebration(): void {
     if (!this.loaded) return;
-    for (const seat of this.loaded.manifest.seats) {
-      this.bubbles.spawn(seat.x, seat.y - 40, "ship");
+    // Only spawn SHIPPED! over occupied employee desks + Founder (never empty desks!)
+    for (const emp of this.employees.values()) {
+      this.bubbles.spawn(emp.x, emp.y - 40, "ship");
     }
     if (this.founder) {
       this.bubbles.spawn(this.founder.x, this.founder.y - 42, "hype", "LAUNCHED!");
@@ -215,18 +447,27 @@ export class DioramaApp {
   }
 
   spawnWorkBubblesNow(): void {
-    const kinds: BubbleKind[] = ["design", "code", "art", "hype"];
+    const byId: Record<string, BubbleKind[]> = {
+      mira:     ["design", "hype"],
+      theo:     ["code", "code", "bug"],
+      creative: ["art", "design"],
+    };
     let idx = 0;
-    for (const emp of this.employees.values()) {
-      this.bubbles.spawn(emp.x + ((idx % 2) * 8 - 4), emp.y - 38, kinds[idx % kinds.length]);
+    for (const [eid, emp] of this.employees) {
+      const pool = byId[eid] ?? ["design", "code", "hype"];
+      const kind = this.activeBugsCount > 0 && eid === "theo" && idx % 2 === 1 ? "bug" : pool[(this.bubbleCycle + idx) % pool.length];
+      this.bubbles.spawn(emp.x + ((idx % 2) * 8 - 4), emp.y - 38, kind);
       idx++;
     }
     if (this.founder) {
-      this.bubbles.spawn(this.founder.x, this.founder.y - 40, "design");
+      const fPool: BubbleKind[] = this.activeDayPlan === "tech" ? ["code"] : this.activeDayPlan === "hype" ? ["hype"] : ["design", "code", "hype"];
+      this.bubbles.spawn(this.founder.x, this.founder.y - 40, fPool[this.bubbleCycle % fPool.length]);
     }
+    this.bubbleCycle += 1;
   }
 
-  setMood(mood: LightingMood): void {
+  setMood(mood: LightingMood, isManual = true): void {
+    if (isManual) this.manualMoodOverride = true;
     this.ambient.setMood(mood, VIRTUAL_W, VIRTUAL_H);
   }
 
@@ -268,9 +509,9 @@ export class DioramaApp {
     }
   }
 
-  triggerNpcBark(npcId: string): string {
-    const npc = this.npcs.get(npcId);
-    return npc ? npc.triggerBark() : "";
+  triggerNpcBark(npcId: string, customLine?: string): string {
+    const npc = this.npcs.get(npcId) ?? this.employees.get(npcId);
+    return npc ? npc.triggerBark(customLine) : "";
   }
 
   getTier(): 1 | 2 {
@@ -281,32 +522,84 @@ export class DioramaApp {
     const dt = Math.min(0.05, rawDt);
     if (!this.loaded || !this.founder) return;
 
-    // Founder keyboard movement
-    let dx = 0;
-    let dy = 0;
-    if (this.keys.has("w") || this.keys.has("arrowup")) dy -= 1;
-    if (this.keys.has("s") || this.keys.has("arrowdown")) dy += 1;
-    if (this.keys.has("a") || this.keys.has("arrowleft")) dx -= 1;
-    if (this.keys.has("d") || this.keys.has("arrowright")) dx += 1;
-    if (dx !== 0 || dy !== 0) {
-      this.founder.moveDirect(dx, dy, dt, (nx, ny) => clampToWalkable(nx, ny, this.loaded!.manifest.walkablePolygons));
-    } else {
-      this.founder.update(dt);
+    // 1. Flowing Stardew-style clock
+    if (!this.modalPaused && this.clockSpeed > 0) {
+      const rate = this.clockSpeed === 2 ? 22 : 9; // in-game minutes per real second
+      this.minuteOfDay = Math.min(1170, this.minuteOfDay + dt * rate);
+
+      const nextPhase = phaseForMinute(this.minuteOfDay);
+      if (nextPhase !== this.currentPhase) {
+        this.currentPhase = nextPhase;
+        this.applyRoutineForPhase(nextPhase, false);
+      }
+
+      if (!this.manualMoodOverride) {
+        const autoMood = moodForMinute(this.minuteOfDay);
+        if (autoMood !== this.ambient.getMood()) {
+          this.ambient.setMood(autoMood, VIRTUAL_W, VIRTUAL_H);
+        }
+      }
+
+      const wholeMin = Math.floor(this.minuteOfDay);
+      if (wholeMin !== this.lastReportedMinute && wholeMin % 5 === 0) {
+        this.lastReportedMinute = wholeMin;
+        this.callbacks.onClockTick?.(wholeMin, this.ambient.getMood(), this.currentPhase);
+      }
+
+      if (this.minuteOfDay >= 1140 && !this.endDayNotified) {
+        this.endDayNotified = true;
+        this.callbacks.onDayReadyToEnd?.();
+      }
+    }
+
+    // 2. Founder keyboard movement
+    if (!this.modalPaused) {
+      let dx = 0;
+      let dy = 0;
+      if (this.keys.has("w") || this.keys.has("arrowup")) dy -= 1;
+      if (this.keys.has("s") || this.keys.has("arrowdown")) dy += 1;
+      if (this.keys.has("a") || this.keys.has("arrowleft")) dx -= 1;
+      if (this.keys.has("d") || this.keys.has("arrowright")) dx += 1;
+      if (dx !== 0 || dy !== 0) {
+        this.founder.moveDirect(dx, dy, dt, (nx, ny) => clampToWalkable(nx, ny, this.loaded!.manifest.walkablePolygons));
+      } else {
+        this.founder.update(dt);
+      }
     }
 
     for (const emp of this.employees.values()) emp.update(dt);
     for (const npc of this.npcs.values()) npc.update(dt);
 
-    // Periodic Game Dev Tycoon floating bubbles during active builds
-    if (this.activeProjectWorking) {
+    // 3. Periodic Game Dev Tycoon floating bubbles during active work blocks
+    if (this.activeProjectWorking && !this.modalPaused && this.clockSpeed > 0 && this.currentPhase !== "lunch" && this.currentPhase !== "evening") {
       this.bubbleTimer += dt;
-      if (this.bubbleTimer >= 1.35) {
+      const interval = this.clockSpeed === 2 ? 0.95 : 1.55;
+      if (this.bubbleTimer >= interval) {
         this.bubbleTimer = 0;
-        const actors = [...this.employees.values()];
+        const actors = [...this.employees.values()].filter((a) => !a.isMoving());
+        if (this.founder.working) actors.push(this.founder);
         if (actors.length > 0) {
-          const pick = actors[Math.floor(Math.random() * actors.length)];
-          const pool: BubbleKind[] = pick.id === "mira" ? ["design", "hype"] : pick.id === "theo" ? ["code", "bug"] : ["art", "design"];
-          const kind = pool[Math.floor(Math.random() * pool.length)];
+          const pick = actors[this.bubbleCycle % actors.length];
+          this.bubbleCycle += 1;
+          let kind: BubbleKind = "design";
+          if (this.activeBugsCount > 0 && this.bubbleCycle % 4 === 0) {
+            kind = "bug";
+          } else if (this.activeDayPlan === "design") {
+            kind = "design";
+          } else if (this.activeDayPlan === "tech") {
+            kind = "code";
+          } else if (this.activeDayPlan === "hype") {
+            kind = "hype";
+          } else if (pick.id === "mira") {
+            kind = this.bubbleCycle % 2 === 0 ? "design" : "hype";
+          } else if (pick.id === "theo") {
+            kind = "code";
+          } else if (pick.id === "creative") {
+            kind = this.bubbleCycle % 2 === 0 ? "art" : "design";
+          } else {
+            const fKinds: BubbleKind[] = ["design", "code", "hype"];
+            kind = fKinds[this.bubbleCycle % fKinds.length];
+          }
           this.bubbles.spawn(pick.x + (Math.random() * 10 - 5), pick.y - 38, kind);
         }
       }
@@ -315,7 +608,7 @@ export class DioramaApp {
     this.ambient.update(dt);
     this.bubbles.update(dt);
 
-    // Smooth camera follow + clamping inside the 640x360 diorama bounds
+    // 4. Smooth camera follow + clamping inside the 640x360 diorama bounds
     this.zoomCurrent += (this.zoomTarget - this.zoomCurrent) * Math.min(1, dt * 8);
     const halfW = (VIRTUAL_W / 2) / this.zoomCurrent;
     const halfH = (VIRTUAL_H / 2) / this.zoomCurrent;

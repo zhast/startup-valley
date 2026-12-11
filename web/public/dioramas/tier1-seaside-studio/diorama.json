@@ -9,35 +9,57 @@
     "x": 388,
     "y": 236
   },
+  "founderSeat": {
+    "x": 406,
+    "y": 212,
+    "facing": "NW"
+  },
+  "lunchSpots": [
+    {
+      "x": 224,
+      "y": 236,
+      "facing": "SE"
+    },
+    {
+      "x": 334,
+      "y": 274,
+      "facing": "SW"
+    },
+    {
+      "x": 266,
+      "y": 292,
+      "facing": "NE"
+    }
+  ],
   "walkablePolygons": [
     [
       [
-        320,
-        198
+        332,
+        204
       ],
       [
-        452,
-        134
+        448,
+        148
       ],
       [
-        526,
-        174
+        476,
+        166
       ],
       [
-        472,
-        206
+        446,
+        196
       ],
       [
-        534,
-        240
+        490,
+        232
       ],
       [
-        456,
-        276
+        446,
+        268
       ],
       [
-        320,
-        208
+        332,
+        212
       ]
     ],
     [
@@ -119,7 +141,7 @@
   "stations": [
     {
       "id": "dev-desks",
-      "label": "Dev Workstations",
+      "label": "Dev Desks",
       "icon": "code",
       "x": 392,
       "y": 144,
@@ -127,7 +149,7 @@
     },
     {
       "id": "corkboard",
-      "label": "Roadmap Board",
+      "label": "Studio Board",
       "icon": "plan",
       "x": 562,
       "y": 134,
@@ -135,7 +157,7 @@
     },
     {
       "id": "coffee-bar",
-      "label": "Matcha & Coffee",
+      "label": "Tea & Upgrades",
       "icon": "coffee",
       "x": 510,
       "y": 186,
@@ -143,7 +165,7 @@
     },
     {
       "id": "seaside-deck",
-      "label": "Seaside Veranda",
+      "label": "Veranda Tea Table",
       "icon": "deck",
       "x": 274,
       "y": 228,
@@ -157,12 +179,12 @@
       "role": "Coffee Roaster",
       "points": [
         [
-          254,
-          236
+          336,
+          228
         ],
         [
-          322,
-          268
+          380,
+          246
         ]
       ],
       "barks": [

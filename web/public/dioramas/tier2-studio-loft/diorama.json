@@ -9,6 +9,28 @@
     "x": 356,
     "y": 212
   },
+  "founderSeat": {
+    "x": 294,
+    "y": 166,
+    "facing": "NW"
+  },
+  "lunchSpots": [
+    {
+      "x": 216,
+      "y": 196,
+      "facing": "SE"
+    },
+    {
+      "x": 274,
+      "y": 218,
+      "facing": "SW"
+    },
+    {
+      "x": 244,
+      "y": 170,
+      "facing": "SE"
+    }
+  ],
   "walkablePolygons": [
     [
       [
