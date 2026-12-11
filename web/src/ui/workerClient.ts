@@ -125,6 +125,42 @@ export class OfflineWorkerClient {
     return this.call("tycoon.crunch");
   }
 
+  researchSpike(): Promise<any> {
+    return this.call("tycoon.researchSpike");
+  }
+
+  pivot(topicId: string, typeId: string): Promise<any> {
+    return this.call("tycoon.pivot", { topicId, typeId });
+  }
+
+  earlyAccess(): Promise<any> {
+    return this.call("tycoon.earlyAccess");
+  }
+
+  slipDay(): Promise<any> {
+    return this.call("tycoon.slipDay");
+  }
+
+  cancelBuild(): Promise<any> {
+    return this.call("tycoon.cancelBuild");
+  }
+
+  salePrice(productId: string, pricePercent: number): Promise<any> {
+    return this.call("tycoon.salePrice", { productId, pricePercent });
+  }
+
+  setPace(staffId: string, pace: "full" | "part"): Promise<any> {
+    return this.call("tycoon.setPace", { staffId, pace });
+  }
+
+  giveRaise(staffId: string): Promise<any> {
+    return this.call("tycoon.giveRaise", { staffId });
+  }
+
+  offerProfitShare(staffId: string): Promise<any> {
+    return this.call("tycoon.offerProfitShare", { staffId });
+  }
+
   acceptContract(): Promise<any> {
     return this.call("tycoon.acceptContract");
   }

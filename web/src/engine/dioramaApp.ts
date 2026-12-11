@@ -65,7 +65,8 @@ export class DioramaApp {
   private bubbleTimer = 0;
   private bubbleCycle = 0;
   private hiredIds = new Set<string>();
-  private unlockedUpgradeCount = 0;
+  private ownedUpgradeIds = new Set<string>();
+  private lastCatPetAt = 0;
 
   // Flowing Stardew-style clock
   private minuteOfDay = 480; // 08:00
@@ -236,7 +237,7 @@ export class DioramaApp {
     this.camY = this.founder.y;
 
     await this.syncHiredEmployees([...this.hiredIds]);
-    this.setUnlockedUpgrades(this.unlockedUpgradeCount);
+    this.setOwnedUpgradeIds([...this.ownedUpgradeIds]);
     this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan);
     return loaded.manifest;
   }
@@ -281,17 +282,33 @@ export class DioramaApp {
     this.applyRoutineForPhase(this.currentPhase, true);
   }
 
-  setUnlockedUpgrades(count: number): void {
-    this.unlockedUpgradeCount = count;
+  setOwnedUpgradeIds(ids: string[]): void {
+    this.ownedUpgradeIds = new Set(ids);
     if (!this.loaded) return;
-    let i = 0;
-    for (const sp of this.loaded.upgradeSprites.values()) {
-      sp.visible = i < count;
-      i++;
+    const defaultMapping: Record<string, string> = {
+      studio_cat:      "standing_desk",
+      devkit_rig:      "second_monitor",
+      retro_arcade:    "ring_light",
+      deck_arcade:     "ring_light",
+      collector_shelf: "checkout_page",
+      award_pedestal:  "checkout_page",
+    };
+    for (const u of this.loaded.manifest.upgrades) {
+      const sp = this.loaded.upgradeSprites.get(u.id);
+      if (!sp) continue;
+      const requiredKey = u.upgradeId ?? defaultMapping[u.id] ?? u.id;
+      sp.visible = this.ownedUpgradeIds.has(requiredKey) || this.ownedUpgradeIds.has(u.id);
     }
     if (this.loaded.catHitbox && this.loaded.manifest.catSpot) {
-      this.loaded.catHitbox.visible = !this.loaded.manifest.catSpot.requiresUpgrade || count >= 1;
+      this.loaded.catHitbox.visible =
+        !this.loaded.manifest.catSpot.requiresUpgrade || this.ownedUpgradeIds.has("standing_desk");
     }
+  }
+
+  /** Legacy helper retained for playtest scripts */
+  setUnlockedUpgrades(count: number): void {
+    const order = ["standing_desk", "ring_light", "second_monitor", "checkout_page"];
+    this.setOwnedUpgradeIds(order.slice(0, Math.max(0, count)));
   }
 
   setProjectActive(active: boolean, bugsCount = 0, dayPlan = "even"): void {
@@ -325,11 +342,12 @@ export class DioramaApp {
         emp.setMiniCue(null);
       } else if (this.activeProjectWorking) {
         if (!emp.isMoving()) emp.working = true;
+        // De-cluttered cues: only surface red Bug! indicator when bugs exist (no stacked white squares!)
         if (this.activeBugsCount > 0 && (eid === "theo" || (!this.employees.has("theo") && !bugMarked))) {
           emp.setMiniCue("bug");
           bugMarked = true;
         } else {
-          emp.setMiniCue("code", eid === "mira" ? 0x3b7a75 : eid === "theo" ? 0x3f6594 : 0xc97b3a);
+          emp.setMiniCue(null);
         }
       } else {
         emp.working = false;
@@ -436,6 +454,7 @@ export class DioramaApp {
   setSeasonAndWeather(season: SeasonId, weather: WeatherKind): void {
     this.ambient.setSeason(season);
     this.ambient.setWeather(weather);
+    this.audio.setRaining(weather === "rain");
   }
 
   getWeather(): WeatherKind {
@@ -446,13 +465,17 @@ export class DioramaApp {
     return this.ambient.getSeason();
   }
 
-  petCat(): void {
-    if (!this.loaded) return;
+  petCat(): boolean {
+    if (!this.loaded) return false;
+    const now = performance.now();
+    if (now - this.lastCatPetAt < 1200) return false;
+    this.lastCatPetAt = now;
     const cs = this.loaded.manifest.catSpot;
     const cx = cs ? cs.x + cs.w * 0.5 : 476;
     const cy = cs ? cs.y + 4 : 216;
     this.audio.playPurr();
     this.bubbles.spawn(cx, cy, "heart", "♥ Purr!", true);
+    return true;
   }
 
   hostTeaBreakVisual(): void {

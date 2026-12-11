@@ -199,21 +199,98 @@ html, body {
 
 @media (max-width: 1080px) {
   .hud-pill {
-    font-size: 11.5px;
-    gap: 7px;
-    padding: 5px 10px;
+    font-size: 11px;
+    gap: 6px;
+    padding: 4px 9px;
   }
   .hud-btn {
-    padding: 5px 8px;
-    font-size: 11.5px;
+    padding: 4px 7px;
+    font-size: 11px;
   }
   .studio-drawer {
-    top: 96px;
-    width: 344px;
+    top: 86px;
+    width: 340px;
   }
   .hud-layer.drawer-open .hud-goal {
-    max-width: min(360px, calc(100vw - 384px));
+    max-width: min(360px, calc(100vw - 380px));
   }
+}
+
+/* Floating +$XXX / +★ delta popups under top-left HUD pill */
+.hud-deltas {
+  position: relative;
+  height: 0;
+  pointer-events: none;
+}
+
+.hud-delta-float {
+  position: absolute;
+  top: 2px;
+  left: 16px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(15, 10, 6, 0.25);
+  animation: deltaRise 1.65s ease-out forwards;
+  white-space: nowrap;
+}
+
+.hud-delta-float.cash-pos {
+  background: #dff3e4;
+  color: #1a592d;
+  border: 1px solid #7ec290;
+}
+
+.hud-delta-float.cash-neg {
+  background: #fae2e0;
+  color: #8a2626;
+  border: 1px solid #d9918b;
+}
+
+.hud-delta-float.fans-pos {
+  background: #faedd6;
+  color: #824d13;
+  border: 1px solid #dfb46b;
+  left: 128px;
+}
+
+@keyframes deltaRise {
+  0%   { opacity: 0; transform: translateY(6px); }
+  16%  { opacity: 1; transform: translateY(0); }
+  75%  { opacity: 1; transform: translateY(-10px); }
+  100% { opacity: 0; transform: translateY(-20px); }
+}
+
+/* Photo Mode (P key) — hides HUD cleanly for Kamakura postcard shots */
+.hud-layer.photo-mode .hud-top-bar,
+.hud-layer.photo-mode .hud-bottom-left,
+.hud-layer.photo-mode .launch-ticker,
+.hud-layer.photo-mode .studio-drawer {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.photo-mode-pill {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(34, 24, 18, 0.78);
+  color: #faf0dc;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid rgba(230, 169, 76, 0.55);
+  display: none;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 50;
+}
+
+.hud-layer.photo-mode .photo-mode-pill {
+  display: inline-flex;
 }
 
 .avatar-card {

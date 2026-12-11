@@ -122,6 +122,7 @@ export async function loadDiorama(
     catHitbox.on("pointerdown", (ev) => {
       if (!catHitbox?.visible) return;
       ev.stopPropagation();
+      tip.visible = false;
       onCatPet();
     });
   }

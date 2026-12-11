@@ -82,6 +82,11 @@ export class StudioHud {
   private welcomeShown = false;
   private currentMail: MorningMailItem | null = null;
   private confirmNewStudio = false;
+  private confirmCancelBuild = false;
+  private pivotOpen = false;
+  private photoMode = false;
+  private prevCashCents: number | null = null;
+  private prevFans: number | null = null;
 
   // Pre-production selections
   private customTitle = "";
@@ -96,6 +101,7 @@ export class StudioHud {
 
   private hudLayerEl!: HTMLElement;
   private topStatsEl!: HTMLElement;
+  private deltasEl!: HTMLElement;
   private goalEl!: HTMLElement;
   private speedBtn!: HTMLButtonElement;
   private zoomBtn!: HTMLButtonElement;
@@ -129,6 +135,7 @@ export class StudioHud {
         <div class="hud-top-bar">
           <div class="hud-top-left">
             <div class="hud-pill" id="hud-stats">Loading Kamakura Studio…</div>
+            <div class="hud-deltas" id="hud-deltas"></div>
             <div class="hud-goal"><span class="hud-goal-dot"></span><span id="hud-goal-text">Opening seaside studio…</span></div>
           </div>
           <div class="hud-top-right">
@@ -143,6 +150,7 @@ export class StudioHud {
         </div>
         <div class="hud-bottom-left" id="avatar-dock"></div>
         <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
+        <button class="photo-mode-pill" id="btn-exit-photo">📷 Photo Mode — Press P or click to show HUD</button>
         <div class="hud-toast" id="hud-toast"></div>
         <aside class="studio-drawer" id="studio-drawer">
           <div class="drawer-header">
@@ -162,6 +170,7 @@ export class StudioHud {
 
     this.hudLayerEl = this.root.querySelector("#hud-layer")!;
     this.topStatsEl = this.root.querySelector("#hud-stats")!;
+    this.deltasEl = this.root.querySelector("#hud-deltas")!;
     this.goalEl = this.root.querySelector("#hud-goal-text")!;
     this.speedBtn = this.root.querySelector("#btn-speed")!;
     this.zoomBtn = this.root.querySelector("#btn-zoom")!;
@@ -234,6 +243,53 @@ export class StudioHud {
         this.openDrawer((btn.dataset.tab as DrawerTab) || "projects");
       });
     });
+
+    this.root.querySelector("#btn-exit-photo")!.addEventListener("click", () => {
+      this.togglePhotoMode(false);
+    });
+
+    // Global keyboard shortcuts: Space (pause/play), 1-4 (drawer tabs), P (Photo Mode), Esc (close)
+    window.addEventListener("keydown", (e) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
+      const k = e.key.toLowerCase();
+      if (k === " ") {
+        e.preventDefault();
+        const cur = this.app.getClockSpeed();
+        const next: 0 | 1 | 2 = cur === 0 ? 1 : 0;
+        this.app.setClockSpeed(next);
+        this.speedBtn.textContent = next === 0 ? "⏸" : `${next}×`;
+        this.app.audio.playUiClick();
+      } else if (k === "p") {
+        this.togglePhotoMode(!this.photoMode);
+      } else if (k === "1") {
+        this.openDrawer("projects");
+      } else if (k === "2") {
+        this.openDrawer("team");
+      } else if (k === "3") {
+        this.openDrawer("upgrades");
+      } else if (k === "4") {
+        this.openDrawer("story");
+      } else if (k === "escape") {
+        if (this.photoMode) this.togglePhotoMode(false);
+        else if (this.drawerOpen) this.toggleDrawer(false);
+      }
+    });
+  }
+
+  togglePhotoMode(on: boolean): void {
+    this.photoMode = on;
+    this.hudLayerEl.classList.toggle("photo-mode", on);
+    if (on) this.app.audio.playShutter();
+    else this.app.audio.playUiClick();
+  }
+
+  private spawnDeltaPopup(text: string, kind: "cash-pos" | "cash-neg" | "fans-pos"): void {
+    if (!this.deltasEl) return;
+    const el = document.createElement("div");
+    el.className = `hud-delta-float ${kind}`;
+    el.textContent = text;
+    this.deltasEl.appendChild(el);
+    window.setTimeout(() => el.remove(), 1700);
   }
 
   toast(msg: string): void {
@@ -333,8 +389,21 @@ export class StudioHud {
     const hiredIds: string[] = (boot?.employees ?? []).map((e: any) => e.id);
     await this.app.syncHiredEmployees(hiredIds);
 
-    const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
-    this.app.setUnlockedUpgrades(ownedUpgrades);
+    const ownedIds: string[] = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).map((u: any) => String(u.id));
+    this.app.setOwnedUpgradeIds(ownedIds);
+
+    // Floating +$XXX / +X ★ HUD delta popups on real balance/fan changes
+    const curCash = Number(company?.cashCents ?? 0);
+    const curFans = Number(company?.reputation ?? 0);
+    if (this.prevCashCents !== null && curCash !== this.prevCashCents) {
+      const diff = curCash - this.prevCashCents;
+      this.spawnDeltaPopup(`${diff > 0 ? "+" : ""}${fmtMoney(diff)}`, diff > 0 ? "cash-pos" : "cash-neg");
+    }
+    if (this.prevFans !== null && curFans > this.prevFans) {
+      this.spawnDeltaPopup(`+${curFans - this.prevFans} ★`, "fans-pos");
+    }
+    this.prevCashCents = curCash;
+    this.prevFans = curFans;
 
     const dev = tycoon?.developing ?? null;
     const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
@@ -784,7 +853,91 @@ export class StudioHud {
         tactGrid.appendChild(pubBtn);
       }
 
+      if (active.researchSpike) {
+        const rs = active.researchSpike;
+        const rsBtn = document.createElement("button");
+        rsBtn.className = "action-btn soft";
+        rsBtn.id = "btn-research-spike";
+        rsBtn.textContent = rs.used
+          ? `Spike (+${rs.points} RP ✓)`
+          : rs.pending
+          ? "Research Spike Armed ✓"
+          : "Research Spike (+RP)";
+        rsBtn.disabled = !rs.enabled || rs.pending || rs.used;
+        rsBtn.title = sanitizeText(rs.reason || "Convert next dev day's personal craft into Research Points.");
+        rsBtn.addEventListener("click", () =>
+          void this.runAction(() => this.worker.researchSpike(), "Research Spike armed! Tomorrow's craft converts to RP."),
+        );
+        tactGrid.appendChild(rsBtn);
+      }
+
+      if (active.slip) {
+        const sl = active.slip;
+        const slBtn = document.createElement("button");
+        slBtn.className = "action-btn soft";
+        slBtn.textContent = sl.pending ? "Day Held ✓" : "Hold Day (+1d Buffer)";
+        slBtn.disabled = !sl.enabled || sl.pending;
+        slBtn.title = sanitizeText(sl.reason || "Pause crafting tomorrow to keep cash/schedule flexible.");
+        slBtn.addEventListener("click", () =>
+          void this.runAction(() => this.worker.slipDay(), "Held tomorrow's dev day."),
+        );
+        tactGrid.appendChild(slBtn);
+      }
+
+      if (active.pivot && !active.pivot.used) {
+        const pv = active.pivot;
+        const pvBtn = document.createElement("button");
+        pvBtn.className = "action-btn soft";
+        pvBtn.id = "btn-toggle-pivot";
+        pvBtn.textContent = this.pivotOpen ? "Hide Pivot" : "Creative Pivot";
+        pvBtn.disabled = !pv.enabled;
+        pvBtn.title = sanitizeText(pv.reason || "Change Theme or Genre mid-build once if playtest looks rough.");
+        pvBtn.addEventListener("click", () => {
+          this.app.audio.playUiClick();
+          this.pivotOpen = !this.pivotOpen;
+          this.renderDrawer();
+        });
+        tactGrid.appendChild(pvBtn);
+      }
+
+      if (active.earlyAccess && !active.ready) {
+        const ea = active.earlyAccess;
+        const eaBtn = document.createElement("button");
+        eaBtn.className = "action-btn soft";
+        eaBtn.textContent = ea.enabled ? `Early Access (-${ea.penalty}★)` : "Early Access";
+        eaBtn.disabled = !ea.enabled;
+        eaBtn.title = ea.enabled
+          ? `Ship ${ea.daysLeft}d early for immediate cash (-${ea.penalty} review score penalty).`
+          : sanitizeText(ea.reason || "Work at least 1 day before shipping Early Access.");
+        eaBtn.addEventListener("click", () => void this.handleEarlyAccess(active.id));
+        tactGrid.appendChild(eaBtn);
+      }
+
       if (tactGrid.children.length > 0) card.appendChild(tactGrid);
+
+      // Optional inline Creative Pivot panel
+      if (this.pivotOpen && active.pivot?.enabled) {
+        const pvTopics = (active.pivot.options?.topics ?? []).filter((t: any) => t.unlocked !== false);
+        const pvTypes = (active.pivot.options?.types ?? []).filter((t: any) => t.unlocked !== false);
+        const pvBox = document.createElement("div");
+        pvBox.className = "card";
+        pvBox.style.background = "#f5ebda";
+        pvBox.innerHTML = `
+          <div class="card-title"><span>Pivot Theme / Genre (Once)</span></div>
+          <div class="field-grid-2">
+            <div class="field-row"><label>New Theme</label><select id="sel-pivot-topic">${pvTopics.map((t: any) => `<option value="${t.id}" ${t.id === active.topicId ? "selected" : ""}>${topicName(t.id, t.name)}</option>`).join("")}</select></div>
+            <div class="field-row"><label>New Genre</label><select id="sel-pivot-type">${pvTypes.map((t: any) => `<option value="${t.id}" ${t.id === active.typeId ? "selected" : ""}>${typeName(t.id, t.name)}</option>`).join("")}</select></div>
+          </div>
+          <button class="action-btn amber" id="btn-confirm-pivot">Confirm Creative Pivot</button>
+        `;
+        pvBox.querySelector("#btn-confirm-pivot")!.addEventListener("click", () => {
+          const nt = (pvBox.querySelector("#sel-pivot-topic") as HTMLSelectElement).value;
+          const ng = (pvBox.querySelector("#sel-pivot-type") as HTMLSelectElement).value;
+          this.pivotOpen = false;
+          void this.runAction(() => this.worker.pivot(nt, ng), `Pivoted build to ${topicName(nt)} ${typeName(ng)}!`);
+        });
+        card.appendChild(pvBox);
+      }
 
       if (active.ready) {
         const btn = document.createElement("button");
@@ -799,6 +952,23 @@ export class StudioHud {
         btn.textContent = "Work & End Day";
         btn.addEventListener("click", () => void this.handleEndDay());
         card.appendChild(btn);
+      }
+
+      if (active.cancel?.enabled) {
+        const cancelBtn = document.createElement("button");
+        cancelBtn.className = "action-btn soft compact";
+        cancelBtn.style.alignSelf = "flex-end";
+        cancelBtn.textContent = this.confirmCancelBuild ? "Confirm Cancel Build?" : "Cancel Build";
+        cancelBtn.addEventListener("click", () => {
+          if (!this.confirmCancelBuild) {
+            this.confirmCancelBuild = true;
+            this.renderDrawer();
+            return;
+          }
+          this.confirmCancelBuild = false;
+          void this.runAction(() => this.worker.cancelBuild(), "Shelved current prototype.");
+        });
+        card.appendChild(cancelBtn);
       }
       body.appendChild(card);
     } else {
@@ -1052,6 +1222,17 @@ export class StudioHud {
             "Released launch gameplay trailer! (+6 Fans)",
           );
         }
+        if (prod.salePrice && prod.salePrice.enabled && !prod.salePrice.used && prod.status === "released") {
+          const nextPct = Number(prod.salePrice.currentPercent) === 80 ? 120 : 80;
+          const lbl = nextPct === 80 ? "Flash Sale (−20%)" : "Deluxe Price (+20%)";
+          addPostBtn(
+            lbl,
+            true,
+            nextPct === 80 ? "Cut price 20% for +20% unit volume on remaining sales days." : "Raise price 20% for higher revenue per copy.",
+            () => this.worker.salePrice(prod.id, nextPct),
+            `Updated launch pricing (${nextPct === 80 ? "−20% Flash Sale" : "+20% Deluxe"})!`,
+          );
+        }
         if (prod.diary && !prod.diary.written && prod.status === "complete") {
           const cost = Number(prod.diary.costCents ?? 1500);
           const ok = cashCents >= cost;
@@ -1205,6 +1386,45 @@ export class StudioHud {
           void this.runAction(() => this.worker.train(s.id, stat), `${staffName(s.id)} trained +1 ${lbl}!`),
         );
         row.appendChild(tb);
+      }
+
+      // Team Pace, Raise, and Profit Share levers (for hired teammates!)
+      if (s.id !== "founder") {
+        if (s.pace) {
+          const nextPace: "full" | "part" = s.pace.value === "full" ? "part" : "full";
+          const pb = document.createElement("button");
+          pb.className = "action-btn soft compact";
+          pb.textContent = s.pace.value === "full" ? "Full-Time → Part-Time" : "Part-Time → Full-Time";
+          pb.disabled = !s.pace.enabled;
+          pb.title = sanitizeText(s.pace.reason || "Switch between Full-Time and Part-Time (half salary & lighter workload).");
+          pb.addEventListener("click", () =>
+            void this.runAction(() => this.worker.setPace(s.id, nextPace), `${staffName(s.id)} switched to ${nextPace === "part" ? "Part-Time" : "Full-Time"}!`),
+          );
+          row.appendChild(pb);
+        }
+        if (s.raise && !s.raise.raised) {
+          const statLbl = s.raise.stat === "tech" ? "Code" : s.raise.stat === "design" ? "Design" : "Hype";
+          const rb = document.createElement("button");
+          rb.className = "action-btn soft compact";
+          rb.textContent = `Give Raise (+1 ${statLbl})`;
+          rb.disabled = !s.raise.enabled;
+          rb.title = sanitizeText(s.raise.reason || `Raise seasonal salary to ${fmtMoney(s.raise.salaryCents)} for +1 permanent ${statLbl}.`);
+          rb.addEventListener("click", () =>
+            void this.runAction(() => this.worker.giveRaise(s.id), `Gave ${staffName(s.id)} a raise (+1 ${statLbl})!`),
+          );
+          row.appendChild(rb);
+        }
+        if (s.profitShare && !s.profitShare.shared) {
+          const ps = document.createElement("button");
+          ps.className = "action-btn soft compact";
+          ps.textContent = `Profit Share (${s.profitShare.percent}%)`;
+          ps.disabled = !s.profitShare.enabled;
+          ps.title = sanitizeText(s.profitShare.reason || `Lower fixed salary to ${fmtMoney(s.profitShare.salaryCents)} in exchange for ${s.profitShare.percent}% sales share.`);
+          ps.addEventListener("click", () =>
+            void this.runAction(() => this.worker.offerProfitShare(s.id), `${staffName(s.id)} accepted ${s.profitShare.percent}% studio profit share!`),
+          );
+          row.appendChild(ps);
+        }
       }
       card.appendChild(row);
       body.appendChild(card);
@@ -1570,6 +1790,25 @@ export class StudioHud {
       "Hosted a Kamakura Matcha Tea Picnic on the veranda! (+2 Fans)",
       () => this.app.hostTeaBreakVisual(),
     );
+  }
+
+  private async handleEarlyAccess(productId: string): Promise<void> {
+    this.app.audio.playUiClick();
+    try {
+      await this.worker.earlyAccess();
+      const boot = await this.worker.bootstrap();
+      await this.syncFromBootstrap(boot);
+      this.app.burstShipCelebration();
+      this.toggleDrawer(false);
+      const shipped = (boot?.journey?.tycoon?.history ?? []).find((p: any) => p.id === productId) ?? boot?.journey?.tycoon?.history?.[0];
+      if (shipped) {
+        this.modals.showReviewCeremony(shipped, () => {
+          this.toast(`Shipped "${displayProductName(shipped)}" in Early Access!`);
+        });
+      }
+    } catch (e: any) {
+      this.toast(sanitizeText(e.message || "Early Access unavailable"));
+    }
   }
 
   private async handleRelease(productId: string): Promise<void> {

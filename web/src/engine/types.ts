@@ -2,6 +2,7 @@ export type Facing4 = "SE" | "SW" | "NW" | "NE";
 export type LightingMood = "morning" | "afternoon" | "golden" | "dusk";
 export type SeasonId = "spring" | "summer" | "fall" | "winter";
 export type WeatherKind = "sunny" | "breeze" | "rain";
+export type SceneId = "studio" | "town" | "shrine" | "expo";
 export type Point2 = [number, number];
 
 export interface OccluderSpec {
@@ -16,6 +17,7 @@ export interface OccluderSpec {
 
 export interface UpgradeSpec {
   id: string;
+  upgradeId?: string;
   file: string;
   x: number;
   y: number;
