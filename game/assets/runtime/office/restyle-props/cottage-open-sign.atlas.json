@@ -1,0 +1,12 @@
+{
+  "image": "cottage-open-sign.png",
+  "frames": [
+    {
+      "name": "cottage-open-sign",
+      "x": 0,
+      "y": 0,
+      "w": 44,
+      "h": 32
+    }
+  ]
+}

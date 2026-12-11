@@ -6,6 +6,7 @@ extends SceneTree
 const MAIN_SCENE: PackedScene = preload("res://world/main.tscn")
 
 func _init() -> void:
+	OS.set_environment("STARTUP_VALLEY_NO_WORKER", "1")
 	call_deferred("_run")
 
 func _run() -> void:

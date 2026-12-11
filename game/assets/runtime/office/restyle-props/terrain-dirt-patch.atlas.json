@@ -1,0 +1,12 @@
+{
+  "image": "terrain-dirt-patch.png",
+  "frames": [
+    {
+      "name": "terrain-dirt-patch",
+      "x": 0,
+      "y": 0,
+      "w": 96,
+      "h": 64
+    }
+  ]
+}

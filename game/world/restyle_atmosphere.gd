@@ -1,9 +1,8 @@
 class_name RestyleAtmosphere
 extends Node2D
 ## Adds layered depth (woven rugs, foreground Y-sort occluders, lush plants/trees,
-## cozy studio/town props, animated 8-dir ambient neighbors, and 4-frame ambient
-## animations) to Startup Valley's studio and courtyard without altering collision,
-## navigation, or saved layouts.
+## cozy studio/town props, exterior cottage eaves, koi pond, organic terrain details,
+## animated 8-dir ambient neighbors, and 4-frame ambient animations) to Startup Valley.
 
 const RUG_TEAL: Texture2D = preload("res://assets/runtime/office/restyle-props/rug-teal-woven.png")
 const RUG_RUNNER: Texture2D = preload("res://assets/runtime/office/restyle-props/rug-warm-runner.png")
@@ -34,6 +33,22 @@ const TOWN_MAILBOX: Texture2D = preload("res://assets/runtime/office/restyle-pro
 const TOWN_CRATES: Texture2D = preload("res://assets/runtime/office/restyle-props/town-crate-stack.png")
 const TOWN_FLOWERS: Texture2D = preload("res://assets/runtime/office/restyle-props/town-flowerbed-warm.png")
 const TOWN_BIRDBATH: Texture2D = preload("res://assets/runtime/office/restyle-props/town-birdbath.png")
+const TOWN_POND: Texture2D = preload("res://assets/runtime/office/restyle-props/town-koi-pond.png")
+const TOWN_BRIDGE: Texture2D = preload("res://assets/runtime/office/restyle-props/town-wooden-bridge.png")
+const TOWN_BISTRO: Texture2D = preload("res://assets/runtime/office/restyle-props/town-bistro-umbrella.png")
+const TOWN_LAVENDER: Texture2D = preload("res://assets/runtime/office/restyle-props/town-lavender-planter.png")
+
+const TERRAIN_STEPS: Texture2D = preload("res://assets/runtime/office/restyle-props/terrain-stepping-stones.png")
+const TERRAIN_DIRT: Texture2D = preload("res://assets/runtime/office/restyle-props/terrain-dirt-patch.png")
+const TERRAIN_BOULDER: Texture2D = preload("res://assets/runtime/office/restyle-props/terrain-moss-boulder.png")
+const TERRAIN_FLOWER_ROCK: Texture2D = preload("res://assets/runtime/office/restyle-props/terrain-flower-rock.png")
+const TERRAIN_LEAVES: Texture2D = preload("res://assets/runtime/office/restyle-props/terrain-autumn-leaves.png")
+const TERRAIN_CLOVER: Texture2D = preload("res://assets/runtime/office/restyle-props/terrain-clover-tuft.png")
+
+const COTTAGE_EAVE: Texture2D = preload("res://assets/runtime/office/restyle-props/cottage-shingle-eave.png")
+const COTTAGE_FOUNDATION: Texture2D = preload("res://assets/runtime/office/restyle-props/cottage-stone-foundation.png")
+const COTTAGE_LANTERN: Texture2D = preload("res://assets/runtime/office/restyle-props/cottage-porch-lantern.png")
+const COTTAGE_SIGN: Texture2D = preload("res://assets/runtime/office/restyle-props/cottage-open-sign.png")
 
 const NPC_MARCO: Texture2D = preload("res://assets/runtime/characters/npcs/marco-8dir.png")
 const NPC_ELENA: Texture2D = preload("res://assets/runtime/characters/npcs/elena-8dir.png")
@@ -47,6 +62,7 @@ const ANIM_STEAM: Texture2D = preload("res://assets/runtime/effects/ambient/coff
 const ANIM_PLANT: Texture2D = preload("res://assets/runtime/effects/ambient/plant-sway-anim.png")
 const ANIM_LANTERN: Texture2D = preload("res://assets/runtime/effects/ambient/lantern-glow-anim.png")
 const ANIM_MOTES: Texture2D = preload("res://assets/runtime/effects/ambient/sun-motes-anim.png")
+const ANIM_POND: Texture2D = preload("res://assets/runtime/effects/ambient/pond-shimmer-anim.png")
 
 var _animated: Array[Dictionary] = []
 var _npcs: Array[Dictionary] = []
@@ -115,7 +131,7 @@ func _process(delta: float) -> void:
 
 static func _dir8_row(v: Vector2) -> int:
 	# 0=S, 1=SE, 2=E, 3=NE, 4=N, 5=NW, 6=W, 7=SW
-	var ang := atan2(v.y, v.x) # 0=E, PI/2=S, PI=W, -PI/2=N
+	var ang := atan2(v.y, v.x)
 	var oct := int(round(ang / (PI / 4.0)))
 	match posmod(oct, 8):
 		2: return 0 # S
@@ -128,29 +144,52 @@ static func _dir8_row(v: Vector2) -> int:
 		3: return 7 # SW
 	return 0
 
+func _add_ground_decal(tex: Texture2D, pos: Vector2, decal_scale: Vector2 = Vector2.ONE, z: int = 2) -> Sprite2D:
+	var s := Sprite2D.new()
+	s.texture = tex
+	s.position = pos
+	s.scale = decal_scale
+	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	s.z_as_relative = false
+	s.z_index = z
+	add_child(s)
+	return s
+
 func _add_rug(tex: Texture2D, pos: Vector2, rug_scale: Vector2 = Vector2.ONE) -> void:
+	_add_ground_decal(tex, pos, rug_scale, 2)
+
+func _add_wall_decor(tex: Texture2D, pos: Vector2, z: int = 4, decor_scale: Vector2 = Vector2.ONE) -> Sprite2D:
 	var s := Sprite2D.new()
 	s.texture = tex
 	s.position = pos
-	s.scale = rug_scale
+	s.scale = decor_scale
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.z_as_relative = false
-	s.z_index = 2
+	s.z_index = z
 	add_child(s)
+	return s
 
-func _add_wall_decor(tex: Texture2D, pos: Vector2) -> void:
-	var s := Sprite2D.new()
-	s.texture = tex
-	s.position = pos
-	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	s.z_as_relative = false
-	s.z_index = 4
-	add_child(s)
+func _add_prop_shadow(foot_pos: Vector2, width_px: float) -> void:
+	var sh := Sprite2D.new()
+	sh.texture = SHADOW_TEX
+	sh.region_enabled = true
+	sh.region_rect = Rect2(0, 0, 32, 16)
+	sh.position = foot_pos + Vector2(0, 1)
+	var sx := clampf(width_px / 30.0, 0.7, 3.6)
+	sh.scale = Vector2(sx, clampf(sx * 0.55, 0.65, 1.45))
+	sh.modulate = Color(1.0, 1.0, 1.0, 0.55)
+	sh.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sh.z_as_relative = false
+	sh.z_index = 3
+	add_child(sh)
 
-func _add_occluder(tex: Texture2D, foot_pos: Vector2, anchor_offset: Vector2, z_bias: int = 0) -> Sprite2D:
+func _add_occluder(tex: Texture2D, foot_pos: Vector2, anchor_offset: Vector2, z_bias: int = 0, with_shadow: bool = true, prop_scale: Vector2 = Vector2.ONE) -> Sprite2D:
+	if with_shadow and tex != null:
+		_add_prop_shadow(foot_pos, float(tex.get_width()) * prop_scale.x * 0.78)
 	var s := Sprite2D.new()
 	s.texture = tex
 	s.position = foot_pos + anchor_offset
+	s.scale = prop_scale
 	s.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	s.z_as_relative = false
 	s.z_index = int(foot_pos.y) + z_bias
@@ -158,8 +197,9 @@ func _add_occluder(tex: Texture2D, foot_pos: Vector2, anchor_offset: Vector2, z_
 	return s
 
 func _add_tree(trunk_tex: Texture2D, canopy_tex: Texture2D, foot_pos: Vector2, half_h: float) -> void:
-	_add_occluder(trunk_tex, foot_pos, Vector2(0, -half_h + 4.0), -2)
-	_add_occluder(canopy_tex, foot_pos, Vector2(0, -half_h + 4.0), 44)
+	_add_prop_shadow(foot_pos + Vector2(0, 4), 84.0)
+	_add_occluder(trunk_tex, foot_pos, Vector2(0, -half_h + 4.0), -2, false)
+	_add_occluder(canopy_tex, foot_pos, Vector2(0, -half_h + 4.0), 44, false)
 
 func _add_anim(tex: Texture2D, pos: Vector2, fw: int, fh: int, frames: int, fps: float, z: int, phase: float = 0.0) -> Sprite2D:
 	var s := Sprite2D.new()
@@ -204,6 +244,22 @@ func _add_npc(tex: Texture2D, start_pos: Vector2, facing_row: int = 0, waypoints
 	})
 
 func _build_starter_studio() -> void:
+	# Overhanging scalloped slate-blue shingled cottage roof eaves edge-to-edge across north crest
+	_add_wall_decor(COTTAGE_EAVE, Vector2(266, 108), 85, Vector2(1.04, 0.92))
+	_add_wall_decor(COTTAGE_EAVE, Vector2(526, 108), 85, Vector2(1.04, 0.92))
+	_add_wall_decor(COTTAGE_EAVE, Vector2(786, 108), 85, Vector2(1.04, 0.92))
+
+	# Weathered mossy stone cottage foundation skirting along south wall flanking the front steps
+	_add_wall_decor(COTTAGE_FOUNDATION, Vector2(272, 650), 625, Vector2(1.05, 0.95))
+	_add_wall_decor(COTTAGE_FOUNDATION, Vector2(768, 650), 625, Vector2(1.05, 0.95))
+
+	# Porch hanging amber lanterns & cozy wooden OPEN sign framing the front cottage doorway
+	_add_wall_decor(COTTAGE_LANTERN, Vector2(414, 622), 680)
+	_add_wall_decor(COTTAGE_LANTERN, Vector2(598, 622), 680)
+	_add_anim(ANIM_LANTERN, Vector2(414, 628), 48, 48, 4, 1.8, 690, 0.2)
+	_add_anim(ANIM_LANTERN, Vector2(598, 628), 48, 48, 4, 1.8, 690, 1.1)
+	_add_wall_decor(COTTAGE_SIGN, Vector2(414, 656), 682)
+
 	# Woven teal rug grounding workspaces + warm terracotta entrance runner
 	_add_rug(RUG_TEAL, Vector2(520, 392), Vector2(1.75, 1.0))
 	_add_rug(RUG_RUNNER, Vector2(512, 624), Vector2(1.0, 0.75))
@@ -213,7 +269,7 @@ func _build_starter_studio() -> void:
 	_add_wall_decor(WALL_WHITEBOARD, Vector2(512, 162))
 	_add_wall_decor(WALL_SHELF, Vector2(822, 162))
 
-	# Cozy lived-in studio props
+	# Cozy lived-in studio props with grounded drop shadows
 	_add_occluder(CAT_BED, Vector2(524, 266), Vector2(0, -16), 0)
 	_add_occluder(COAT_RACK, Vector2(442, 608), Vector2(0, -36), 4)
 	_add_occluder(SHIPPING_BOXES, Vector2(856, 404), Vector2(0, -24), 2)
@@ -221,7 +277,9 @@ func _build_starter_studio() -> void:
 
 	# Lush indoor plants & foreground carved wooden railing (walk-behind!)
 	_add_occluder(FIDDLE_FIG, Vector2(856, 262), Vector2(0, -44), 4)
+	_add_prop_shadow(Vector2(204, 594), 48.0)
 	_add_anim(ANIM_PLANT, Vector2(204, 594 - 36), 64, 80, 4, 1.6, 598, 0.0)
+	_add_prop_shadow(Vector2(860, 596), 48.0)
 	_add_anim(ANIM_PLANT, Vector2(860, 596 - 36), 64, 80, 4, 1.5, 600, 1.1)
 	_add_occluder(DIVIDER, Vector2(316, 610), Vector2(0, -20), 6)
 
@@ -230,16 +288,28 @@ func _build_starter_studio() -> void:
 	_add_anim(ANIM_MOTES, Vector2(340, 270), 96, 96, 4, 1.2, 1200, 0.0)
 	_add_anim(ANIM_MOTES, Vector2(692, 270), 96, 96, 4, 1.2, 1200, 1.4)
 
+	# Organic exterior yard ground details (breaks up flat grass like Cayden waterfall/seaside!)
+	_add_ground_decal(TERRAIN_DIRT, Vector2(512, 704), Vector2(1.5, 0.9), 2)
+	_add_ground_decal(TERRAIN_STEPS, Vector2(448, 698), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_DIRT, Vector2(1014, 396), Vector2(1.1, 1.1), 2)
+	_add_ground_decal(TERRAIN_LEAVES, Vector2(1038, 274), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_LEAVES, Vector2(98, 616), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(64, 384), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(1062, 660), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(220, 686), Vector2.ONE, 3)
+	_add_occluder(TERRAIN_BOULDER, Vector2(1044, 412), Vector2(0, -24), 4)
+	_add_occluder(TERRAIN_FLOWER_ROCK, Vector2(68, 456), Vector2(0, -24), 4)
+	_add_occluder(TOWN_LAVENDER, Vector2(736, 684), Vector2(0, -24), 6)
+
 	# Exterior neighborhood yard: trees, mailbox, flowerbed, warm post lantern
 	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(74, 240), 72.0)
 	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(1038, 250), 80.0)
 	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(1018, 560), 72.0)
 	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(84, 590), 80.0)
-	_add_occluder(TOWN_MAILBOX, Vector2(628, 686), Vector2(0, -28), 6)
-	_add_occluder(TOWN_FLOWERS, Vector2(290, 684), Vector2(0, -24), 4)
-	_add_occluder(TOWN_FLOWERS, Vector2(760, 686), Vector2(0, -24), 4)
-	_add_occluder(TOWN_LANTERN, Vector2(362, 684), Vector2(0, -40), 8)
-	_add_anim(ANIM_LANTERN, Vector2(362, 620), 48, 48, 4, 1.8, 700, 0.4)
+	_add_occluder(TOWN_MAILBOX, Vector2(644, 692), Vector2(0, -28), 6)
+	_add_occluder(TOWN_FLOWERS, Vector2(276, 692), Vector2(0, -24), 4, false)
+	_add_occluder(TOWN_LANTERN, Vector2(354, 692), Vector2(0, -40), 8)
+	_add_anim(ANIM_LANTERN, Vector2(354, 628), 48, 48, 4, 1.8, 700, 0.4)
 
 func _build_full_office() -> void:
 	# Large woven teal rugs grounding workstation row & collaboration zone + entrance runner
@@ -253,7 +323,7 @@ func _build_full_office() -> void:
 	_add_wall_decor(WALL_POSTER, Vector2(803, 56))
 	_add_wall_decor(WALL_WHITEBOARD, Vector2(1050, 54))
 
-	# Cozy studio clutter & structural timber depth
+	# Cozy studio clutter & structural timber depth with grounded shadows
 	_add_occluder(CAT_BED, Vector2(486, 154), Vector2(0, -16), 0)
 	_add_occluder(BEANBAG, Vector2(820, 410), Vector2(0, -20), 2)
 	_add_occluder(SERVER_RACK, Vector2(1058, 444), Vector2(0, -32), 4)
@@ -267,7 +337,9 @@ func _build_full_office() -> void:
 	# Lush corner indoor plants & swaying monsteras with Y-sort depth
 	_add_occluder(FIDDLE_FIG, Vector2(76, 300), Vector2(0, -44), 4)
 	_add_occluder(FIDDLE_FIG, Vector2(1070, 240), Vector2(0, -44), 4)
+	_add_prop_shadow(Vector2(78, 628), 48.0)
 	_add_anim(ANIM_PLANT, Vector2(78, 628 - 36), 64, 80, 4, 1.6, 632, 0.2)
+	_add_prop_shadow(Vector2(1066, 628), 48.0)
 	_add_anim(ANIM_PLANT, Vector2(1066, 628 - 36), 64, 80, 4, 1.5, 632, 1.3)
 	_add_occluder(MONSTERA, Vector2(726, 642), Vector2(0, -36), 6)
 
@@ -290,39 +362,69 @@ func _build_full_office() -> void:
 	_add_anim(ANIM_LANTERN, Vector2(912, 232), 48, 48, 4, 1.8, 320, 1.7)
 
 func _build_courtyard() -> void:
-	# Lush coastal pine & golden autumn maple trees framing the courtyard perimeter cleanly!
-	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(210, 210), 72.0)
-	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(790, 216), 80.0)
-	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(68, 440), 72.0)
-	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(972, 470), 80.0)
-	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(236, 566), 72.0)
-	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(780, 566), 80.0)
+	# Organic ground decals: warm sandy dirt trails, mossy stepping stones, autumn leaves & clover tufts!
+	_add_ground_decal(TERRAIN_DIRT, Vector2(348, 250), Vector2(1.45, 0.95), 2)
+	_add_ground_decal(TERRAIN_DIRT, Vector2(680, 244), Vector2(1.3, 0.9), 2)
+	_add_ground_decal(TERRAIN_DIRT, Vector2(726, 486), Vector2(1.5, 1.1), 2)
+	_add_ground_decal(TERRAIN_DIRT, Vector2(396, 434), Vector2(1.2, 0.95), 2)
+	_add_ground_decal(TERRAIN_STEPS, Vector2(436, 422), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_STEPS, Vector2(648, 456), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_STEPS, Vector2(422, 272), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_LEAVES, Vector2(786, 232), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_LEAVES, Vector2(786, 588), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_LEAVES, Vector2(968, 488), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(138, 304), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(898, 280), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(916, 616), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(126, 630), Vector2.ONE, 3)
+	_add_ground_decal(TERRAIN_CLOVER, Vector2(560, 146), Vector2.ONE, 3)
 
-	# Rich neighborhood town props (zero overlap, clean path framing!)
-	_add_occluder(TOWN_BENCH, Vector2(344, 246), Vector2(0, -24), 2)
-	_add_occluder(TOWN_NOTICEBOARD, Vector2(666, 234), Vector2(0, -40), 4)
-	_add_occluder(TOWN_BIRDBATH, Vector2(316, 444), Vector2(0, -24), 4)
-	_add_occluder(TOWN_CRATES, Vector2(780, 344), Vector2(0, -28), 2)
-	_add_occluder(TOWN_MAILBOX, Vector2(616, 594), Vector2(0, -28), 6)
-	_add_occluder(TOWN_FLOWERS, Vector2(316, 566), Vector2(0, -22), 2)
-	_add_occluder(TOWN_FLOWERS, Vector2(656, 524), Vector2(0, -22), 2)
-	_add_occluder(TOWN_FLOWERS, Vector2(486, 212), Vector2(0, -22), 2)
+	# Focal Koi & Lily-Pad Garden Pond + Animated Shimmering Water + Oak Footbridge!
+	_add_ground_decal(TOWN_POND, Vector2(252, 412), Vector2.ONE, 4)
+	_add_anim(ANIM_POND, Vector2(252, 412), 128, 64, 4, 2.2, 6, 0.0)
+	_add_occluder(TOWN_BRIDGE, Vector2(334, 424), Vector2(0, -24), 4, true, Vector2(0.82, 0.82))
+	_add_occluder(TERRAIN_BOULDER, Vector2(158, 384), Vector2(0, -24), 4)
+	_add_occluder(TERRAIN_FLOWER_ROCK, Vector2(170, 474), Vector2(0, -22), 4)
+	_add_occluder(TERRAIN_BOULDER, Vector2(896, 366), Vector2(0, -24), 4)
+
+	# Striped Teal-and-Cream Bistro Umbrella Table & Wooden Lavender Planter Troughs
+	_add_occluder(TOWN_BISTRO, Vector2(718, 494), Vector2(0, -48), 8)
+	_add_occluder(TOWN_LAVENDER, Vector2(548, 224), Vector2(0, -24), 4)
+	_add_occluder(TOWN_LAVENDER, Vector2(342, 586), Vector2(0, -24), 8)
+
+	# Lush coastal pine & golden autumn maple trees framing the courtyard perimeter cleanly!
+	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(188, 206), 72.0)
+	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(796, 216), 80.0)
+	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(68, 446), 72.0)
+	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(972, 470), 80.0)
+	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(198, 574), 72.0)
+	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(812, 576), 80.0)
+
+	# Rich neighborhood town props (zero overlap, clean path framing, grounded drop shadows!)
+	_add_occluder(TOWN_BENCH, Vector2(344, 240), Vector2(0, -24), 2)
+	_add_occluder(TOWN_NOTICEBOARD, Vector2(666, 224), Vector2(0, -40), 4)
+	_add_occluder(TOWN_BIRDBATH, Vector2(268, 304), Vector2(0, -24), 4)
+	_add_occluder(TOWN_CRATES, Vector2(784, 344), Vector2(0, -28), 2)
+	_add_occluder(TOWN_MAILBOX, Vector2(618, 594), Vector2(0, -28), 6)
+	_add_occluder(TOWN_FLOWERS, Vector2(280, 566), Vector2(0, -22), 2, false)
+	_add_occluder(TOWN_FLOWERS, Vector2(648, 536), Vector2(0, -22), 2, false)
+	_add_occluder(TOWN_FLOWERS, Vector2(486, 204), Vector2(0, -22), 2, false)
 	_add_occluder(TOWN_LANTERN, Vector2(442, 608), Vector2(0, -40), 10)
 	_add_occluder(TOWN_LANTERN, Vector2(574, 608), Vector2(0, -40), 10)
-	_add_occluder(TOWN_LANTERN, Vector2(414, 392), Vector2(0, -40), 6)
+	_add_occluder(TOWN_LANTERN, Vector2(414, 360), Vector2(0, -40), 6)
 
-	# Cozy potted fiddle-leaf fig & bamboo framing courtyard edges
-	_add_occluder(FIDDLE_FIG, Vector2(384, 620), Vector2(0, -44), 10)
-	_add_occluder(BAMBOO, Vector2(742, 444), Vector2(0, -44), 6)
+	# Cozy potted bamboo framing east edge
+	_add_occluder(BAMBOO, Vector2(790, 434), Vector2(0, -44), 6)
 
 	# Live animated 8-direction neighborhood NPCs strolling & chatting clearly in the courtyard!
-	_add_npc(NPC_MARCO, Vector2(386, 294), 0, [Vector2(386, 294), Vector2(436, 294)], 0.0)
-	_add_npc(NPC_ELENA, Vector2(376, 492), 2, [Vector2(376, 492), Vector2(444, 492)], 1.2)
-	_add_npc(NPC_DEVON, Vector2(708, 360), 7, [Vector2(708, 360), Vector2(708, 434)], 2.4)
+	_add_npc(NPC_MARCO, Vector2(384, 286), 0, [Vector2(384, 286), Vector2(438, 286)], 0.0)
+	_add_npc(NPC_ELENA, Vector2(388, 514), 2, [Vector2(388, 514), Vector2(452, 514)], 1.2)
+	_add_npc(NPC_DEVON, Vector2(708, 356), 7, [Vector2(708, 356), Vector2(708, 412)], 2.4)
 
 	# Ambient animations: rising coffee steam + warm breathing lantern halos + swaying plant
 	_add_anim(ANIM_STEAM, Vector2(560, 286), 32, 32, 4, 2.8, 360, 0.3)
-	_add_anim(ANIM_PLANT, Vector2(298, 340), 64, 80, 4, 1.5, 380, 0.0)
+	_add_prop_shadow(Vector2(174, 294), 44.0)
+	_add_anim(ANIM_PLANT, Vector2(174, 294 - 36), 64, 80, 4, 1.5, 300, 0.0)
 	_add_anim(ANIM_LANTERN, Vector2(442, 546), 48, 48, 4, 1.8, 640, 0.0)
 	_add_anim(ANIM_LANTERN, Vector2(574, 546), 48, 48, 4, 1.8, 640, 1.1)
-	_add_anim(ANIM_LANTERN, Vector2(414, 330), 48, 48, 4, 1.8, 400, 0.6)
+	_add_anim(ANIM_LANTERN, Vector2(414, 298), 48, 48, 4, 1.8, 400, 0.6)

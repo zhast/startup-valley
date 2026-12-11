@@ -1,0 +1,12 @@
+{
+  "image": "terrain-stepping-stones.png",
+  "frames": [
+    {
+      "name": "terrain-stepping-stones",
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 48
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "image": "town-lavender-planter.png",
+  "frames": [
+    {
+      "name": "town-lavender-planter",
+      "x": 0,
+      "y": 0,
+      "w": 96,
+      "h": 56
+    }
+  ]
+}

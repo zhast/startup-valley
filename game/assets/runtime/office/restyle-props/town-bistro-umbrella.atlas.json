@@ -1,0 +1,12 @@
+{
+  "image": "town-bistro-umbrella.png",
+  "frames": [
+    {
+      "name": "town-bistro-umbrella",
+      "x": 0,
+      "y": 0,
+      "w": 88,
+      "h": 104
+    }
+  ]
+}
