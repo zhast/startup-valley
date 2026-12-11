@@ -1,0 +1,52 @@
+{
+  "image": "mira-seated.png",
+  "frames": {
+    "south_idle": {
+      "x": 0,
+      "y": 0,
+      "w": 48,
+      "h": 80
+    },
+    "south_blink": {
+      "x": 48,
+      "y": 0,
+      "w": 48,
+      "h": 80
+    },
+    "south_type0": {
+      "x": 96,
+      "y": 0,
+      "w": 48,
+      "h": 80
+    },
+    "south_type1": {
+      "x": 144,
+      "y": 0,
+      "w": 48,
+      "h": 80
+    },
+    "south_type2": {
+      "x": 192,
+      "y": 0,
+      "w": 48,
+      "h": 80
+    },
+    "south_type3": {
+      "x": 240,
+      "y": 0,
+      "w": 48,
+      "h": 80
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "cell": [
+      48,
+      80
+    ],
+    "foot_anchor": [
+      24,
+      71
+    ]
+  }
+}

@@ -40,3 +40,14 @@ References: `docs/art/reference/cayden-seaside-scene.jpg`, `docs/art/reference/c
 - **`office/terrain-v1/yard-atlas.png` (192×192 RGBA)** — 4 variants (`yard_grass_v1`/`v2`, `yard_paving_v1`, `yard_hedges_v1`); Round 1 caught repetitive bright white daisy specks & tiny gravel stones; Round 1B softened daisies to calm sage/olive tufts + chunky 8–12px flagstones + 3 lush bushes. QA PASS. **ACCEPTED (8.7/10)**.
 - **`office/yard-fence-v1/fence-atlas.png` (64×64 RGBA)** — 2 variants (`fence_pieces_v1`, `v2`); winner `v2` (chamfered post cap, notched double rails, vertical rail). QA PASS. **ACCEPTED (9.0/10)**.
 - **Playtest Round 1B**: `validate_project.gd` PASS, `run_all.gd` PASS, all 5 scenes captured in `docs/art/playtest/round1b/`.
+
+### Phase 1 — Batch 2: Core Characters, Seated Poses, Portraits & Shadows (8 Assets)
+- **`characters/founder-locomotion.png` (288×320 RGBA, 6×4)** — 4 variants (`v1`..`v4b`); winner `v4b`. QA PASS (0 off-palette, 0 partial alpha, h=62px, foot=72, jitter=0.0px). **ACCEPTED (9.2/10)**.
+- **`characters/mira-locomotion.png` (288×320 RGBA, 6×4)** — 4 variants (`v1`..`v4`); winner `v4`. QA PASS (0 off-palette, h=64–65px, foot=72, jitter=0.0px). **ACCEPTED (9.3/10)**.
+- **`characters/theo-locomotion.png` (288×320 RGBA, 6×4)** — 4 variants (`v1`..`v4` dot-eyes); winner `v3`. QA PASS (0 off-palette, h=61–63px, foot=72, jitter=0.0px). **ACCEPTED (9.2/10)**.
+- **`characters/creative-locomotion.png` (288×320 RGBA, 6×4)** — 4 variants (`v1b`..`v4`); winner `v3`. QA PASS (0 off-palette, h=61px, foot=72, jitter=0.0px). **ACCEPTED (9.2/10)**.
+- **`characters/mira-seated.png` & `theo-seated.png` (288×80 RGBA, 6×1)** — 4 variants (`mira_seated_v1`/`v2`, `theo_seated_v1`/`v2`); winners `v2` (pure 1×2px dot eyes, alternating typing hands). QA PASS (0 off-palette, jitter=0.0px). **ACCEPTED (9.0/10)**.
+- **`effects/character-shadows.png` (96×16 RGBA, 3×1)** — Grounded warm espresso pixel oval shadows. QA PASS. **ACCEPTED (8.8/10)**.
+- **`concepts/office-town-characters-sheet.png` (Portrait regions)** — Updated Founder/Mina/Theo portrait regions from `golden-roster.png` (32-color snapped) so sidebar TEAM rail matches new style while keeping `test_character_portraits.gd` at 0 failures! **ACCEPTED (9.0/10)**.
+- **Bug caught & fixed**: `validate_project.gd` caught static row-1 col-0/1 back-idle frames; updated `tools/pack_character_sheet.py` to preserve subtle torso breathing while keeping 0px outer silhouette jitter.
+- **Playtest Round 2B**: `validate_project.gd` PASS, `run_all.gd` PASS, `test_character_portraits.gd` 0 failures, captured in `docs/art/playtest/round2b/`.
