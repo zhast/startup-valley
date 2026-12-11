@@ -1,0 +1,12 @@
+{
+  "image": "elena-portrait.png",
+  "frames": [
+    {
+      "name": "elena_portrait",
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 64
+    }
+  ]
+}

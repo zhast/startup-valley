@@ -1,0 +1,12 @@
+{
+  "image": "marco-portrait.png",
+  "frames": [
+    {
+      "name": "marco_portrait",
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 64
+    }
+  ]
+}

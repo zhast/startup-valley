@@ -3,9 +3,9 @@ extends RefCounted
 ## Native-pixel callout parts shared by world identity, speech and interaction.
 ## The quiet paper body is the production component; its pointer never stretches.
 
-const EDGE := Color("b3976f")
-const LIGHT := Color("fffbed")
-const SHADOW := Color("ac895c")
+const EDGE := Color("57331e")
+const LIGHT := Color("f4ebd6")
+const SHADOW := Color("3c2315")
 const POINTER_LENGTH := 8
 const POINTER_HALF_WIDTH := 6
 const ACTOR_BOUNDS := Rect2(-24, -72, 48, 76)
