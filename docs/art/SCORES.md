@@ -1,0 +1,15 @@
+# Startup Valley — Playtest Scene Scores (`art/nb3-restyle`)
+
+Rubric (1–10 per category, target **≥ 8 in every category**):
+- **Pal**: Palette Match (warm woods, desaturated teals/greens, soft creams, dark espresso outlines)
+- **Out**: Outline & Shading Match (1px crisp outlines, 2–3 step cel shading, top-left lighting, soft drop shadows)
+- **Scl**: Scale Consistency (characters vs desks, chairs, planters, doors, props)
+- **Dep**: Depth & Occlusion Correctness (characters walk behind desk fronts, plants, railings, trees; clean Y-sort)
+- **Rdb**: Readability at Game Zoom (1280×720 native 1:1 clarity, faces/silhouettes/UI contrast)
+- **Coh**: Cohesion ("does this look like one game?" overall visual unity)
+
+| Round | Timestamp (PST) | Scene | Pal | Out | Scl | Dep | Rdb | Coh | Avg | Screenshot | Notes / Action |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Round 0 (Before) | 2026-12-11 01:02 | Starter Studio | 4 | 4 | 6 | 5 | 6 | 5 | 5.0 | `docs/art/before/starter_studio.png` | Flat beige planks, bare olive grass, glossy anime eyes, sparse props |
+| Round 0 (Before) | 2026-12-11 01:02 | Full Office | 4 | 4 | 6 | 5 | 6 | 5 | 5.0 | `docs/art/before/full_office_idle.png` | Flat brown furniture blocks, repetitive floor, no rugs or depth occluders |
+| Round 0 (Before) | 2026-12-11 01:02 | Courtyard | 3 | 4 | 6 | 5 | 6 | 4 | 4.7 | `docs/art/before/courtyard.png` | Very flat olive lawn, sparse identical bushes, simple fence |
