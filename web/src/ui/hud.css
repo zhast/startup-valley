@@ -1001,3 +1001,141 @@ html, body {
   align-items: center;
   gap: 10px;
 }
+
+.welcome-letter {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: #3a2416;
+  background: #fffaf0;
+  border: 1px solid #d4bfa0;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.mail-paper {
+  background: #fffdf5;
+  border: 1.5px solid #cbb189;
+  border-radius: 10px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mail-subject {
+  font-size: 14px;
+  font-weight: 800;
+  color: #3a2212;
+  border-bottom: 1px dashed #dcc8a4;
+  padding-bottom: 6px;
+}
+
+.mail-body {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #2f1e13;
+}
+
+/* Live Launch Sales Ticker (Game Dev Tycoon floating bottom-right pill) */
+.launch-ticker {
+  position: absolute;
+  bottom: 14px;
+  right: 16px;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(250, 243, 228, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1.5px solid #57331e;
+  border-radius: 11px;
+  box-shadow: 0 4px 16px rgba(15, 10, 6, 0.34);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 24;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.launch-ticker.visible {
+  display: inline-flex;
+}
+
+.hud-layer.drawer-open .launch-ticker,
+.hud-layer.dialogue-open .launch-ticker {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(12px);
+}
+
+.ticker-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 22px;
+  padding: 2px 4px;
+  background: #efe2c6;
+  border-radius: 5px;
+  border: 1px solid #cbb189;
+}
+
+.ticker-bars > span {
+  width: 4px;
+  background: #2f6460;
+  border-radius: 1px;
+  transition: height 0.3s ease;
+}
+
+.ticker-bars > span.active {
+  background: #c98636;
+}
+
+.ticker-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ticker-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.ticker-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6e5038;
+}
+
+/* Combo Discovery Almanac */
+.almanac-card {
+  background: #fffaf0;
+  border: 1px solid #d4bfa0;
+  border-radius: 10px;
+  padding: 9px 11px;
+}
+
+.almanac-card summary {
+  font-size: 12px;
+  font-weight: 800;
+  color: #3a2212;
+  cursor: pointer;
+  list-style: none;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.almanac-list {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.hud-btn.mail-unread {
+  background: #fae4c4;
+  border-color: #b56c24;
+  color: #5c2f09;
+  box-shadow: 0 0 0 2px rgba(217, 149, 67, 0.55), 0 2px 8px rgba(18, 12, 8, 0.24);
+}

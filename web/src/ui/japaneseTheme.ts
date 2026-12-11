@@ -288,9 +288,64 @@ export function generateCozyGameTitle(topicId: string, typeId: string): string {
 }
 
 // ---------------------------------------------------------------------------
-// Friendship Hearts (Stardew-style local social progression)
+// Studio Name Persistence & Cozy Japanese Indie Studio Generator
+// ---------------------------------------------------------------------------
+const STUDIO_NAME_KEY = "sv_kamakura_studio_name_v1";
+
+const STUDIO_NAME_PRESETS = [
+  "Kamakura Lantern Works",
+  "Enoshima Pixel Co.",
+  "Tidepool Softworks",
+  "Cedar & CRT Studio",
+  "Shonan Sprite Guild",
+  "Kuma & Wave Games",
+  "Matcha Bitworks",
+  "Seafoam Cartridge Lab",
+];
+
+let studioNameRoll = 0;
+
+export function getSavedStudioName(): string | null {
+  try {
+    const raw = window.localStorage.getItem(STUDIO_NAME_KEY);
+    return raw && raw.trim() ? raw.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveStudioName(name: string): string {
+  const clean = name.trim().slice(0, 36) || "Kamakura Lantern Works";
+  try {
+    window.localStorage.setItem(STUDIO_NAME_KEY, clean);
+  } catch {
+    // ignore
+  }
+  return clean;
+}
+
+export function clearStudioLocalMeta(): void {
+  try {
+    window.localStorage.removeItem(STUDIO_NAME_KEY);
+    window.localStorage.removeItem(TITLES_STORAGE_KEY);
+    window.localStorage.removeItem(HEARTS_STORAGE_KEY);
+    window.localStorage.removeItem(MAIL_READ_KEY);
+    window.localStorage.removeItem(HEART_EVENTS_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function generateCozyStudioName(): string {
+  studioNameRoll += 1;
+  return STUDIO_NAME_PRESETS[studioNameRoll % STUDIO_NAME_PRESETS.length];
+}
+
+// ---------------------------------------------------------------------------
+// Friendship Hearts & 2♥ / 4♥ Milestone Events (Stardew-style progression)
 // ---------------------------------------------------------------------------
 const HEARTS_STORAGE_KEY = "sv_kamakura_hearts_v1";
+const HEART_EVENTS_KEY = "sv_kamakura_heart_events_v1";
 
 export interface FriendshipRecord {
   hearts: number; // 0..5
@@ -302,6 +357,15 @@ function readHeartMap(): Record<string, FriendshipRecord> {
   try {
     const raw = window.localStorage.getItem(HEARTS_STORAGE_KEY);
     return raw ? (JSON.parse(raw) as Record<string, FriendshipRecord>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function readSeenHeartEvents(): Record<string, boolean> {
+  try {
+    const raw = window.localStorage.getItem(HEART_EVENTS_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, boolean>) : {};
   } catch {
     return {};
   }
@@ -333,8 +397,90 @@ export function recordFriendlyChat(charId: string, currentDay: number, bonus = 1
   return { record, heartGained };
 }
 
+const HEART_MILESTONES: Record<string, Record<2 | 4, { text: string; giftToast: string }>> = {
+  mira: {
+    2: {
+      text: "Can I tell you something? Before we opened these shoji doors, I kept a shoebox of hand-drawn RPG maps under my bed. Building them for real beside the ocean feels like a dream.",
+      giftToast: "♥ Mina 2-Heart Story! She pinned her lucky pixel-sketch charm to the studio corkboard.",
+    },
+    4: {
+      text: "You never once rushed a design review or cut the heart out of a game. Whatever we make next—tiny or epic—I want to build this Kamakura catalog with you for years.",
+      giftToast: "♥ Mina 4-Heart Milestone! Mina gifted a hand-bound Design Bible to the studio.",
+    },
+  },
+  theo: {
+    2: {
+      text: "Funny story—I used to spend 90 minutes on a packed Yamanote commuter train debugging enterprise forms. Now my commute is hearing seagulls and writing 60fps tile engines.",
+      giftToast: "♥ Theo 2-Heart Story! Theo tuned the studio's build scripts for extra coziness.",
+    },
+    4: {
+      text: "When players say our games feel buttery smooth, that's because you gave me space to care about every frame. Best studio captain I've ever shipped with.",
+      giftToast: "♥ Theo 4-Heart Milestone! Theo framed our very first zero-bug build log.",
+    },
+  },
+  creative: {
+    2: {
+      text: "Every evening I paint the exact color of the Kamakura tide into a tiny swatch book. That's why our palettes feel warm—even our dungeon shadows have sea salt in them!",
+      giftToast: "♥ Sora 2-Heart Story! Sora left a fresh handmade color swatch card on your desk.",
+    },
+    4: {
+      text: "Kids at the beach actually sketched our characters in the sand yesterday! Seeing our little pixel sprites become someone's favorite world… thank you for bringing me here.",
+      giftToast: "♥ Sora 4-Heart Milestone! Sora painted a mini studio crest above the doorway.",
+    },
+  },
+  haru: {
+    2: {
+      text: "My grandfather built this cedar pier fifty years ago for fishermen. Seeing young game makers sipping pour-over out here keeps the old boards warm.",
+      giftToast: "♥ Haru 2-Heart Story! Haru reserved his freshest Uji matcha tin for your team.",
+    },
+    4: {
+      text: "Tourists keep asking where the 'seaside pixel studio' is—half my afternoon espresso rush comes straight from your fans! Here's to Kamakura's finest.",
+      giftToast: "♥ Haru 4-Heart Milestone! Haru named his house roast 'Kamakura Pixel Blend'.",
+    },
+  },
+  ren: {
+    2: {
+      text: "I brought my old 4-channel chiptune tracker down to the boardwalk just to watch the surf—and ended up writing six boss themes inspired by your studio lights.",
+      giftToast: "♥ Ren 2-Heart Story! Ren slipped a custom 16-bit cassette demo onto the tea table.",
+    },
+    4: {
+      text: "One of your fans played my title melody on an acoustic guitar by Enoshima Station! Music and pixel art belong together by the sea.",
+      giftToast: "♥ Ren 4-Heart Milestone! Ren mastered a golden launch fanfare for the studio.",
+    },
+  },
+  kaito: {
+    2: {
+      text: "I pedal mail up and down the coast all week, and your studio always gets the heaviest stack of hand-drawn fan postcards. Makes the hills worth it!",
+      giftToast: "♥ Kaito 2-Heart Story! Kaito promised express coastal delivery for your next launch.",
+    },
+    4: {
+      text: "Every shopkeeper from Kamakura Station to the pier has one of your boxed games in the window now. You really put this little cove on the map!",
+      giftToast: "♥ Kaito 4-Heart Milestone! Kaito gifted a vintage brass postman's bell for launch days.",
+    },
+  },
+};
+
+export function consumeHeartMilestone(charId: string, hearts: number): { level: 2 | 4; text: string; giftToast: string } | null {
+  const milestones = HEART_MILESTONES[charId];
+  if (!milestones) return null;
+  const seen = readSeenHeartEvents();
+  for (const level of [2, 4] as const) {
+    const key = `${charId}:${level}`;
+    if (hearts >= level && !seen[key]) {
+      seen[key] = true;
+      try {
+        window.localStorage.setItem(HEART_EVENTS_KEY, JSON.stringify(seen));
+      } catch {
+        // ignore
+      }
+      return { level, ...milestones[level] };
+    }
+  }
+  return null;
+}
+
 // ---------------------------------------------------------------------------
-// Context-Aware Stardew-Style Dialogue Lines
+// 100% Distinct Per-Character Dialogue Banks (ZERO shared lines!)
 // ---------------------------------------------------------------------------
 export interface DialogueContext {
   activeGameName: string | null;
@@ -348,69 +494,214 @@ export interface DialogueContext {
   hearts: number;
 }
 
+const CHAR_SEASON_LINES: Record<string, Record<string, string[]>> = {
+  mira: {
+    spring: ["Spring breeze off the bay keeps flipping my level-design sketchbook open to the best pages!", "Cherry petals on the cedar deck make me want to design a festival minigame."],
+    summer: ["Bright summer sun on the ocean—let's make sure our next UI palette pops cleanly in daylight!", "Cicadas outside, dual monitors humming inside. Pure summer indie studio energy."],
+    fall:   ["Maple leaves drifting past the shoji screen give me serious cozy RPG town inspiration.", "Crisp autumn air is peak brainstorming weather—want to test a new Theme × Genre combo?"],
+    winter: ["Cold sea wind outside, warm hinoki timber inside—perfect season for a heartfelt story game.", "Winter nights by the lantern light make playtesting feel extra magical."],
+  },
+  theo: {
+    spring: ["Spring humidity stays low by the cove—zero thermal throttling on the devkits today!", "My frame-time graph is flatter than the Kamakura tide this morning."],
+    summer: ["I rigged a tiny quiet fan under Desk 2 so our builds compile cool all summer.", "Long summer afternoons mean extra time to refactor collision before we ship."],
+    fall:   ["Autumn light hits my second monitor just right—already knocked out three engine optimizations.", "Switched the shader LUT to warm amber for fall. Even debug logs look cozy."],
+    winter: ["Winter mornings call for hot mugicha and clean deterministic state machines.", "Cold hands, warm keyboard—zero regressions in our build pipeline today."],
+  },
+  creative: {
+    spring: ["Look at those pale pink spring highlights on the water—I'm sampling that exact ramp for our sprites!", "I drew four new tiny idle blinks while waiting for the kettle to boil."],
+    summer: ["High-noon summer sunlight casts the crispest diagonal drop shadows on the cedar floor.", "I've been sketching beachside props—lanterns, rowboats, and retro ice-shaver carts!"],
+    fall:   ["Persimmon orange and deep pine teal is honestly the greatest pixel-art color pair on earth.", "Every autumn leaf falling past the eaves looks like a 2-pixel animated particle!"],
+    winter: ["Frosty morning mist over Enoshima gives our pixel backgrounds such dreamy depth.", "Cozy knit scarves on every NPC—winter sprite sheets are my favorite to animate."],
+  },
+  haru: {
+    spring: ["First-flush spring Uji matcha just arrived from Kyoto—vibrant green and sweet finish!", "Nothing pairs with spring surf like a fresh hand-poured Kamakura light roast."],
+    summer: ["Cold-brew iced hojicha is steeping on the veranda for anyone powering through an afternoon sprint.", "Summer regulars keep asking when your studio's next boxed edition hits the counter."],
+    fall:   ["Roasted chestnuts and dark-roast pour-over—autumn smells wonderful out on this deck.", "I lit the veranda lanterns early tonight; golden hour on the cedar railing can't be beat."],
+    winter: ["Steaming yuzu tea on the tea table! Step outside for five minutes and warm your fingers.", "Winter surf sounds deeper from the pier—good backdrop for a big creative breakthrough."],
+  },
+  ren: {
+    spring: ["Tuning an upbeat spring pentatonic arpeggio on my pocket synth—matches the gulls!", "Hear the wind chime by the eaves? That's the exact key signature for our town theme."],
+    summer: ["Working on a breezy 16-bit beach stage bassline—grooviest track I've written all year.", "Summer waves hit the pier in a steady 108 BPM pulse. Nature's own metronome!"],
+    fall:   ["Composing a warm Fender Rhodes dusk motif while the maple tree glows orange.", "Autumn evenings out here sound like an RPG save-room theme come to life."],
+    winter: ["Crystalline FM bell tones sound unreal against the quiet winter bay.", "I brought fingerless gloves so I can still tap drum patterns on the boardwalk."],
+  },
+  kaito: {
+    spring: ["Delivered a whole crate of indie zines down at Kamakura Station—your studio got a shoutout!", "Clear coastal roads this spring—my bicycle basket is packed with fan postcards for you."],
+    summer: ["Beachgoers were trading handheld cartridges on the boardwalk all morning!", "Sunscreen on, courier satchel strapped—your pre-order flyers are up at every café."],
+    fall:   ["Autumn festival banners are going up along the lane—great week to build studio hype!", "Shops in old town keep asking when your next collector's box arrives."],
+    winter: ["Crisp winter tailwind shaved five minutes off my pier route! Fresh studio mail is in.", "Everyone's curling up under kotatsus looking for a cozy game to finish this weekend."],
+  },
+};
+
+let talkTurnCounter = 0;
+
 export function buildCharacterDialogue(charId: string, ctx: DialogueContext): string {
   const lines: string[] = [];
+  talkTurnCounter += 1;
 
   if (ctx.isLunch) {
     if (charId === "mira") lines.push("Nothing resets my design brain like warm matcha on the cedar deck. Hear those waves?");
-    if (charId === "theo") lines.push("Stepped away from the compiler for lunch—Haru's pour-over actually fixed my frame-pacing bug.");
+    if (charId === "theo") lines.push("Stepped away from the compiler for lunch—Haru's pour-over actually solved my frame-pacing bug.");
     if (charId === "creative") lines.push("Lunch sketch break! The light hitting the water right now is the exact teal I need for our tileset.");
     if (charId === "haru") lines.push("Fresh Uji matcha and Kamakura dark roast for the whole studio! Pull up a stool on the veranda.");
+    if (charId === "ren") lines.push("Lunch jam session on the deck! Want a cheerful jingle for the studio's splash screen?");
+    if (charId === "kaito") lines.push("Stopped my bike right at 12:30—nobody beats Haru's midday tea service on the coast.");
   }
 
   if (ctx.weather === "rain") {
     if (charId === "mira") lines.push("Rain tapping on the eaves while we tune pixel menus… honestly, this is peak indie dev bliss.");
-    if (charId === "theo") lines.push("Coastal rain means zero distractions—time to squash every edge-case bug in the engine.");
-    if (charId === "creative") lines.push("Look how cozy the lanterns glow against the rain! We should add a rain day to our next game.");
+    if (charId === "theo") lines.push("Coastal rain means zero distractions—time to squash every edge-case bug in the build.");
+    if (charId === "creative") lines.push("Look how cozy the lanterns glow against the rain! Every shadow turns velvety warm.");
     if (charId === "haru") lines.push("Rainy days by the bay call for extra-warm hojicha. Don't let the team catch a chill!");
-    if (charId === "ren") lines.push("Raindrops on the wooden pier have the sweetest 7/8 rhythm. Sampling it for the town theme!");
-    if (charId === "kaito") lines.push("Kept the boxed devkits bone-dry under my raincoat—nothing stops the Kamakura courier!");
+    if (charId === "ren") lines.push("Raindrops on the wooden pier have the sweetest 7/8 rhythm. Sampling it for a rainy-day track!");
+    if (charId === "kaito") lines.push("Kept the boxed devkits bone-dry under my yellow raincoat—nothing stops the Kamakura courier!");
   }
 
   if (ctx.activeGameName) {
     if (ctx.bugsRemaining > 0 && (charId === "theo" || charId === "mira")) {
-      lines.push(`"${ctx.activeGameName}" still has ${ctx.bugsRemaining} pesky bug${ctx.bugsRemaining === 1 ? "" : "s"} hiding in the build. Let's run a bug-squash pass before launch!`);
+      lines.push(`"${ctx.activeGameName}" still has ${ctx.bugsRemaining} pesky bug${ctx.bugsRemaining === 1 ? "" : "s"} hiding in the build. Let's arm Squash Bugs before launch!`);
     }
-    if (charId === "mira") lines.push(`"${ctx.activeGameName}" is really coming together! Try setting today's Day Plan or running a Playtest to check our review band.`);
-    if (charId === "theo") lines.push(`I just shaved 4ms off the render loop for "${ctx.activeGameName}". Should feel buttery even on handhelds.`);
-    if (charId === "creative") lines.push(`Wait until you see the idle animations I drew for "${ctx.activeGameName}"—every NPC blinks and breathes now!`);
-    if (charId === "haru") lines.push(`Word along the beach is you're crafting "${ctx.activeGameName}". Save me a copy when it ships!`);
-    if (charId === "ren") lines.push(`I've been humming a 16-bit title melody for "${ctx.activeGameName}" all morning—want a chiptune motif?`);
-    if (charId === "kaito") lines.push(`Pre-order postcards for "${ctx.activeGameName}" are already buzzing down at the station!`);
+    if (charId === "mira") lines.push(`"${ctx.activeGameName}" is really coming together! Try running a Playtest or tweaking today's Focus Plan.`);
+    if (charId === "theo") lines.push(`I just shaved 4ms off the render loop for "${ctx.activeGameName}". Runs silky smooth on handhelds.`);
+    if (charId === "creative") lines.push(`Wait until you see the character animations I drew for "${ctx.activeGameName}"—every sprite has real bounce!`);
+    if (charId === "haru") lines.push(`Word along the beach is you're crafting "${ctx.activeGameName}". Save me a boxed copy when it ships!`);
+    if (charId === "ren") lines.push(`I've been humming a 16-bit title melody for "${ctx.activeGameName}" all morning—want to hear the hook?`);
+    if (charId === "kaito") lines.push(`Pre-order postcards for "${ctx.activeGameName}" are already buzzing down at Kamakura Station!`);
   }
 
   if (ctx.lastScore !== null && ctx.lastGameName) {
     if (ctx.lastScore >= 8) {
-      if (charId === "mira") lines.push(`Still grinning over "${ctx.lastGameName}" scoring ${ctx.lastScore}/10! Fans keep mailing us fan art.`);
+      if (charId === "mira") lines.push(`Still grinning over "${ctx.lastGameName}" scoring ${ctx.lastScore}/10! Fans keep mailing us hand-drawn maps.`);
       if (charId === "theo") lines.push(`${ctx.lastScore}/10 for "${ctx.lastGameName}"! Our codebase held up cleanly on launch day.`);
-      if (charId === "haru") lines.push(`Everyone at the pier is talking about "${ctx.lastGameName}" (${ctx.lastScore}/10)! Drinks are on the house tonight.`);
+      if (charId === "creative") lines.push(`Critics called out the pixel lighting in "${ctx.lastGameName}" (${ctx.lastScore}/10)—I could float off this deck!`);
+      if (charId === "haru") lines.push(`Everyone at the pier is talking about "${ctx.lastGameName}" (${ctx.lastScore}/10)! Matcha is on the house.`);
+      if (charId === "ren") lines.push(`"${ctx.lastGameName}" (${ctx.lastScore}/10) got players humming the soundtrack all down the boardwalk!`);
+      if (charId === "kaito") lines.push(`My courier bag nearly burst delivering fan letters for "${ctx.lastGameName}" (${ctx.lastScore}/10)!`);
     } else if (ctx.lastScore <= 5) {
-      if (charId === "mira") lines.push(`"${ctx.lastGameName}" was a tough lesson (${ctx.lastScore}/10), but now we know that combo fit. Next one will sing!`);
-      if (charId === "theo") lines.push(`Every great Kamakura studio has an early stumble. Let's train up our stats and crush the next release.`);
+      if (charId === "mira") lines.push(`"${ctx.lastGameName}" taught us a lot (${ctx.lastScore}/10)—now that combo is logged in our Almanac!`);
+      if (charId === "theo") lines.push(`Every great Kamakura studio has an early scrappy ship. Let's train up our stats and crush the next release.`);
+      if (charId === "creative") lines.push(`Even on a tough review (${ctx.lastScore}/10), fans loved the sprite charm—our next game will shine!`);
     }
   }
 
-  if (ctx.season === "spring") {
-    lines.push("Sakura petals keep drifting right onto the keyboards—spring in Kamakura feels magical.");
-  } else if (ctx.season === "fall") {
-    lines.push("Golden maple leaves over the bay make the veranda glow at sunset.");
-  } else if (ctx.season === "winter") {
-    lines.push("Crisp winter sea air outside, warm cedar timber and glowing monitors inside.");
-  }
+  const seasonBank = CHAR_SEASON_LINES[charId]?.[ctx.season] ?? CHAR_SEASON_LINES[charId]?.spring ?? [];
+  for (const s of seasonBank) lines.push(s);
 
-  if (ctx.hearts >= 3) {
-    if (charId === "mira") lines.push("Starting this tiny coastal studio with you is the best decision I ever made.");
-    if (charId === "theo") lines.push("I turned down a big Tokyo tower job to build games by the ocean with you. Zero regrets.");
-    if (charId === "creative") lines.push("This studio feels like home. Every pixel we ship has a little bit of Kamakura in it.");
-    if (charId === "haru") lines.push("You folks brought real warmth back to this corner of the bay. Always a fresh pot waiting for you.");
-  }
-
-  // Fallback charming default
   if (lines.length === 0) {
-    lines.push("Calm tide and warm cedar boards—feels like a great day to make an unforgettable indie game.");
+    lines.push(`${staffName(charId)} smiles out over the Kamakura surf, energized for today's studio session.`);
   }
 
-  // Deterministic rotation by talk time so consecutive clicks feel varied
-  const idx = Math.floor(Date.now() / 1500) % lines.length;
-  return lines[idx];
+  return lines[talkTurnCounter % lines.length];
 }
+
+// ---------------------------------------------------------------------------
+// Stardew-Style Morning Studio Mail (Day 2+)
+// ---------------------------------------------------------------------------
+const MAIL_READ_KEY = "sv_kamakura_mail_read_day_v1";
+
+export interface MorningMailItem {
+  day: number;
+  from: string;
+  role: string;
+  subject: string;
+  body: string;
+  tag: string;
+}
+
+export function getLastReadMailDay(): number {
+  try {
+    return Number(window.localStorage.getItem(MAIL_READ_KEY) || "0");
+  } catch {
+    return 0;
+  }
+}
+
+export function markMailRead(day: number): void {
+  try {
+    window.localStorage.setItem(MAIL_READ_KEY, String(day));
+  } catch {
+    // ignore
+  }
+}
+
+export function buildMorningMail(
+  day: number,
+  studioName: string,
+  tycoon: any,
+  weather: "sunny" | "breeze" | "rain",
+): MorningMailItem | null {
+  if (day < 2) return null;
+  const history: any[] = tycoon?.history ?? [];
+  const lastShip = history[0] ?? null;
+  const cal = tycoon?.calendar;
+  const rival = tycoon?.rival;
+
+  // Priority 1: Fresh fan mail the day after shipping a game!
+  if (lastShip && Number(lastShip.releasedDay) === day - 1) {
+    const title = displayProductName(lastShip);
+    const sc = Number(lastShip.review?.score ?? 7);
+    if (sc >= 8) {
+      return {
+        day,
+        from: "Yuki from Enoshima",
+        role: "Fan Postcard",
+        subject: `Can't stop playing "${title}"!`,
+        body: `Dear ${studioName}, I picked up "${title}" last night and played straight past midnight while listening to the rain! Scoring ${sc}/10 is totally deserved—please tell your whole team we're already saving up for a sequel!`,
+        tag: "★ Fan Mail",
+      };
+    }
+    return {
+      day,
+      from: "Kenji · Kamakura Game Club",
+      role: "Community Letter",
+      subject: `Thoughts on "${title}" (${sc}/10)`,
+      body: `Hey ${studioName}! Our weekend club tried "${title}" over ramen. There's real cozy heart in your pixel work—if you balance Design, Code, and Hype on a Great Combo next time, you'll have a classic on your hands!`,
+      tag: "✉ Community",
+    };
+  }
+
+  // Priority 2: Upcoming festival / expo heads-up (when <= 3 days away)
+  if (cal?.nextEvent && Number(cal.nextEvent.daysUntil) <= 3) {
+    const ev = eventDisplay(cal.nextEvent);
+    return {
+      day,
+      from: "Kamakura Event Committee",
+      role: "Festival Flyer",
+      subject: `${ev.name} is ${cal.nextEvent.daysUntil} day${cal.nextEvent.daysUntil === 1 ? "" : "s"} away!`,
+      body: `Lanterns are going up along the coastal lane for ${ev.name}! ${ev.blurb} Check the Studio Board to reserve an Expo Booth or time a release for bonus festival fans.`,
+      tag: "🎏 Festival",
+    };
+  }
+
+  // Priority 3: Rotating charming slice-of-life notes (Haru, Rival Headline, Weather Postcard, Kaito)
+  const pool: Array<Omit<MorningMailItem, "day">> = [
+    {
+      from: "Haru · Veranda Roastery",
+      role: "Neighbor Note",
+      subject: weather === "rain" ? "Warm hojicha for a rainy studio day" : "Fresh matcha on the cedar deck",
+      body: weather === "rain"
+        ? `Good morning ${studioName}! Saw the rain clouds rolling over the bay early, so I brewed an extra pot of roasted hojicha. Swing by the veranda table at 12:30 lunch!`
+        : `Morning ${studioName}! The tide is calm and the sun hit the shoji screens right at 08:00. Remember you can host a Kamakura Matcha Picnic on the Board tab for a studio fan boost.`,
+      tag: "🍵 Neighbor",
+    },
+    {
+      from: "Kamakura Indie Gazette",
+      role: "Industry Bulletin",
+      subject: rival ? `${rivalName(rival.shop)} teases a ${topicName(rival.topicId)} release` : "Coastal indie scene heating up!",
+      body: rival
+        ? `Local buzz: rival studio ${rivalName(rival.shop)} is pushing a ${topicName(rival.topicId)} title this season (-10% demand if you launch head-to-head). Consider pivoting to this season's trending themes for a +20% boost!`
+        : `Indie developers along the Shonan coast are drawing crowds from Tokyo. Keep unlocking fresh themes in your Research Lab to discover Great Combos!`,
+      tag: "📰 Gazette",
+    },
+    {
+      from: "Kaito · Coastal Courier",
+      role: "Postcard",
+      subject: "Word of mouth is spreading down the pier!",
+      body: `Hey ${studioName}! Three different cafés asked me when your studio is expanding or shipping its next title. Keep chatting with the team and check the Released Games Shelf for Trailers, Patches, and Handheld Ports!`,
+      tag: "📮 Postcard",
+    },
+  ];
+  const pick = pool[day % pool.length];
+  return { day, ...pick };
+}
+

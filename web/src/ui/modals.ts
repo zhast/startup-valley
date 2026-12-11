@@ -5,10 +5,12 @@ import {
   contractClientName,
   displayProductName,
   eventDisplay,
+  generateCozyStudioName,
   localizeReviewers,
   sanitizeText,
   topicName,
   typeName,
+  type MorningMailItem,
 } from "./japaneseTheme";
 
 function fmtMoney(cents: number): string {
@@ -236,6 +238,85 @@ export class StudioModals {
       this.audio.playUiClick();
       this.close();
       onWakeUp?.();
+    });
+  }
+
+  showWelcomeCard(initialName: string, onStart: (studioName: string) => void): void {
+    this.close();
+    this.onPauseChange(true);
+
+    this.overlay.innerHTML = `
+      <div class="modal-card welcome-card" id="welcome-studio-modal">
+        <div class="modal-header">
+          <div>
+            <h3>Welcome to Kamakura Bay</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">A cozy Japanese indie game studio by the sea</div>
+          </div>
+          <span class="badge amber">Day 1 · Spring</span>
+        </div>
+        <div class="modal-body">
+          <p class="welcome-letter">
+            The morning tide is rolling in past Enoshima. You've traded the Tokyo commuter crush for a cedar-timber cottage with two glowing monitors, a warm veranda tea table, and a dream of shipping unforgettable pixel games.
+          </p>
+          <div class="field-row">
+            <label for="inp-studio-name">Name Your Indie Studio</label>
+            <div class="title-input-wrap">
+              <input type="text" id="inp-studio-name" maxlength="36" value="${initialName.replace(/"/g, "&quot;")}" placeholder="Kamakura Lantern Works" />
+              <button type="button" class="icon-mini-btn" id="btn-roll-studio" title="Generate cozy studio name">🎲</button>
+            </div>
+          </div>
+          <button class="action-btn amber" id="btn-open-shoji">Open the Shoji Doors →</button>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    const inp = this.overlay.querySelector<HTMLInputElement>("#inp-studio-name")!;
+    this.overlay.querySelector("#btn-roll-studio")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      inp.value = generateCozyStudioName();
+    });
+    const launch = () => {
+      this.audio.playTeaPour();
+      const chosen = inp.value.trim() || "Kamakura Lantern Works";
+      this.close();
+      onStart(chosen);
+    };
+    this.overlay.querySelector("#btn-open-shoji")!.addEventListener("click", launch);
+    inp.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") launch();
+    });
+  }
+
+  showMorningMail(mail: MorningMailItem, onClose?: () => void): void {
+    this.close();
+    this.onPauseChange(true);
+
+    this.overlay.innerHTML = `
+      <div class="modal-card" id="morning-mail-modal">
+        <div class="modal-header">
+          <div>
+            <h3>✉ Morning Studio Mail</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">From: ${mail.from} (${mail.role})</div>
+          </div>
+          <span class="badge amber">${mail.tag}</span>
+        </div>
+        <div class="modal-body">
+          <div class="mail-paper">
+            <div class="mail-subject">${mail.subject}</div>
+            <p class="mail-body">${mail.body}</p>
+          </div>
+          <button class="action-btn" id="btn-mail-close">Tuck Letter Into Corkboard</button>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    this.overlay.querySelector("#btn-mail-close")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+      onClose?.();
     });
   }
 }

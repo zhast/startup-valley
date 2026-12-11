@@ -12,6 +12,7 @@ export interface DialoguePayload {
   text: string;
   hearts: number;
   heartGained?: boolean;
+  milestoneLevel?: 2 | 4 | null;
   actions: DialogueAction[];
 }
 
@@ -70,7 +71,13 @@ export class PortraitDialogueBox {
             <button class="drawer-close" id="dialogue-close" style="color:#57331e" aria-label="Close">×</button>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            ${payload.heartGained ? `<span class="badge great">♥ Friendship grew!</span>` : `<span></span>`}
+            ${
+              payload.milestoneLevel
+                ? `<span class="badge amber">★ ${payload.milestoneLevel}-Heart Story Event!</span>`
+                : payload.heartGained
+                ? `<span class="badge great">♥ Friendship grew!</span>`
+                : `<span></span>`
+            }
             <div class="dialogue-actions" id="dialogue-actions"></div>
           </div>
         </div>

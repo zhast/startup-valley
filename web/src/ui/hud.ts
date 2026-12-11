@@ -4,23 +4,31 @@ import type { LightingMood, SeasonId, WeatherKind } from "../engine/types";
 import { PortraitDialogueBox } from "./dialogueBox";
 import {
   buildCharacterDialogue,
+  buildMorningMail,
+  clearStudioLocalMeta,
+  consumeHeartMilestone,
   contractClientName,
   displayProductName,
   eventDisplay,
   generateCozyGameTitle,
   getFriendship,
+  getLastReadMailDay,
+  getSavedStudioName,
+  markMailRead,
   officeBlurb,
   officeName,
   recordFriendlyChat,
   rivalName,
   sanitizeText,
   saveCustomGameTitle,
+  saveStudioName,
   staffName,
   staffPortrait,
   staffRole,
   topicName,
   typeName,
   upgradeView,
+  type MorningMailItem,
 } from "./japaneseTheme";
 import { StudioModals } from "./modals";
 import type { OfflineWorkerClient } from "./workerClient";
@@ -70,6 +78,10 @@ export class StudioHud {
   private lastClockSyncMinute = 480;
   private playtestedIds = new Set<string>();
   private renamingProductId: string | null = null;
+  private studioName = getSavedStudioName() || "Kamakura Lantern Works";
+  private welcomeShown = false;
+  private currentMail: MorningMailItem | null = null;
+  private confirmNewStudio = false;
 
   // Pre-production selections
   private customTitle = "";
@@ -89,9 +101,12 @@ export class StudioHud {
   private zoomBtn!: HTMLButtonElement;
   private moodBtn!: HTMLButtonElement;
   private audioBtn!: HTMLButtonElement;
+  private mailBtn!: HTMLButtonElement;
   private endDayBtn!: HTMLButtonElement;
   private avatarDockEl!: HTMLElement;
+  private tickerEl!: HTMLElement;
   private drawerEl!: HTMLElement;
+  private drawerTitleEl!: HTMLElement;
   private drawerBodyEl!: HTMLElement;
   private toastEl!: HTMLElement;
 
@@ -121,15 +136,17 @@ export class StudioHud {
             <button class="hud-btn" id="btn-zoom" title="Toggle camera zoom (Z)">1× View</button>
             <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
             <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${this.app.audio.isMuted() ? "🔇" : "🔊"}</button>
+            <button class="hud-btn" id="btn-mail" title="Read Morning Studio Mail" style="display:none">✉ Mail</button>
             <button class="hud-btn primary" id="btn-end-day">End Day</button>
             <button class="hud-btn teal" id="btn-studio">Studio</button>
           </div>
         </div>
         <div class="hud-bottom-left" id="avatar-dock"></div>
+        <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
         <div class="hud-toast" id="hud-toast"></div>
         <aside class="studio-drawer" id="studio-drawer">
           <div class="drawer-header">
-            <h2>Kamakura Seaside Studio</h2>
+            <h2 id="drawer-title">${this.studioName}</h2>
             <button class="drawer-close" id="btn-drawer-close" aria-label="Close">×</button>
           </div>
           <div class="drawer-tabs">
@@ -150,9 +167,12 @@ export class StudioHud {
     this.zoomBtn = this.root.querySelector("#btn-zoom")!;
     this.moodBtn = this.root.querySelector("#btn-mood")!;
     this.audioBtn = this.root.querySelector("#btn-audio")!;
+    this.mailBtn = this.root.querySelector("#btn-mail")!;
     this.endDayBtn = this.root.querySelector("#btn-end-day")!;
     this.avatarDockEl = this.root.querySelector("#avatar-dock")!;
+    this.tickerEl = this.root.querySelector("#launch-ticker")!;
     this.drawerEl = this.root.querySelector("#studio-drawer")!;
+    this.drawerTitleEl = this.root.querySelector("#drawer-title")!;
     this.drawerBodyEl = this.root.querySelector("#drawer-body")!;
     this.toastEl = this.root.querySelector("#hud-toast")!;
 
@@ -182,6 +202,19 @@ export class StudioHud {
       const muted = this.app.audio.toggleMute();
       this.audioBtn.textContent = muted ? "🔇" : "🔊";
       if (!muted) this.app.audio.playUiClick();
+    });
+
+    this.mailBtn.addEventListener("click", () => {
+      if (!this.currentMail) return;
+      const mail = this.currentMail;
+      markMailRead(mail.day);
+      this.mailBtn.classList.remove("mail-unread");
+      this.modals.showMorningMail(mail);
+    });
+
+    this.tickerEl.addEventListener("click", () => {
+      this.app.audio.playUiClick();
+      this.openDrawer("projects");
     });
 
     this.root.querySelector("#btn-studio")!.addEventListener("click", () => {
@@ -309,9 +342,67 @@ export class StudioHud {
     this.app.setProjectActive(Boolean(dev), bugsRem, dayPlan);
 
     const liveClock = { ...clock, minuteOfDay: this.app.getMinuteOfDay() };
+    this.drawerTitleEl.textContent = this.studioName;
     this.renderTopBar(liveClock, company, tycoon, hiredIds);
     this.renderAvatarDock(hiredIds);
+    this.renderLaunchTicker(tycoon);
+    this.refreshMorningMail(Number(clock.day ?? 1), tycoon, weather);
     if (this.drawerOpen) this.renderDrawer();
+
+    // Cold-open Welcome & Studio Naming Card on a fresh Day 1 studio!
+    const isFreshStudio =
+      Number(clock.day ?? 1) === 1 &&
+      hiredIds.length === 0 &&
+      (tycoon?.history ?? []).length === 0 &&
+      !tycoon?.developing &&
+      !getSavedStudioName();
+    if (isFreshStudio && !this.welcomeShown) {
+      this.welcomeShown = true;
+      this.modals.showWelcomeCard(this.studioName, (chosen) => {
+        this.studioName = saveStudioName(chosen);
+        this.drawerTitleEl.textContent = this.studioName;
+        this.toast(`Welcome to ${this.studioName}! Recruit Mina or explore the seaside deck.`);
+      });
+    }
+  }
+
+  private refreshMorningMail(day: number, tycoon: any, weather: WeatherKind): void {
+    this.currentMail = buildMorningMail(day, this.studioName, tycoon, weather);
+    if (!this.currentMail) {
+      this.mailBtn.style.display = "none";
+      return;
+    }
+    this.mailBtn.style.display = "inline-flex";
+    const unread = getLastReadMailDay() < day;
+    this.mailBtn.classList.toggle("mail-unread", unread);
+    this.mailBtn.textContent = unread ? "✉ New Mail" : "✉ Mail";
+  }
+
+  private renderLaunchTicker(tycoon: any): void {
+    const selling = (tycoon?.history ?? []).find((p: any) => p.status === "released");
+    if (!selling) {
+      this.tickerEl.classList.remove("visible");
+      return;
+    }
+    const day = Math.max(1, Number(selling.salesDays ?? 1));
+    const total = Math.max(1, Number(selling.salesDaysTotal ?? 4));
+    const heights = [9, 18, 14, 10];
+    const bars = heights
+      .slice(0, total)
+      .map((h, i) => `<span class="${i < day ? "active" : ""}" style="height:${i < day ? h : 4}px"></span>`)
+      .join("");
+    this.tickerEl.innerHTML = `
+      <div class="ticker-bars">${bars}</div>
+      <div class="ticker-info">
+        <div class="ticker-title">📈 ${displayProductName(selling)} · ★ ${selling.review?.score ?? "-"}/10</div>
+        <div class="ticker-meta">Sales Day ${day}/${total} · ${fmtMoney(selling.salesCents ?? 0)} · +${selling.fans ?? 0}★</div>
+      </div>
+    `;
+    this.tickerEl.classList.add("visible");
+  }
+
+  getStudioName(): string {
+    return this.studioName;
   }
 
   openCharacterDialogue(charId: string): void {
@@ -324,18 +415,27 @@ export class StudioHud {
 
     const { record, heartGained } = recordFriendlyChat(charId, day, 1);
     if (heartGained) this.app.spawnHeartAt(charId);
+    const milestone = consumeHeartMilestone(charId, record.hearts);
 
-    const text = buildCharacterDialogue(charId, {
-      activeGameName: dev ? displayProductName(dev) : null,
-      bugsRemaining: typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0,
-      lastScore: lastShipped?.review?.score ?? null,
-      lastGameName: lastShipped ? displayProductName(lastShipped) : null,
-      season: tycoon?.calendar?.season ?? "spring",
-      weather: this.app.getWeather(),
-      mood: this.app.getMood(),
-      isLunch: this.app.getDayPhase() === "lunch",
-      hearts: record.hearts,
-    });
+    const text = milestone
+      ? milestone.text
+      : buildCharacterDialogue(charId, {
+          activeGameName: dev ? displayProductName(dev) : null,
+          bugsRemaining: typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0,
+          lastScore: lastShipped?.review?.score ?? null,
+          lastGameName: lastShipped ? displayProductName(lastShipped) : null,
+          season: tycoon?.calendar?.season ?? "spring",
+          weather: this.app.getWeather(),
+          mood: this.app.getMood(),
+          isLunch: this.app.getDayPhase() === "lunch",
+          hearts: record.hearts,
+        });
+
+    if (milestone) {
+      this.app.spawnHeartAt(charId);
+      this.app.audio.playCoin();
+      this.toast(milestone.giftToast);
+    }
 
     const isTeammate = ["mira", "theo", "creative"].includes(charId);
     const actions: Array<{ label: string; variant?: "primary" | "amber" | "soft"; onClick: () => void }> = [];
@@ -389,6 +489,7 @@ export class StudioHud {
       text,
       hearts: record.hearts,
       heartGained,
+      milestoneLevel: milestone?.level ?? null,
       actions,
     });
   }
@@ -845,6 +946,29 @@ export class StudioHud {
       card.appendChild(startBtn);
       body.appendChild(card);
     }
+
+    // Combo Discovery Almanac (collapsible)
+    const fits: any[] = tycoon.fits ?? [];
+    const alm = document.createElement("details");
+    alm.className = "almanac-card";
+    alm.id = "combo-almanac";
+    const fitBadgeCls = (f: string) => (f === "great" ? "great" : f === "bad" ? "danger" : f === "okay" ? "amber" : "");
+    alm.innerHTML = `
+      <summary><span>📖 Combo Discovery Almanac</span><span class="badge">${fits.length} / 60 Found</span></summary>
+      <div class="almanac-list">
+        ${
+          fits.length === 0
+            ? `<div class="card-sub">Ship games to discover Theme × Genre synergies (Great / Good / Okay / Tough) and hunt for 10/10 hits!</div>`
+            : fits
+                .map(
+                  (f: any) =>
+                    `<span class="badge ${fitBadgeCls(f.fit)}">${topicName(f.topicId)} × ${typeName(f.typeId)}: ${f.fit}</span>`,
+                )
+                .join("")
+        }
+      </div>
+    `;
+    body.appendChild(alm);
 
     // Released Games Shelf (FIXED: reads tycoon.history!)
     const shipped: any[] = tycoon.history ?? [];
@@ -1383,6 +1507,34 @@ export class StudioHud {
         );
         pCard.appendChild(lb);
       }
+
+      // Subtle Start New Studio reset control
+      const resetBtn = document.createElement("button");
+      resetBtn.className = "action-btn soft";
+      resetBtn.id = "btn-new-studio";
+      resetBtn.textContent = this.confirmNewStudio ? "Confirm: Erase & Start New Studio" : "Start New Studio";
+      resetBtn.title = "Start a brand-new Kamakura studio from Day 1.";
+      resetBtn.addEventListener("click", async () => {
+        if (!this.confirmNewStudio) {
+          this.confirmNewStudio = true;
+          this.renderDrawer();
+          return;
+        }
+        this.confirmNewStudio = false;
+        this.app.audio.playUiClick();
+        try {
+          clearStudioLocalMeta();
+          this.playtestedIds.clear();
+          this.welcomeShown = false;
+          this.studioName = "Kamakura Lantern Works";
+          const boot = await this.worker.newCompany();
+          this.toggleDrawer(false);
+          await this.syncFromBootstrap(boot, true);
+        } catch (e: any) {
+          this.toast(sanitizeText(e.message || "Could not start new studio"));
+        }
+      });
+      pCard.appendChild(resetBtn);
       body.appendChild(pCard);
     }
   }
@@ -1453,12 +1605,15 @@ export class StudioHud {
       if (dev) this.app.spawnWorkBubblesNow();
 
       const nextSeason = (tycoon.calendar?.season ?? "spring") as SeasonId;
+      const nextWeather = weatherForDay(nextDay, nextSeason);
+      const nextMail = buildMorningMail(nextDay, this.studioName, tycoon, nextWeather);
       this.modals.showDayLedger(
         {
+          studioName: this.studioName,
           finishedDay: prevDay,
           nextDay,
           calendarLabel: tycoon.calendar?.label ?? `Spring ${nextDay} · Year 1`,
-          nextWeather: weatherForDay(nextDay, nextSeason),
+          nextWeather,
           cashBeforeCents: cashBefore,
           cashAfterCents: Number(company.cashCents ?? cashBefore),
           fansBefore,
@@ -1466,9 +1621,10 @@ export class StudioHud {
           devSummary,
           payrollNotice: tycoon.payroll?.notice || "",
           nextEvent: tycoon.calendar?.nextEvent ?? null,
+          morningMailPreview: nextMail ? { from: nextMail.from, subject: nextMail.subject } : null,
         },
         () => {
-          this.toast(`Day ${nextDay} begins by the Kamakura sea.`);
+          this.toast(`Day ${nextDay} begins at ${this.studioName}.`);
         },
       );
     } catch (e: any) {
