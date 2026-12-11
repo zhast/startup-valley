@@ -1,14 +1,18 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { StudioAudio } from "../engine/audio";
 import type { WeatherKind } from "../engine/types";
+import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import {
   contractClientName,
   displayProductName,
   eventDisplay,
   generateCozyStudioName,
+  getUnlockedKeepsakes,
   localizeReviewers,
   sanitizeText,
+  TOPIC_THEME,
   topicName,
+  TYPE_THEME,
   typeName,
   type MorningMailItem,
 } from "./japaneseTheme";
@@ -90,13 +94,25 @@ export class StudioModals {
     const fit = fitLabel[product.fit] ?? { text: "Combo Recorded", cls: "" };
     const scoreClass = (s: number) => (s >= 8 ? "high" : s >= 6 ? "mid" : "low");
     const contract = product.contract as { client: string; bonusCents: number } | null;
+    const boxUrl = renderBoxArtDataUrl({
+      topicId: product.topicId,
+      typeId: product.typeId,
+      title,
+      score: review.score,
+      isSequel: Boolean(product.sequel?.isSequel),
+    });
 
     this.overlay.innerHTML = `
       <div class="modal-card" id="review-ceremony-modal">
         <div class="modal-header">
-          <div>
-            <h3>Launch Reviews — ${title}</h3>
-            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">${theme} · ${genre}</div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="box-art-wrap ${isGoldBoxArt(review.score) ? "gold-foil" : ""}">
+              <img class="box-art-img" src="${boxUrl}" alt="${title}" />
+            </span>
+            <div>
+              <h3>Launch Reviews — ${title}</h3>
+              <div style="font-size:11.5px;opacity:0.86;margin-top:2px">${theme} · ${genre}</div>
+            </div>
           </div>
           <span class="badge ${fit.cls}">${fit.text}</span>
         </div>
@@ -318,5 +334,116 @@ export class StudioModals {
       this.close();
       onClose?.();
     });
+  }
+
+  showTrophyHall(studioName: string, tycoon: any, company: any, onClose?: () => void): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const history: any[] = tycoon?.history ?? [];
+    const totalSalesCents = history.reduce((sum, p) => sum + Number(p.salesCents ?? 0), 0);
+    const bestGame = history.reduce<any | null>((best, p) => (!best || (p.review?.score ?? 0) > (best.review?.score ?? 0) ? p : best), null);
+    const keepsakes = getUnlockedKeepsakes();
+
+    // Build strictly discovery-based 10x6 Combo Matrix from shipped history
+    const discMap = new Map<string, string>();
+    for (const p of history) {
+      if (p.fit) discMap.set(`${p.topicId}:${p.typeId}`, String(p.fit));
+    }
+    const topicIds = Object.keys(TOPIC_THEME);
+    const typeIds = Object.keys(TYPE_THEME);
+    const fitSym: Record<string, { txt: string; cls: string }> = {
+      great: { txt: "★", cls: "combo-cell-great" },
+      good:  { txt: "○", cls: "combo-cell-good" },
+      okay:  { txt: "△", cls: "combo-cell-okay" },
+      bad:   { txt: "×", cls: "combo-cell-bad" },
+    };
+
+    const cartridgesHtml =
+      history.length === 0
+        ? `<div class="card-sub">Ship your first indie game to place its pixel cartridge in the ${studioName} Hall of Fame!</div>`
+        : `<div class="trophy-grid">${history
+            .map((p) => {
+              const title = displayProductName(p);
+              const sc = Number(p.review?.score ?? 0);
+              const url = renderBoxArtDataUrl({
+                topicId: p.topicId,
+                typeId: p.typeId,
+                title,
+                score: sc,
+                isSequel: Boolean(p.sequel?.isSequel),
+              });
+              return `
+                <div class="trophy-item">
+                  <span class="box-art-wrap ${isGoldBoxArt(sc) ? "gold-foil" : ""}">
+                    <img class="box-art-img" src="${url}" alt="${title}" />
+                  </span>
+                  <div class="trophy-item-title">${title}</div>
+                  <div class="trophy-item-sub">★ ${sc}/10 · ${fmtMoney(p.salesCents ?? 0)}</div>
+                </div>
+              `;
+            })
+            .join("")}</div>`;
+
+    const matrixRows = topicIds
+      .map((tid) => {
+        const cells = typeIds
+          .map((gid) => {
+            const fit = discMap.get(`${tid}:${gid}`);
+            const cell = fit ? fitSym[fit] ?? { txt: "?", cls: "combo-cell-unk" } : { txt: "?", cls: "combo-cell-unk" };
+            return `<td class="${cell.cls}" title="${topicName(tid)} × ${typeName(gid)}: ${fit || "Undiscovered"}">${cell.txt}</td>`;
+          })
+          .join("");
+        return `<tr><td class="row-hdr">${topicName(tid)}</td>${cells}</tr>`;
+      })
+      .join("");
+
+    this.overlay.innerHTML = `
+      <div class="modal-card wide" id="trophy-hall-modal">
+        <div class="modal-header">
+          <div>
+            <h3>🏆 ${studioName} — Hall of Fame & Combo Matrix</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">
+              ${history.length} Shipped · Lifetime Sales ${fmtMoney(totalSalesCents)} · ★ ${company?.reputation ?? 0} Fans
+              ${bestGame ? ` · Top Hit: "${displayProductName(bestGame)}" (${bestGame.review?.score}/10)` : ""}
+            </div>
+          </div>
+          <button class="drawer-close" id="btn-trophy-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="section-label">Pixel Cartridge Collection (${history.length})</div>
+          ${cartridgesHtml}
+          ${
+            keepsakes.length > 0
+              ? `<div class="section-label">Studio Heart Keepsakes (${keepsakes.length})</div>
+                 <div class="btn-row-wrap">${keepsakes.map((k) => `<span class="keepsake-chip">♥ ${k}</span>`).join("")}</div>`
+              : ""
+          }
+          <div class="section-label">10 × 6 Combo Discovery Matrix (${discMap.size} / 60 Found · ★ Great · ○ Good · △ Okay · × Tough)</div>
+          <div style="overflow-x:auto">
+            <table class="combo-matrix" id="combo-matrix-table">
+              <thead>
+                <tr>
+                  <th>Theme \\ Genre</th>
+                  ${typeIds.map((gid) => `<th>${typeName(gid)}</th>`).join("")}
+                </tr>
+              </thead>
+              <tbody>${matrixRows}</tbody>
+            </table>
+          </div>
+          <button class="action-btn" id="btn-trophy-done">Return to Studio</button>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    const closeFn = () => {
+      this.audio.playUiClick();
+      this.close();
+      onClose?.();
+    };
+    this.overlay.querySelector("#btn-trophy-close")!.addEventListener("click", closeFn);
+    this.overlay.querySelector("#btn-trophy-done")!.addEventListener("click", closeFn);
   }
 }

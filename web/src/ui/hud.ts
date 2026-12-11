@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DayPhase, DioramaApp } from "../engine/dioramaApp";
 import type { LightingMood, SeasonId, WeatherKind } from "../engine/types";
+import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import { PortraitDialogueBox } from "./dialogueBox";
 import {
   buildCharacterDialogue,
@@ -1002,15 +1003,24 @@ export class StudioHud {
       const mktOpts: any[] = tycoon.marketingOptions ?? [{ id: "none", label: "Word of Mouth", costCents: 0, enabled: true }];
       const engineOwned = Boolean(tycoon.engine?.owned);
 
+      const pitchBoxUrl = renderBoxArtDataUrl({
+        topicId: this.selectedTopic,
+        typeId: this.selectedType,
+        title: this.customTitle,
+      });
+
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `
         <div class="card-title"><span>Pitch Next Indie Game</span><span class="badge amber">Pre-Production</span></div>
-        <div class="field-row">
-          <label for="inp-game-title">Game Title</label>
-          <div class="title-input-wrap">
-            <input type="text" id="inp-game-title" maxlength="40" value="${this.customTitle.replace(/"/g, "&quot;")}" placeholder="Name your game…" />
-            <button type="button" class="icon-mini-btn" id="btn-roll-title" title="Generate cozy Japanese indie title">🎲</button>
+        <div class="pitch-header-row">
+          <span class="box-art-wrap"><img class="box-art-img" id="pitch-box-preview" src="${pitchBoxUrl}" alt="Game Box Art" /></span>
+          <div class="field-row" style="flex:1">
+            <label for="inp-game-title">Game Title</label>
+            <div class="title-input-wrap">
+              <input type="text" id="inp-game-title" maxlength="40" value="${this.customTitle.replace(/"/g, "&quot;")}" placeholder="Name your game…" />
+              <button type="button" class="icon-mini-btn" id="btn-roll-title" title="Generate cozy Japanese indie title">🎲</button>
+            </div>
           </div>
         </div>
         <div class="field-grid-2">
@@ -1062,13 +1072,24 @@ export class StudioHud {
       `;
 
       const titleInput = card.querySelector<HTMLInputElement>("#inp-game-title")!;
+      const previewImg = card.querySelector<HTMLImageElement>("#pitch-box-preview");
+      const updatePitchArt = () => {
+        if (!previewImg) return;
+        previewImg.src = renderBoxArtDataUrl({
+          topicId: this.selectedTopic,
+          typeId: this.selectedType,
+          title: this.customTitle || "Untitled",
+        });
+      };
       titleInput.addEventListener("input", () => {
         this.customTitle = titleInput.value;
+        updatePitchArt();
       });
       card.querySelector("#btn-roll-title")!.addEventListener("click", () => {
         this.app.audio.playUiClick();
         this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
         titleInput.value = this.customTitle;
+        updatePitchArt();
       });
       card.querySelector<HTMLSelectElement>("#sel-topic")!.addEventListener("change", (e) => {
         this.selectedTopic = (e.target as HTMLSelectElement).value;
@@ -1152,6 +1173,17 @@ export class StudioHud {
     `;
     body.appendChild(alm);
 
+    // Hall of Fame & 10x6 Combo Matrix Showcase launcher
+    const trophyBtn = document.createElement("button");
+    trophyBtn.className = "action-btn soft";
+    trophyBtn.id = "btn-open-trophy-hall";
+    trophyBtn.textContent = `🏆 Studio Hall of Fame & 10×6 Combo Matrix (${discoveredFits.length}/60)`;
+    trophyBtn.addEventListener("click", () => {
+      this.toggleDrawer(false);
+      this.modals.showTrophyHall(this.studioName, tycoon, this.state?.journey?.company ?? {});
+    });
+    body.appendChild(trophyBtn);
+
     // Released Games Shelf (FIXED: reads tycoon.history!)
     const shipped: any[] = tycoon.history ?? [];
     if (shipped.length > 0) {
@@ -1173,17 +1205,39 @@ export class StudioHud {
             ? `Selling Day ${prod.salesDays}/${prod.salesDaysTotal}`
             : "Sales Complete";
 
+        const boxUrl = renderBoxArtDataUrl({
+          topicId: prod.topicId,
+          typeId: prod.typeId,
+          title: origName,
+          score: baseScore,
+          isSequel: Boolean(prod.sequel?.isSequel),
+        });
+        const sDays = Math.max(1, Number(prod.salesDays ?? 1));
+        const sTot = Math.max(1, Number(prod.salesDaysTotal ?? 4));
+        const sparkBars = [8, 13, 10, 6]
+          .slice(0, sTot)
+          .map((h, i) => `<span style="height:${i < sDays ? h : 3}px;opacity:${i < sDays ? 1 : 0.3}"></span>`)
+          .join("");
+
         pCard.innerHTML = `
-          <div class="card-title">
-            <span>${origName}</span>
-            <span class="badge ${scoreCls}">★ ${score}</span>
-          </div>
-          <div class="card-sub">${topicName(prod.topicId, prod.topicName)} ${typeName(prod.typeId, prod.typeName)} · ${salesTxt}</div>
-          <div class="stat-chips">
-            <span class="stat-chip">Sales ${fmtMoney(prod.salesCents ?? 0)}</span>
-            <span class="stat-chip">+${prod.fans ?? 0} Fans</span>
-            ${prod.fit ? `<span class="stat-chip">Fit: ${prod.fit}</span>` : ""}
-            ${patched ? `<span class="badge great">Patched (+1 sales score)</span>` : ""}
+          <div class="shelf-card-row">
+            <span class="box-art-wrap ${isGoldBoxArt(baseScore) ? "gold-foil" : ""}">
+              <img class="box-art-img" src="${boxUrl}" alt="${origName}" />
+            </span>
+            <div style="flex:1;display:flex;flex-direction:column;gap:5px">
+              <div class="card-title">
+                <span>${origName}</span>
+                <span class="badge ${scoreCls}">★ ${score}</span>
+              </div>
+              <div class="card-sub">${topicName(prod.topicId, prod.topicName)} ${typeName(prod.typeId, prod.typeName)} · ${salesTxt}</div>
+              <div class="stat-chips" style="align-items:center">
+                <span class="mini-spark" title="4-day launch sales curve">${sparkBars}</span>
+                <span class="stat-chip">Sales ${fmtMoney(prod.salesCents ?? 0)}</span>
+                <span class="stat-chip">+${prod.fans ?? 0} Fans</span>
+                ${prod.fit ? `<span class="stat-chip">Fit: ${prod.fit}</span>` : ""}
+                ${patched ? `<span class="badge great">Patched (+1 sales)</span>` : ""}
+              </div>
+            </div>
           </div>
         `;
 

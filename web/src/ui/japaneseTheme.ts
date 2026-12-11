@@ -479,6 +479,33 @@ export function consumeHeartMilestone(charId: string, hearts: number): { level: 
   return null;
 }
 
+export function getUnlockedKeepsakes(): string[] {
+  const seen = readSeenHeartEvents();
+  const labels: Record<string, string> = {
+    "mira:2": "Mina's Pixel-Sketch Charm",
+    "mira:4": "Mina's Hand-Bound Design Bible",
+    "theo:2": "Theo's Cozy Build Script",
+    "theo:4": "Theo's Zero-Bug Framed Log",
+    "creative:2": "Sora's Kamakura Color Swatch",
+    "creative:4": "Sora's Painted Studio Crest",
+    "haru:2": "Haru's Uji Matcha Reserve Tin",
+    "haru:4": "Kamakura Pixel Blend Roast",
+    "ren:2": "Ren's 16-Bit Cassette Demo",
+    "ren:4": "Ren's Golden Launch Fanfare",
+    "kaito:2": "Kaito's Express Courier Stamp",
+    "kaito:4": "Kaito's Vintage Launch Bell",
+    "aoi:2": "Aoi's Famicom Display Stand",
+    "aoi:4": "Enoshima Shop Collector's Key",
+    "kenji:2": "Kenji's Press Pass Lanyard",
+    "kenji:4": "Famitsu Indie Gold Pen",
+    "mei:2": "Mei's Kitsune Pixel Sticker",
+    "mei:4": "Kamakura Friendly Rival Banner",
+  };
+  return Object.keys(seen)
+    .filter((k) => seen[k] && labels[k])
+    .map((k) => labels[k]);
+}
+
 // ---------------------------------------------------------------------------
 // 100% Distinct Per-Character Dialogue Banks (ZERO shared lines!)
 // ---------------------------------------------------------------------------

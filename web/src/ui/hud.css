@@ -1216,3 +1216,155 @@ html, body {
   color: #5c2f09;
   box-shadow: 0 0 0 2px rgba(217, 149, 67, 0.55), 0 2px 8px rgba(18, 12, 8, 0.24);
 }
+
+/* Pixel Game Box-Art Cartridge Covers + Gold Foil Shimmer */
+.box-art-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+  border-radius: 5px;
+  overflow: hidden;
+  box-shadow: 0 3px 10px rgba(20, 12, 6, 0.34);
+}
+
+.box-art-img {
+  width: 48px;
+  height: 60px;
+  image-rendering: pixelated;
+  display: block;
+}
+
+.box-art-img.lg {
+  width: 64px;
+  height: 80px;
+}
+
+.box-art-wrap.gold-foil::after {
+  content: "";
+  position: absolute;
+  inset: -20%;
+  background: linear-gradient(118deg, transparent 35%, rgba(255, 245, 190, 0.55) 50%, transparent 65%);
+  animation: foilShimmer 2.8s infinite linear;
+  pointer-events: none;
+}
+
+@keyframes foilShimmer {
+  0%   { transform: translateX(-110%); }
+  100% { transform: translateX(110%); }
+}
+
+.pitch-header-row {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+}
+
+.shelf-card-row {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+}
+
+.mini-spark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 15px;
+  padding: 2px 4px;
+  background: #f0e4cd;
+  border-radius: 4px;
+}
+
+.mini-spark > span {
+  width: 3px;
+  border-radius: 1px;
+  background: #2f6460;
+}
+
+/* Studio Hall of Fame & 10x6 Combo Discovery Matrix Modal */
+.modal-card.wide {
+  width: min(760px, 96vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.modal-card.wide .modal-body {
+  overflow-y: auto;
+}
+
+.trophy-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: 10px;
+}
+
+.trophy-item {
+  background: #fffaf0;
+  border: 1px solid #d4bfa0;
+  border-radius: 9px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+}
+
+.trophy-item-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2c1d13;
+  line-height: 1.25;
+}
+
+.trophy-item-sub {
+  font-size: 10px;
+  color: #6e5038;
+}
+
+.combo-matrix {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 10.5px;
+}
+
+.combo-matrix th,
+.combo-matrix td {
+  border: 1px solid #d9c5a3;
+  padding: 4px 5px;
+  text-align: center;
+}
+
+.combo-matrix th {
+  background: #efe2c6;
+  color: #4a2f1c;
+  font-weight: 800;
+}
+
+.combo-matrix td.row-hdr {
+  text-align: left;
+  font-weight: 700;
+  background: #f8efe0;
+  color: #3a2212;
+  white-space: nowrap;
+}
+
+.combo-cell-great { background: #d4f0dc; color: #19592d; font-weight: 800; }
+.combo-cell-good  { background: #e3f0ee; color: #244d4f; font-weight: 700; }
+.combo-cell-okay  { background: #faedd6; color: #824d13; font-weight: 700; }
+.combo-cell-bad   { background: #fae2e0; color: #8a2626; font-weight: 700; }
+.combo-cell-unk   { background: #fbf6eb; color: #b5a184; }
+
+.keepsake-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 99px;
+  background: #faedd6;
+  border: 1px solid #d6b06b;
+  color: #6b3d0d;
+  font-size: 11.5px;
+  font-weight: 700;
+}
