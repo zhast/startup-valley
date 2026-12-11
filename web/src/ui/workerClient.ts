@@ -26,7 +26,10 @@ export class OfflineWorkerClient {
           const entry = this.inflight.get(msg.id)!;
           this.inflight.delete(msg.id);
           if (msg.ok) entry.resolve(msg.result);
-          else entry.reject(new Error(msg.error?.message || "Worker request failed"));
+          else {
+            const errTxt = typeof msg.error === "string" ? msg.error : msg.error?.message || "Worker request failed";
+            entry.reject(new Error(errTxt));
+          }
         }
       } catch (err) {
         console.error("Failed parsing worker message:", err);
@@ -40,7 +43,7 @@ export class OfflineWorkerClient {
 
   call<T = any>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     const id = `web-${++this.reqCounter}`;
-    const payload = JSON.stringify({ protocolVersion: 1, id, method, params });
+    const payload = JSON.stringify({ kind: "request", id, method, params });
     return new Promise<T>((resolve, reject) => {
       this.inflight.set(id, { resolve, reject });
       try {
@@ -60,8 +63,8 @@ export class OfflineWorkerClient {
     return this.call("hiring.complete", { employeeId });
   }
 
-  startProject(topicId: string, typeId: string, staff: string[]): Promise<any> {
-    return this.call("tycoon.start", { topicId, typeId, staff });
+  startProject(topicId: string, typeId: string, staffIds: string[]): Promise<any> {
+    return this.call("tycoon.start", { topicId, typeId, staffIds });
   }
 
   releaseProject(productId: string): Promise<any> {

@@ -18,7 +18,7 @@ export class CharacterActor {
   readonly root = new Container();
   private readonly sprite: Sprite;
   private readonly shadow: Graphics;
-  private readonly barkBox = new Container();
+  readonly barkBox = new Container();
   private readonly cuePin = new Container();
   private frames: Texture[][] = [];
 
@@ -58,9 +58,7 @@ export class CharacterActor {
     this.cuePin.visible = false;
     this.root.addChild(this.cuePin);
 
-    this.barkBox.y = -44;
     this.barkBox.visible = false;
-    this.root.addChild(this.barkBox);
 
     if (onClick) {
       this.root.eventMode = "static";
@@ -97,6 +95,8 @@ export class CharacterActor {
     this.root.x = Math.round(x);
     this.root.y = Math.round(y);
     this.root.zIndex = Math.round(y);
+    this.barkBox.x = Math.round(x);
+    this.barkBox.y = Math.round(y - 44);
   }
 
   setPath(points: Point2[]): void {
@@ -139,7 +139,7 @@ export class CharacterActor {
     this.barkBox.removeChildren();
     const txt = new Text({ text: line, style: BARK_STYLE });
     txt.resolution = 2;
-    const w = Math.min(220, Math.ceil(txt.width) + 10);
+    const w = Math.ceil(txt.width) + 12;
     const h = 13;
     const bg = new Graphics();
     bg.roundRect(-w / 2, -h, w, h, 3).fill({ color: 0xfff8eb, alpha: 0.96 }).stroke({ color: 0x4a2f1d, width: 1 });

@@ -98,21 +98,21 @@
       "id": "desk-1",
       "employee": "mira",
       "x": 374,
-      "y": 182,
+      "y": 196,
       "facing": "NW"
     },
     {
       "id": "desk-2",
       "employee": "theo",
       "x": 438,
-      "y": 148,
+      "y": 164,
       "facing": "NW"
     },
     {
       "id": "desk-3",
       "employee": "creative",
       "x": 494,
-      "y": 184,
+      "y": 196,
       "facing": "NE"
     }
   ],
@@ -157,18 +157,18 @@
       "role": "Coffee Roaster",
       "points": [
         [
-          212,
-          220
+          254,
+          236
         ],
         [
-          312,
-          272
+          322,
+          268
         ]
       ],
       "barks": [
-        "Haru: Fresh Kamakura pour-over ready for crunch time!",
-        "Haru: Ocean breeze is calm\u2014great omen for launch day.",
-        "Haru: Try the ceremonial matcha before shipping your build!"
+        "Fresh Kamakura pour-over!",
+        "Calm surf\u2014great launch omen.",
+        "Matcha ready for crunch time!"
       ]
     },
     {
@@ -186,9 +186,9 @@
         ]
       ],
       "barks": [
-        "Ren: Sketching a nostalgic seaside boss theme on my synth.",
-        "Ren: Nothing beats writing 16-bit melodies by the surf.",
-        "Ren: Let me know when your next game needs a title track!"
+        "Writing a 16-bit boss theme!",
+        "Seaside breeze inspires good tracks.",
+        "Title screen melody is ready!"
       ]
     }
   ],

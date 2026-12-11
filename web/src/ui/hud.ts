@@ -137,6 +137,20 @@ export class StudioHud {
     if (open) this.renderDrawer();
   }
 
+  refreshChrome(overrideHired?: string[]): void {
+    this.zoomBtn.textContent = this.app.getZoom() > 1.05 ? "1.5× Close" : "1× View";
+    this.moodBtn.textContent = MOOD_LABEL[this.app.getMood()];
+    if (this.state) {
+      const journey = this.state.journey ?? {};
+      const tycoon = journey.tycoon ?? {};
+      const company = journey.company ?? {};
+      const clock = this.state.clock ?? { day: 1, minuteOfDay: 480 };
+      const hiredIds = overrideHired ?? (this.state.employees ?? []).map((e: any) => e.id);
+      this.renderTopBar(clock, company, tycoon, hiredIds);
+      this.renderAvatarDock(hiredIds);
+    }
+  }
+
   async syncFromBootstrap(boot: any): Promise<void> {
     this.state = boot;
     const journey = boot?.journey ?? {};
@@ -155,7 +169,7 @@ export class StudioHud {
     const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
     this.app.setUnlockedUpgrades(ownedUpgrades);
 
-    const hasActiveBuild = Boolean(tycoon?.active);
+    const hasActiveBuild = Boolean(tycoon?.developing);
     this.app.setProjectActive(hasActiveBuild);
 
     this.renderTopBar(clock, company, tycoon, hiredIds);
@@ -183,15 +197,16 @@ export class StudioHud {
     `;
 
     // Clear progressive single tutorial goal
+    const dev = tycoon?.developing;
     let goal = "Click the deck to explore or open Studio to plan your next release.";
     if (hiredIds.length === 0) {
       goal = "Open Studio → Team to hire Mina, your first co-founder!";
-    } else if (!tycoon?.active && (tycoon?.products?.length ?? 0) === 0) {
+    } else if (!dev && (tycoon?.products?.length ?? 0) === 0) {
       goal = "Open Studio → Projects to start building your studio's first game!";
-    } else if (tycoon?.active?.ready) {
-      goal = `Your build "${tycoon.active.title}" is ready—open Projects to ship it!`;
-    } else if (tycoon?.active) {
-      goal = `Developing "${tycoon.active.title}" (${tycoon.active.daysWorked}/${tycoon.active.devDays} days) — click End Day to advance!`;
+    } else if (dev?.ready) {
+      goal = `"${dev.name}" is ready—open Studio → Projects to ship it!`;
+    } else if (dev) {
+      goal = `Developing "${dev.name}" (${dev.devDays}/${dev.devDaysRequired} days · D${dev.design} C${dev.tech} H${dev.hype}) — End Day to progress!`;
     } else if (this.app.getTier() === 1) {
       goal = "Grow cash & team to unlock studio upgrades and expand to the Tier 2 Seaside Loft!";
     }
@@ -227,14 +242,14 @@ export class StudioHud {
     body.innerHTML = "";
 
     if (this.activeTab === "projects") {
-      const active = tycoon.active;
+      const active = tycoon.developing;
       if (active) {
-        const pct = Math.min(100, Math.round((active.daysWorked / Math.max(1, active.devDays)) * 100));
+        const pct = Math.min(100, Math.round((active.devDays / Math.max(1, active.devDaysRequired)) * 100));
         const card = document.createElement("div");
         card.className = "card";
         card.innerHTML = `
-          <div class="card-title"><span>${active.title}</span><span class="badge">${active.daysWorked}/${active.devDays} days</span></div>
-          <div class="card-sub">${active.topicName} · ${active.typeName} · Design ${active.points?.design ?? 0} · Code ${active.points?.tech ?? 0} · Hype ${active.points?.hype ?? 0}</div>
+          <div class="card-title"><span>${active.name}</span><span class="badge">${active.devDays}/${active.devDaysRequired} days</span></div>
+          <div class="card-sub">${active.topicName} · ${active.typeName} · Design ${active.design ?? 0} · Code ${active.tech ?? 0} · Hype ${active.hype ?? 0}</div>
           <div class="progress-bar"><span style="width:${pct}%"></span></div>
         `;
         if (active.ready) {
@@ -300,8 +315,8 @@ export class StudioHud {
           pCard.className = "card";
           const score = prod.review?.score ? `${prod.review.score}/10` : "Released";
           pCard.innerHTML = `
-            <div class="card-title"><span>${prod.title}</span><span class="badge amber">★ ${score}</span></div>
-            <div class="card-sub">${prod.topicName} ${prod.typeName} · Sales ${fmtMoney(prod.sales?.totalCents ?? 0)} (${prod.sales?.units ?? 0} units)</div>
+            <div class="card-title"><span>${prod.name}</span><span class="badge amber">★ ${score}</span></div>
+            <div class="card-sub">${prod.topicName} ${prod.typeName} · Sales ${fmtMoney(prod.salesCents ?? 0)} · +${prod.fans ?? 0} fans</div>
           `;
           body.appendChild(pCard);
         }
@@ -449,7 +464,7 @@ export class StudioHud {
       await this.worker.endDay(day);
       const boot = await this.worker.bootstrap();
       await this.syncFromBootstrap(boot);
-      if (boot?.journey?.tycoon?.active) {
+      if (boot?.journey?.tycoon?.developing) {
         this.app.spawnWorkBubblesNow();
       }
       this.toast(`Day ${boot.clock?.day ?? day + 1} begins by the Kamakura sea.`);

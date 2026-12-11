@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
-import { cpSync, existsSync, mkdirSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync } from "node:fs";
 import { resolve } from "node:path";
 
 const distWorkerDir = resolve(import.meta.dirname, "dist");
@@ -29,10 +29,20 @@ export default defineConfig({
     {
       name: "copy-offline-worker-runtime",
       closeBundle() {
-        // Copy worker.js, bridge.js, and SQLite WASM assets into dist-app so preview/deploy is self-contained.
-        if (existsSync(distWorkerDir)) {
-          mkdirSync(distAppDir, { recursive: true });
-          cpSync(distWorkerDir, distAppDir, { recursive: true });
+        // Copy only worker.js, bridge.js, and SQLite WASM assets (NEVER overwrite dist-app/index.html!).
+        if (!existsSync(distWorkerDir)) return;
+        mkdirSync(resolve(distAppDir, "assets"), { recursive: true });
+        for (const f of ["worker.js", "bridge.js"]) {
+          const src = resolve(distWorkerDir, f);
+          if (existsSync(src)) cpSync(src, resolve(distAppDir, f));
+        }
+        const workerAssets = resolve(distWorkerDir, "assets");
+        if (existsSync(workerAssets)) {
+          for (const f of readdirSync(workerAssets)) {
+            if (f.startsWith("sqlite3")) {
+              cpSync(resolve(workerAssets, f), resolve(distAppDir, "assets", f));
+            }
+          }
         }
       },
     },

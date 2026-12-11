@@ -319,9 +319,9 @@ def build_tier1():
             [[444, 268], [556, 214], [626, 250], [626, 286], [516, 304]],
         ],
         "seats": [
-            {"id": "desk-1", "employee": "mira", "x": 374, "y": 182, "facing": "NW"},
-            {"id": "desk-2", "employee": "theo", "x": 438, "y": 148, "facing": "NW"},
-            {"id": "desk-3", "employee": "creative", "x": 494, "y": 184, "facing": "NE"},
+            {"id": "desk-1", "employee": "mira", "x": 374, "y": 196, "facing": "NW"},
+            {"id": "desk-2", "employee": "theo", "x": 438, "y": 164, "facing": "NW"},
+            {"id": "desk-3", "employee": "creative", "x": 494, "y": 196, "facing": "NE"},
         ],
         "stations": [
             {"id": "dev-desks", "label": "Dev Workstations", "icon": "code", "x": 392, "y": 144, "action": "projects"},
@@ -330,15 +330,15 @@ def build_tier1():
             {"id": "seaside-deck", "label": "Seaside Veranda", "icon": "deck", "x": 274, "y": 228, "action": "team"},
         ],
         "npcPatrols": [
-            {"id": "haru", "name": "Haru", "role": "Coffee Roaster", "points": [[212, 220], [312, 272]], "barks": [
-                "Haru: Fresh Kamakura pour-over ready for crunch time!",
-                "Haru: Ocean breeze is calm—great omen for launch day.",
-                "Haru: Try the ceremonial matcha before shipping your build!"
+            {"id": "haru", "name": "Haru", "role": "Coffee Roaster", "points": [[254, 236], [322, 268]], "barks": [
+                "Fresh Kamakura pour-over!",
+                "Calm surf—great launch omen.",
+                "Matcha ready for crunch time!"
             ]},
             {"id": "ren", "name": "Ren", "role": "Chiptune Composer", "points": [[520, 258], [596, 294]], "barks": [
-                "Ren: Sketching a nostalgic seaside boss theme on my synth.",
-                "Ren: Nothing beats writing 16-bit melodies by the surf.",
-                "Ren: Let me know when your next game needs a title track!"
+                "Writing a 16-bit boss theme!",
+                "Seaside breeze inspires good tracks.",
+                "Title screen melody is ready!"
             ]},
         ],
         "ambient": {
@@ -463,20 +463,20 @@ def build_tier2():
             {"id": "playtest-lounge", "label": "CRT Playtest Nook", "icon": "game", "x": 524, "y": 228, "action": "team"},
         ],
         "npcPatrols": [
-            {"id": "haru", "name": "Haru", "role": "Coffee Roaster", "points": [[162, 176], [244, 212]], "barks": [
-                "Haru: The expanded loft espresso bar is pulling silky shots!",
-                "Haru: Two-tier seaside deck—best indie studio in Kamakura.",
-                "Haru: Fans are already talking about your next release!"
+            {"id": "haru", "name": "Haru", "role": "Coffee Roaster", "points": [[192, 180], [244, 206]], "barks": [
+                "Expanded espresso bar is humming!",
+                "Two-tier seaside deck—best studio!",
+                "Fans are hyped for your release!"
             ]},
             {"id": "ren", "name": "Ren", "role": "Chiptune Composer", "points": [[260, 232], [326, 254]], "barks": [
-                "Ren: Listening to the waves right by the golden maple.",
-                "Ren: Your CRT playtest corner is pure retro heaven.",
-                "Ren: Just finished the victory fanfare for launch day!"
+                "Waves + golden maple = good tunes.",
+                "Retro CRT playtest nook rules!",
+                "Launch fanfare is mastered!"
             ]},
-            {"id": "kaito", "name": "Kaito", "role": "Coastal Courier", "points": [[144, 266], [202, 294]], "barks": [
-                "Kaito: Boxed editions flying out to every game shop in town!",
-                "Kaito: Brought two crates of fresh Uji matcha up the stairs.",
-                "Kaito: Your studio's making waves all along the coast!"
+            {"id": "kaito", "name": "Kaito", "role": "Coastal Courier", "points": [[174, 278], [216, 300]], "barks": [
+                "Boxed editions flying off shelves!",
+                "Fresh Uji matcha delivered!",
+                "Making waves along the coast!"
             ]},
         ],
         "ambient": {

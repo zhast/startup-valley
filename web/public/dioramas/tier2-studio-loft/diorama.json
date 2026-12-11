@@ -145,18 +145,18 @@
       "role": "Coffee Roaster",
       "points": [
         [
-          162,
-          176
+          192,
+          180
         ],
         [
           244,
-          212
+          206
         ]
       ],
       "barks": [
-        "Haru: The expanded loft espresso bar is pulling silky shots!",
-        "Haru: Two-tier seaside deck\u2014best indie studio in Kamakura.",
-        "Haru: Fans are already talking about your next release!"
+        "Expanded espresso bar is humming!",
+        "Two-tier seaside deck\u2014best studio!",
+        "Fans are hyped for your release!"
       ]
     },
     {
@@ -174,9 +174,9 @@
         ]
       ],
       "barks": [
-        "Ren: Listening to the waves right by the golden maple.",
-        "Ren: Your CRT playtest corner is pure retro heaven.",
-        "Ren: Just finished the victory fanfare for launch day!"
+        "Waves + golden maple = good tunes.",
+        "Retro CRT playtest nook rules!",
+        "Launch fanfare is mastered!"
       ]
     },
     {
@@ -185,18 +185,18 @@
       "role": "Coastal Courier",
       "points": [
         [
-          144,
-          266
+          174,
+          278
         ],
         [
-          202,
-          294
+          216,
+          300
         ]
       ],
       "barks": [
-        "Kaito: Boxed editions flying out to every game shop in town!",
-        "Kaito: Brought two crates of fresh Uji matcha up the stairs.",
-        "Kaito: Your studio's making waves all along the coast!"
+        "Boxed editions flying off shelves!",
+        "Fresh Uji matcha delivered!",
+        "Making waves along the coast!"
       ]
     }
   ],

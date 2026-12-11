@@ -21,6 +21,7 @@ export class DioramaApp {
   private readonly worldLayer = new Container();
   private readonly ambient = new AmbientEffects();
   private readonly bubbles = new TycoonBubbles();
+  private readonly barkLayer = new Container();
 
   private loaded: LoadedDiorama | null = null;
   private founder: CharacterActor | null = null;
@@ -67,6 +68,7 @@ export class DioramaApp {
       this.ambient.waterLayer,
       this.ambient.fxLayer,
       this.bubbles.layer,
+      this.barkLayer,
       this.ambient.moodOverlay,
     );
     this.ambient.waterLayer.zIndex = -900;
@@ -105,6 +107,7 @@ export class DioramaApp {
     if (this.loaded?.manifest.id === slug) return this.loaded.manifest;
 
     this.worldLayer.removeChildren();
+    this.barkLayer.removeChildren();
     this.employees.clear();
     this.npcs.clear();
     this.bubbles.clear();
@@ -134,6 +137,7 @@ export class DioramaApp {
       actor.setPatrol(np.points, np.barks);
       this.npcs.set(np.id, actor);
       this.worldLayer.addChild(actor.root);
+      this.barkLayer.addChild(actor.barkBox);
     }
 
     this.camX = this.founder.x;
@@ -237,6 +241,10 @@ export class DioramaApp {
 
   setZoom(z: number): void {
     this.zoomTarget = Math.max(1.0, Math.min(2.0, z));
+  }
+
+  getZoom(): number {
+    return this.zoomTarget;
   }
 
   focusActor(id: string): void {
