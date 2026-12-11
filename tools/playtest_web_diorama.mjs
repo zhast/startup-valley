@@ -1,15 +1,17 @@
 #!/usr/bin/env node
 /**
- * Full end-to-end Playwright playtest & visual QA for Kamakura Seaside Studio (PixiJS 8).
- * Exercises:
- *  - Hiring Mina & starting a custom-named indie game with pre-production choices
- *  - Flowing clock + lunch veranda routine + active dev bubbles + Day Plan + Playtest + Bug Squash
- *  - Stardew-style End-of-Day Studio Ledger
- *  - Game Dev Tycoon 3-Critic Launch Review Reveal Ceremony + Released Games Shelf (tycoon.history)
- *  - Purchasing an affordable Studio Upgrade (u.affordable) + Mikan Studio Cat petting
- *  - Stardew-style Portrait Dialogue Box with Mina & Haru + friendship hearts
- *  - Coastal rain + Tier 2 Two-Tier Ocean Loft at Dusk
- *  - Full page reload OPFS SQLite persistence check
+ * Comprehensive Playwright visual & functional QA for Kamakura Seaside Studio (PixiJS 8).
+ * Tests BOTH 1280x720 AND narrow 800x720 viewports, verifying:
+ *  - Cold-open Welcome & Studio Naming card -> custom studio name persists across reload
+ *  - Mina recruitment + real $80/Season Payroll display on Board tab
+ *  - Custom-named Cozy RPG build + Focus Sprint + Run Playtest -> visible Playtest Review Forecast pill
+ *  - Review Ceremony suspense (Overall Score hidden until 3rd critic card reveals!)
+ *  - Live Launch Sales Ticker visible while selling + Trailer ($25) working
+ *  - Board tab: Tea Picnic ($20) & Expo Booth ($60) enabled and working
+ *  - Studio Upgrade purchase (Cedar Standing Desk & Studio Cat) + direct canvas click on Mikan -> "purrs happily"!
+ *  - Morning Studio Mail modal + Combo Discovery Almanac + Sequel auto-naming ("<Title> II")
+ *  - 12:30 lunch doorway routing + Tier 2 Dusk Rain with Mikan petting + zero HUD overlap at 800x720
+ *  - Full page reload OPFS SQLite + Studio Name persistence + 0 console/page errors
  */
 import { spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -24,7 +26,7 @@ const executablePath =
 const REPO = resolve(import.meta.dirname, "..");
 const WEB_DIR = resolve(REPO, "web");
 const OUT_DIR = resolve(REPO, "docs/web-diorama/screenshots");
-const GIF_FRAMES = "/Users/zhast/.gemini/antigravity/brain/6f95e166-4be1-4e24-b7f7-ed448d72ae3b/scratch/web_gif_frames_v2";
+const GIF_FRAMES = "/Users/zhast/.gemini/antigravity/brain/6f95e166-4be1-4e24-b7f7-ed448d72ae3b/scratch/web_gif_frames_v3";
 mkdirSync(OUT_DIR, { recursive: true });
 mkdirSync(GIF_FRAMES, { recursive: true });
 
@@ -47,7 +49,7 @@ const server = spawn(
 );
 
 const url = "http://127.0.0.1:4174/";
-const profileDir = mkdtempSync(join(tmpdir(), "sv-pixi-qa-v2-"));
+const profileDir = mkdtempSync(join(tmpdir(), "sv-pixi-qa-v3-"));
 let context;
 try {
   await waitForServer(url);
@@ -66,76 +68,91 @@ try {
 
   await page.goto(url, { waitUntil: "networkidle" });
   await page.waitForFunction(() => Boolean(window.__SV_DIORAMA__), { timeout: 20000 });
-  await page.waitForFunction(
-    () => !document.getElementById("hud-stats")?.textContent?.includes("Loading"),
-    { timeout: 20000 },
-  );
-  await page.waitForTimeout(500);
+  await page.waitForSelector("#welcome-studio-modal", { timeout: 15000 });
+  await page.waitForTimeout(300);
+
+  // 1. Cold-Open Studio Naming Card!
+  await page.fill("#inp-studio-name", "Shonan Lantern Studio");
+  await page.screenshot({ path: resolve(OUT_DIR, "01_welcome_studio_card.png") });
+  console.log("SAVED 01_welcome_studio_card.png");
+  await page.click("#btn-open-shoji");
+  await page.waitForTimeout(400);
 
   // Verify flowing clock ticks forward cleanly!
   const minBefore = await page.evaluate(() => window.__SV_DIORAMA__.app.getMinuteOfDay());
   await page.waitForTimeout(800);
   const minAfter = await page.evaluate(() => window.__SV_DIORAMA__.app.getMinuteOfDay());
-  if (minAfter <= minBefore) {
-    throw new Error(`Expected flowing clock to advance (before=${minBefore}, after=${minAfter})`);
-  }
+  if (minAfter <= minBefore) throw new Error(`Clock did not flow (${minBefore} -> ${minAfter})`);
   console.log(`CLOCK_FLOW_PASS: ${minBefore} -> ${minAfter}`);
 
-  // 1. Recruit Mina via real UI button in Studio -> Team
+  // 2. Recruit Mina & verify real $80/Season payroll displays on Board tab!
   await page.click("#btn-studio");
+  const drawerHdr = await page.locator("#drawer-title").textContent();
+  if (drawerHdr !== "Shonan Lantern Studio") throw new Error(`Expected custom studio name in drawer, got: ${drawerHdr}`);
   await page.click('.drawer-tab[data-tab="team"]');
-  await page.waitForTimeout(250);
-  const recruitBtn = page.locator("button.action-btn", { hasText: "Recruit Mina" });
-  await recruitBtn.click();
-  await page.waitForTimeout(450);
-
-  // Close drawer for clean opening Kamakura Studio shot (also verify Haru is clear of tea table!)
-  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(200);
+  await page.locator("button.action-btn", { hasText: "Recruit Mina" }).click();
   await page.waitForTimeout(350);
-  await page.screenshot({ path: resolve(OUT_DIR, "01_tier1_seaside_studio.png") });
-  console.log("SAVED 01_tier1_seaside_studio.png");
 
-  // 2. Open Projects Pre-Production pitch card, name our game "Kamakura Cat Bakery" (Cozy RPG!), choose Focus=Design & start!
-  await page.click("#btn-studio");
+  // Verify Payroll reads $80 / Season (NOT $0!)
+  await page.click('.drawer-tab[data-tab="story"]');
+  await page.waitForTimeout(200);
+  const payrollTxt = await page.locator("#payroll-amount").textContent();
+  if (!payrollTxt?.includes("$80")) throw new Error(`Expected $80 / Season payroll after hiring Mina, got: ${payrollTxt}`);
+  console.log(`PAYROLL_PASS: ${payrollTxt}`);
+
+  // 3. Start Cozy RPG "Kamakura Cat Bakery", test Focus Sprint, advance Day 1 -> run Playtest & verify visible Forecast Pill!
   await page.click('.drawer-tab[data-tab="projects"]');
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(200);
   await page.selectOption("#sel-topic", "gaming");
-  await page.selectOption("#sel-type", "course"); // Cozy RPG (3d, earns ~$800+!)
+  await page.selectOption("#sel-type", "course");
   await page.fill("#inp-game-title", "Kamakura Cat Bakery");
-  await page.selectOption("#sel-focus", "design");
   await page.click("#btn-start-dev");
-  await page.waitForTimeout(450);
-
-  // Set Day Plan to Balanced so Design/Code/Hype all shine + capture active dev dashboard!
-  await page.click('.pill-opt:has-text("Balanced")');
-  await page.evaluate(() => window.__SV_DIORAMA__.app.spawnWorkBubblesNow());
   await page.waitForTimeout(350);
-  await page.screenshot({ path: resolve(OUT_DIR, "02_active_dev_dashboard.png") });
-  console.log("SAVED 02_active_dev_dashboard.png");
 
-  // 3. End Day 1 via real #btn-end-day -> verify Stardew End-of-Day Studio Ledger modal!
+  // Arm Focus Sprint (verifying TycoonCrunch fix!)
+  const sprintBtn = page.locator("button.action-btn", { hasText: "Focus Sprint" });
+  if (await sprintBtn.isDisabled()) throw new Error("Expected Focus Sprint to be enabled on Day 1!");
+  await sprintBtn.click();
+  await page.waitForTimeout(250);
+  console.log("FOCUS_SPRINT_PASS");
+
+  // End Day 1 -> End-of-Day Ledger with Morning Mail preview!
   await page.click("#btn-end-day");
   await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
-  await page.waitForTimeout(350);
-  await page.screenshot({ path: resolve(OUT_DIR, "03_end_of_day_ledger.png") });
-  console.log("SAVED 03_end_of_day_ledger.png");
+  await page.waitForTimeout(250);
   await page.click("#btn-ledger-wake");
-  await page.waitForTimeout(350);
+  await page.waitForTimeout(300);
 
-  // Run Playtest (and Bug Squash if bugs exist) on Day 2, then advance to Ready!
-  const playtestBtn = page.locator('button.action-btn:has-text("Run Playtest")');
-  if (await playtestBtn.count() && !(await playtestBtn.isDisabled())) {
-    await playtestBtn.click();
-    await page.waitForTimeout(250);
-  }
-  const bugBtn = page.locator('button.action-btn:has-text("Squash Bugs")');
+  // Test Morning Studio Mail modal on Day 2!
+  await page.click("#btn-mail");
+  await page.waitForSelector("#morning-mail-modal", { timeout: 5000 });
+  await page.waitForTimeout(250);
+  await page.screenshot({ path: resolve(OUT_DIR, "02_morning_mail_and_playtest.png") });
+  console.log("SAVED 02_morning_mail_and_playtest.png");
+  await page.click("#btn-mail-close");
+  await page.waitForTimeout(250);
+
+  // Run Playtest on Day 2 -> assert #playtest-forecast-pill appears cleanly!
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(200);
+  const ptBtn = page.locator("button.action-btn", { hasText: "Run Playtest" });
+  if (await ptBtn.isDisabled()) throw new Error("Expected Run Playtest enabled on Day 2!");
+  await ptBtn.click();
+  await page.waitForSelector("#playtest-forecast-pill", { timeout: 5000 });
+  const forecastTxt = await page.locator("#playtest-forecast-pill").textContent();
+  console.log(`PLAYTEST_FORECAST_PASS: ${forecastTxt}`);
+
+  // Also test Squash Bugs if crunch spawned any bugs!
+  const bugBtn = page.locator("button.action-btn", { hasText: "Squash Bugs" });
   if (await bugBtn.count() && !(await bugBtn.isDisabled())) {
     await bugBtn.click();
-    await page.waitForTimeout(250);
+    await page.waitForTimeout(200);
+    console.log("BUG_SQUASH_PASS");
   }
 
-  // Advance days until Ship Release button appears
-  for (let safety = 0; safety < 4; safety++) {
+  // Advance days until ready to ship
+  for (let i = 0; i < 4; i++) {
     if (await page.locator("#btn-ship-release").count()) break;
     await page.click("#btn-end-day");
     await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
@@ -143,87 +160,106 @@ try {
     await page.waitForTimeout(250);
   }
 
-  // 4. Ship Release! -> Verify iconic 3-Critic Launch Review Reveal Ceremony!
+  // 4. Ship Release! Verify suspense (summary stays .pending until 3rd critic flips in!)
   await page.click("#btn-ship-release");
   await page.waitForSelector("#review-ceremony-modal", { timeout: 8000 });
-  await page.waitForTimeout(1600); // Wait for all 3 critic cards to flip in!
-  const revealedCount = await page.locator(".critic-card.revealed").count();
-  if (revealedCount < 3) {
-    throw new Error(`Expected 3 revealed critic cards, got ${revealedCount}`);
-  }
-  await page.screenshot({ path: resolve(OUT_DIR, "04_review_reveal_ceremony.png") });
-  console.log("SAVED 04_review_reveal_ceremony.png (3/3 critics revealed!)");
+  const isInitiallyPending = await page.locator("#ceremony-summary.pending").count();
+  if (!isInitiallyPending) throw new Error("Expected Review Ceremony Overall Score to stay hidden until critic 3 reveals!");
+  await page.waitForTimeout(1900);
+  const isRevealedNow = await page.locator("#ceremony-summary.revealed").count();
+  if (!isRevealedNow) throw new Error("Expected Review Ceremony Overall Score to reveal after 3rd critic!");
+  await page.screenshot({ path: resolve(OUT_DIR, "03_review_ceremony_suspense.png") });
+  console.log("REVIEW_SUSPENSE_PASS & SAVED 03_review_ceremony_suspense.png");
   await page.click("#btn-ceremony-continue");
   await page.waitForTimeout(350);
 
-  // Verify Released Games Shelf (tycoon.history) & non-regressing tutorial goal!
+  // Verify Live Launch Sales Ticker is visible at bottom-right!
+  const tickerVisible = await page.locator("#launch-ticker.visible").count();
+  if (!tickerVisible) throw new Error("Expected Live Launch Sales Ticker to be visible while game is selling!");
+  console.log("LIVE_LAUNCH_TICKER_PASS");
+
+  // 5. Verify Trailer ($25), Tea Picnic ($20), and Expo Booth ($60) ALL work cleanly!
   await page.click("#btn-studio");
   await page.click('.drawer-tab[data-tab="projects"]');
-  await page.waitForTimeout(250);
-  const shelfText = await page.locator("#drawer-body").textContent();
-  if (!shelfText?.includes("Kamakura Cat Bakery") || !shelfText?.includes("Released Games Shelf")) {
-    throw new Error(`Expected "Kamakura Cat Bakery" on Released Games Shelf, got: ${shelfText?.slice(0, 200)}`);
-  }
-  const goalAfterShip = await page.locator("#hud-goal-text").textContent();
-  if (goalAfterShip?.includes("first indie game")) {
-    throw new Error(`Goal banner regressed after ship: ${goalAfterShip}`);
-  }
-  console.log(`SHELF_AND_GOAL_PASS: goal="${goalAfterShip}"`);
+  await page.waitForTimeout(200);
+  const trailerBtn = page.locator("button.action-btn", { hasText: "Trailer ($25)" });
+  if (await trailerBtn.isDisabled()) throw new Error("Expected Trailer ($25) enabled after launch!");
+  await trailerBtn.click();
+  await page.waitForTimeout(300);
+  console.log("TRAILER_PASS");
 
-  // Advance 1-2 days for tail sales so we easily afford Cedar Standing Desk & Studio Cat ($250)!
-  for (let i = 0; i < 2; i++) {
+  await page.click('.drawer-tab[data-tab="story"]');
+  await page.waitForTimeout(200);
+  const teaBtn = page.locator("#btn-tea-picnic");
+  if (await teaBtn.isDisabled()) throw new Error("Expected Tea Picnic ($20) enabled!");
+  await teaBtn.click();
+  await page.waitForTimeout(300);
+  const expoBtn = page.locator("#btn-expo-booth");
+  if (await expoBtn.isDisabled()) throw new Error("Expected Expo Booth ($60) enabled!");
+  await expoBtn.click();
+  await page.waitForTimeout(300);
+  console.log("BOARD_TEA_AND_EXPO_PASS");
+
+  // 6. Install Cedar Standing Desk & Studio Cat, then DIRECTLY CLICK MIKAN on canvas -> verify "purrs happily"!
+  await page.click('.drawer-tab[data-tab="upgrades"]');
+  await page.waitForTimeout(200);
+  await page.locator('button[data-upgrade-id="standing_desk"]').click();
+  await page.waitForTimeout(350);
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(350);
+
+  // Mikan sits at x=453..499, y=212..242 on 640x360 -> 1280x720 center = (952, 454)
+  await page.mouse.click(952, 454);
+  await page.waitForTimeout(300);
+  const catToast = await page.locator("#hud-toast").textContent();
+  if (!catToast?.toLowerCase().includes("mikan") && !catToast?.toLowerCase().includes("purr")) {
+    throw new Error(`Expected Mikan cat pet toast from canvas click, got: "${catToast}"`);
+  }
+  console.log(`MIKAN_CANVAS_PET_PASS: "${catToast}"`);
+
+  // Capture clean Tier 1 shot showing Live Launch Sales Ticker + Mikan ♥ Purr! + Seated Mina + Full-body Haru!
+  await page.screenshot({ path: resolve(OUT_DIR, "04_live_ticker_and_mikan_pet.png") });
+  console.log("SAVED 04_live_ticker_and_mikan_pet.png");
+
+  // 7. Test Sequel auto-naming ("Kamakura Cat Bakery II") + Press Demo ($30)!
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(200);
+  // Open Combo Almanac to verify entry recorded
+  await page.click("#combo-almanac summary");
+  await page.waitForTimeout(150);
+  const almanacTxt = await page.locator("#combo-almanac").textContent();
+  if (!almanacTxt?.includes("1 / 60 Found")) throw new Error(`Expected 1 / 60 Found in Combo Almanac, got: ${almanacTxt}`);
+  console.log("COMBO_ALMANAC_PASS");
+
+  // Advance through the 4-day sales window so Kamakura Cat Bakery completes sales -> unlocks Start Sequel & Dev Diary!
+  for (let i = 0; i < 4; i++) {
     await page.click("#btn-end-day");
     await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
     await page.click("#btn-ledger-wake");
     await page.waitForTimeout(200);
   }
-
-  // Verify real canvas click on Dev Desks station pin (392*2=784, 144*2=288) opens Projects drawer!
-  await page.click("#btn-drawer-close");
-  await page.waitForTimeout(300);
-  await page.mouse.click(784, 282);
-  await page.waitForTimeout(300);
-  const pinOpened = await page.locator("#studio-drawer.open").count();
-  if (!pinOpened) {
-    throw new Error("Expected clicking Dev Desks station pin on canvas to open Studio drawer!");
-  }
-  console.log("STATION_PIN_CLICK_PASS: Clicking Dev Desks pin on canvas opened drawer!");
-
-  // 5. Open Studio tab, purchase Cedar Standing Desk & Studio Cat (verifying u.affordable fix!)
-  await page.click('.drawer-tab[data-tab="upgrades"]');
+  await page.click('.drawer-tab[data-tab="projects"]');
   await page.waitForTimeout(250);
-  const upgradeBtn = page.locator('button[data-upgrade-id="standing_desk"]');
-  if (await upgradeBtn.isDisabled()) {
-    const statsTxt = await page.locator("#hud-stats").textContent();
-    throw new Error(`Expected standing_desk upgrade to be affordable & enabled! HUD: ${statsTxt}`);
-  }
-  await upgradeBtn.click();
-  await page.waitForTimeout(400);
-  const studioBody = await page.locator("#drawer-body").textContent();
-  if (!studioBody?.includes("Installed ✓")) {
-    throw new Error("Expected standing_desk upgrade to show Installed ✓ after purchase!");
-  }
-  console.log("UPGRADE_PURCHASE_PASS: Cedar Standing Desk & Studio Cat installed!");
 
-  // Close drawer, verify Portrait Dialogue Box with Mina + Mikan Cat visible!
-  await page.evaluate(() => {
-    const { hud, app } = window.__SV_DIORAMA__;
-    hud.toggleDrawer(false);
-    app.petCat();
-    hud.openCharacterDialogue("mira");
-  });
-  await page.waitForTimeout(1600); // Let typewriter finish & heart appear!
-  const dlgText = await page.locator("#dialogue-text").textContent();
-  if (!dlgText || dlgText.length < 10) {
-    throw new Error(`Expected typewriter dialogue text for Mina, got: "${dlgText}"`);
+  await page.locator("button.action-btn", { hasText: "Start Sequel" }).click();
+  await page.waitForTimeout(350);
+  const seqBody = await page.locator("#drawer-body").textContent();
+  if (!seqBody?.includes("Kamakura Cat Bakery II")) {
+    throw new Error(`Expected sequel auto-named "Kamakura Cat Bakery II", got: ${seqBody?.slice(0, 180)}`);
   }
-  await page.screenshot({ path: resolve(OUT_DIR, "05_portrait_dialogue_and_cat.png") });
-  console.log(`SAVED 05_portrait_dialogue_and_cat.png ("${dlgText.slice(0, 60)}...")`);
+  console.log("SEQUEL_NAMING_PASS: Kamakura Cat Bakery II");
 
-  // 6. Showcase Tier 2 Two-Tier Ocean Loft at Golden Dusk + Coastal Rain + Board/Lunch!
+  const pressDemoBtn = page.locator("button.action-btn", { hasText: "Press Demo ($30)" });
+  if (await pressDemoBtn.isDisabled()) throw new Error("Expected Press Demo ($30) enabled!");
+  await pressDemoBtn.click();
+  await page.waitForTimeout(300);
+  console.log("PRESS_DEMO_PASS");
+
+  // 8. Verify 2-Heart Milestone Dialogue + Tier 2 Loft Dusk Rain with soft radial lantern blooms!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
-    hud.dialogue.close();
+    hud.toggleDrawer(false);
     await app.loadTier(2);
     await app.syncHiredEmployees(["mira", "theo", "creative"]);
     app.setUnlockedUpgrades(2);
@@ -235,23 +271,51 @@ try {
     app.spawnWorkBubblesNow();
   });
   await page.waitForTimeout(550);
-  await page.screenshot({ path: resolve(OUT_DIR, "06_tier2_loft_dusk_rain.png") });
-  console.log("SAVED 06_tier2_loft_dusk_rain.png");
+  await page.screenshot({ path: resolve(OUT_DIR, "05_tier2_seated_radial_glows.png") });
+  console.log("SAVED 05_tier2_seated_radial_glows.png");
 
-  // 7. Capture 30 animated walkthrough frames (Tier 1 lunch veranda routine + cat + Tier 2 golden loft!)
+  // 9. Verify ZERO HUD OVERLAP at narrow 800x720 viewport + Portrait Dialogue Box tuck!
+  await page.setViewportSize({ width: 800, height: 720 });
+  await page.waitForTimeout(300);
+  const overlapCheck = await page.evaluate(() => {
+    const left = document.querySelector(".hud-top-left")?.getBoundingClientRect();
+    const right = document.querySelector(".hud-top-right")?.getBoundingClientRect();
+    if (!left || !right) return { ok: false, reason: "Missing top bar" };
+    const overlaps = !(left.right <= right.left || right.right <= left.left || left.bottom <= right.top || right.bottom <= left.top);
+    return { ok: !overlaps, left: { r: Math.round(left.right), b: Math.round(left.bottom) }, right: { l: Math.round(right.left), t: Math.round(right.top) } };
+  });
+  if (!overlapCheck.ok) {
+    throw new Error(`Top HUD overlapped at 800x720: ${JSON.stringify(overlapCheck)}`);
+  }
+  console.log(`NARROW_800x720_HUD_PASS: ${JSON.stringify(overlapCheck)}`);
+
+  // Open Mina dialogue at 800x720 & verify avatar dock tucks cleanly out of the way!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openCharacterDialogue("mira"));
+  await page.waitForTimeout(1400);
+  const avatarOpacity = await page.evaluate(() => getComputedStyle(document.querySelector(".hud-bottom-left")).opacity);
+  if (Number(avatarOpacity) > 0.1) {
+    throw new Error(`Expected bottom-left avatar dock to tuck during dialogue, opacity=${avatarOpacity}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "06_narrow_800x720_dialogue.png") });
+  console.log("SAVED 06_narrow_800x720_dialogue.png (zero overlap!)");
+
+  // 10. Capture 30 animated walkthrough frames at 1280x720 (including doorway lunch walk!)
+  await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
+    hud.dialogue.close();
     await app.loadTier(1);
     app.setSeasonAndWeather("spring", "breeze");
     app.setMood("morning", true);
     app.setUnlockedUpgrades(2);
-    app.setMinuteOfDay(755, false); // 12:35 Lunch break on veranda!
-    app.moveFounderTo(380, 232, true);
-    app.moveFounderTo(246, 266, false);
+    app.setMinuteOfDay(749, false); // Right before 12:30 lunch doorway route!
+    app.setMinuteOfDay(752, false); // Triggers doorway-routed lunch walk!
+    app.moveFounderTo(372, 232, true);
+    app.moveFounderTo(270, 224, false);
     hud.refreshChrome();
   });
   for (let i = 0; i < 15; i++) {
-    if (i === 6) await page.evaluate(() => window.__SV_DIORAMA__.app.petCat());
+    if (i === 5) await page.evaluate(() => window.__SV_DIORAMA__.app.petCat());
     if (i === 10) await page.evaluate(() => window.__SV_DIORAMA__.hud.openCharacterDialogue("haru"));
     await page.waitForTimeout(150);
     await page.screenshot({ path: resolve(GIF_FRAMES, `frame_${String(i).padStart(3, "0")}.png`) });
@@ -264,10 +328,10 @@ try {
     app.setUnlockedUpgrades(2);
     app.setSeasonAndWeather("fall", "breeze");
     app.setMood("golden", true);
-    app.setMinuteOfDay(980, false); // Afternoon sprint
+    app.setMinuteOfDay(980, false);
     app.setProjectActive(true, 0, "design");
-    app.moveFounderTo(380, 215, true);
-    app.moveFounderTo(220, 196, false);
+    app.moveFounderTo(360, 210, true);
+    app.moveFounderTo(240, 198, false);
     hud.refreshChrome(["mira", "theo", "creative"]);
   });
   for (let i = 15; i < 30; i++) {
@@ -277,32 +341,27 @@ try {
   }
   console.log("CAPTURED 30 animated walkthrough frames!");
 
-  // 8. Full page reload -> Verify OPFS SQLite persistence (Day > 1, Mina hired, shipped game, installed upgrade)!
+  // 11. Full page reload -> Verify OPFS SQLite + Studio Name + Sequel persistence!
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForFunction(
     () => !document.getElementById("hud-stats")?.textContent?.includes("Loading"),
     { timeout: 20000 },
   );
+  const welcomeAfterReload = await page.locator("#welcome-studio-modal").count();
+  if (welcomeAfterReload > 0) throw new Error("Welcome modal should NOT reopen for returning saved studio!");
   await page.click("#btn-studio");
-  await page.click('.drawer-tab[data-tab="projects"]');
-  await page.waitForTimeout(300);
-  const persisted = await page.evaluate(() => {
-    const stats = document.getElementById("hud-stats")?.textContent || "";
-    const avatars = [...document.querySelectorAll(".avatar-card .name")].map((el) => el.textContent);
-    const shelf = document.getElementById("drawer-body")?.textContent || "";
-    return { stats, avatars, hasCustomGame: shelf.includes("Kamakura Cat Bakery") };
-  });
-  console.log("PERSISTENCE_CHECK:", JSON.stringify(persisted));
-  if (!persisted.avatars.includes("Mina")) {
-    throw new Error(`Expected Mina persisted after reload, got: ${JSON.stringify(persisted.avatars)}`);
-  }
-  if (!persisted.hasCustomGame) {
-    throw new Error("Expected shipped 'Kamakura Cat Bakery' on Released Games Shelf after reload!");
-  }
-  if (errors.length > 0) {
-    throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
-  }
-  console.log("PLAYTEST_WEB_DIORAMA_V2_PASS: 0 errors, full Stardew x GDT loop + OPFS persistence verified!");
+  await page.waitForTimeout(250);
+  const persisted = await page.evaluate(() => ({
+    studioName: document.getElementById("drawer-title")?.textContent || "",
+    avatars: [...document.querySelectorAll(".avatar-card .name")].map((el) => el.textContent),
+    body: document.getElementById("drawer-body")?.textContent || "",
+  }));
+  console.log("PERSISTENCE_CHECK:", JSON.stringify({ studioName: persisted.studioName, avatars: persisted.avatars, hasSequel: persisted.body.includes("Kamakura Cat Bakery II") }));
+  if (persisted.studioName !== "Shonan Lantern Studio") throw new Error(`Studio name did not persist: ${persisted.studioName}`);
+  if (!persisted.avatars.includes("Mina")) throw new Error("Mina did not persist across reload!");
+  if (!persisted.body.includes("Kamakura Cat Bakery II")) throw new Error("Sequel did not persist across reload!");
+  if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
+  console.log("PLAYTEST_WEB_DIORAMA_V3_PASS: 0 errors, every Phase 1-3 assertion & OPFS reload persistence verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });

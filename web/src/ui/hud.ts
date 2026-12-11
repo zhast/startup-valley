@@ -809,8 +809,13 @@ export class StudioHud {
       if (types.length && !types.some((t) => t.id === this.selectedType)) this.selectedType = types[0].id;
       if (!this.customTitle) this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
 
-      // Look up discovered Combo Fit + Seasonal Trend!
-      const fitRow = (tycoon.fits ?? []).find((f: any) => f.topicId === this.selectedTopic && f.typeId === this.selectedType);
+      // Look up DISCOVERED Combo Fit (only revealed after shipping that Theme x Genre at least once!) + Seasonal Trend!
+      const discoveredKey = `${this.selectedTopic}:${this.selectedType}`;
+      const shippedHistory: any[] = tycoon.history ?? [];
+      const hasDiscovered = shippedHistory.some((p: any) => `${p.topicId}:${p.typeId}` === discoveredKey);
+      const fitRow = hasDiscovered
+        ? (tycoon.fits ?? []).find((f: any) => f.topicId === this.selectedTopic && f.typeId === this.selectedType)
+        : null;
       const isFavored = (tycoon.calendar?.favoredTopics ?? []).some((ft: any) => ft.id === this.selectedTopic);
       const isRivalTopic = tycoon.rival?.topicId === this.selectedTopic;
 
@@ -947,21 +952,28 @@ export class StudioHud {
       body.appendChild(card);
     }
 
-    // Combo Discovery Almanac (collapsible)
-    const fits: any[] = tycoon.fits ?? [];
+    // Combo Discovery Almanac (collapsible — strictly shows combos discovered by shipping games!)
+    const discoveredMap = new Map<string, { topicId: string; typeId: string; fit: string }>();
+    for (const p of (tycoon.history ?? []) as any[]) {
+      const k = `${p.topicId}:${p.typeId}`;
+      if (!discoveredMap.has(k) && p.fit) {
+        discoveredMap.set(k, { topicId: p.topicId, typeId: p.typeId, fit: p.fit });
+      }
+    }
+    const discoveredFits = [...discoveredMap.values()];
     const alm = document.createElement("details");
     alm.className = "almanac-card";
     alm.id = "combo-almanac";
     const fitBadgeCls = (f: string) => (f === "great" ? "great" : f === "bad" ? "danger" : f === "okay" ? "amber" : "");
     alm.innerHTML = `
-      <summary><span>📖 Combo Discovery Almanac</span><span class="badge">${fits.length} / 60 Found</span></summary>
+      <summary><span>📖 Combo Discovery Almanac</span><span class="badge">${discoveredFits.length} / 60 Found</span></summary>
       <div class="almanac-list">
         ${
-          fits.length === 0
+          discoveredFits.length === 0
             ? `<div class="card-sub">Ship games to discover Theme × Genre synergies (Great / Good / Okay / Tough) and hunt for 10/10 hits!</div>`
-            : fits
+            : discoveredFits
                 .map(
-                  (f: any) =>
+                  (f) =>
                     `<span class="badge ${fitBadgeCls(f.fit)}">${topicName(f.topicId)} × ${typeName(f.typeId)}: ${f.fit}</span>`,
                 )
                 .join("")
