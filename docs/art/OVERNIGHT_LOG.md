@@ -16,3 +16,17 @@ References: `docs/art/reference/cayden-seaside-scene.jpg`, `docs/art/reference/c
 - **2026-12-11 00:58 PST**: Verified built-in `image-generator` produces native 1024×1024 RGBA transparent PNGs in Nano Banana 3 pixel-art style.
 - **2026-12-11 01:00 PST**: Measured 32-color master palette and written `docs/art/STYLE.md`, `docs/art/INVENTORY.md`, `tools/art_postprocess.py`, and `tools/art_qa.py`.
 - **Note**: Pre-existing baseline harness test `browser-runtime.test.ts` has 1 `-0` vs `0` strict equality quirk on Node 22.24 (`cash_delta: -0` vs `0` on `Hired Mina`); all other 170 harness tests and Godot `validate_project.gd` + `run_all.gd` pass.
+
+### Phase 0B — Canonical Golden References
+- **Golden Office Scene (`docs/art/golden/golden-office-scene.jpg`)**
+  - References: `cayden-seaside-scene.jpg`, `cayden-teahouse-npcs.jpg`
+  - Variants generated: 3 completed (v1 morning, v2 afternoon glowing lamps, v4 expanded studio + garden; v3 hit transient 503 capacity on `gemini-nano-banana-3`)
+  - Winner: v2 (`golden-office-scene.jpg`) + v4 secondary garden reference (`golden-office-garden.jpg`)
+  - Scores: Pal 9.5 | Out 9.5 | Scl 9.5 | Dep 9.5 | Rdb 9.5 | Coh 10.0 (**Avg 9.6**)
+  - Disposition: **ACCEPTED** — all categories ≥ 8.
+- **Golden 6-Character Roster (`docs/art/golden/golden-roster.png` + `golden-roster-extended.png`)**
+  - References: `cayden-teahouse-npcs.jpg`, `cayden-seaside-scene.jpg`, `cayden-waterfall-scene.jpg`
+  - Variants generated: 4 (v1 horizontal row, v2 3×2 grid, v3 compact game-scale 3×2, v4 active pose 3×2) — all native RGBA transparent PNGs from `gemini-nano-banana-3`
+  - Winner: v3 (`golden-roster.png`: Founder, Mina, Theo, Creative, Marco, Elena) + v1 (`golden-roster-extended.png`: Kenji, Priya)
+  - Scores: Pal 9.0 | Out 9.0 | Scl 9.0 | Dep 9.0 | Rdb 9.5 | Coh 9.5 (**Avg 9.2**)
+  - Disposition: **ACCEPTED** — compact ~3-head proportions, soft simple dot eyes, zero glossy pupils, all categories ≥ 8.
