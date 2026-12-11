@@ -1,0 +1,11 @@
+{
+  "image": "courtyard-pine-tree-canopy.png",
+  "frames": {
+    "courtyard-pine-tree-canopy": {
+      "x": 0,
+      "y": 0,
+      "w": 160,
+      "h": 144
+    }
+  }
+}

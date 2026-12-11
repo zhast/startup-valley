@@ -14,6 +14,7 @@ var return_sign: StoryWaypoint
 var decoration_bounds: Array[Rect2] = []
 var terrain: VillageTerrain
 var fence: YardFence
+var atmosphere: RestyleAtmosphere
 
 func _ready() -> void:
 	var data: Dictionary = OfficeLayout._read_json(LAYOUT_PATH)
@@ -48,6 +49,10 @@ func _ready() -> void:
 	return_sign.caption = "← Studio"
 	return_sign.position = Vector2(496, 608)
 	add_child(return_sign)
+	atmosphere = RestyleAtmosphere.new()
+	atmosphere.name = "CourtyardAtmosphere"
+	add_child(atmosphere)
+	atmosphere.configure_courtyard()
 	set_active(false)
 
 func _add_decoration(catalogue: OfficeLayout, kind: String, anchor: Vector2) -> void:

@@ -1,0 +1,18 @@
+{
+  "image": "window-classic-3pane.png",
+  "frames": {
+    "window-classic-3pane": {
+      "x": 0,
+      "y": 0,
+      "w": 160,
+      "h": 96
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      160,
+      96
+    ]
+  }
+}

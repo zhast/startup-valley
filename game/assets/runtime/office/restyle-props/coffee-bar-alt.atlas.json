@@ -1,0 +1,18 @@
+{
+  "image": "coffee-bar-alt.png",
+  "frames": {
+    "coffee-bar-alt": {
+      "x": 0,
+      "y": 0,
+      "w": 112,
+      "h": 80
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      112,
+      80
+    ]
+  }
+}

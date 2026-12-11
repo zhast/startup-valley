@@ -31,6 +31,7 @@ var unlocked_office_level: int = 1
 var navigation: OfficeNavigation
 var architecture: OfficeArchitecture
 var daylight: OfficeDaylight
+var atmosphere: RestyleAtmosphere
 var _employee_names: Dictionary[String, String] = {}
 var _prop_root: Node2D
 var _effect_root: Node2D
@@ -51,6 +52,9 @@ func _ready() -> void:
 	_prop_root = Node2D.new()
 	_prop_root.name = "Props"
 	add_child(_prop_root)
+	atmosphere = RestyleAtmosphere.new()
+	atmosphere.name = "RestyleAtmosphere"
+	add_child(atmosphere)
 	_effect_root = Node2D.new()
 	_effect_root.name = "UnlockEffects"
 	add_child(_effect_root)
@@ -88,6 +92,8 @@ func _adopt_layout(next_model: OfficeLayout) -> void:
 	architecture.configure(layout_model)
 	if previous_theme != architecture.theme_id: architecture.apply_theme(previous_theme)
 	daylight.configure(layout_model, architecture)
+	if atmosphere != null:
+		atmosphere.configure_office(str(layout_model.data.get("id", "startup-office")))
 
 func _vector(value: Variant) -> Vector2i:
 	if value is Vector2i: return value

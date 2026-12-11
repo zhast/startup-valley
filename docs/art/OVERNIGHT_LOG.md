@@ -63,3 +63,18 @@ References: `docs/art/reference/cayden-seaside-scene.jpg`, `docs/art/reference/c
 - **`furnishing-library/broadleaf_planter/`, `compact_desk/`, `shared_workbench/`** — Terracotta split-leaf monstera planter (canopy on `z=+5` foreground layer), oak compact desk, blueprint shared workbench. QA PASS. **ACCEPTED (9.0/10)**.
 - **Sync tool added**: Created `tools/sync_furniture_bounds.py` to synchronize `content_bounds`, `visual_bounds`, and `hit_bounds` in `furniture_catalog.json` & `furnishing_catalog.json` with exact `OfficeLayout` math.
 - **Playtest Round 3**: `validate_project.gd` PASS, `run_all.gd` PASS, all 5 scenes captured in `docs/art/playtest/round3/` (avg 8.2–8.5/10 across all scenes!).
+
+### Phase 2A — New Layered Props, Trees, Rugs, Foreground Occluders, Ambient Animations & Room Themes (45 Assets)
+- **Nano Banana 3 new trees (`town_trees_pair_1796982441891.jpg`)**:
+  - `office/restyle-props/courtyard-pine-tree.png` (+ `-trunk.png` & `-canopy.png` Y-sort split) — Round 4 caught interior white branch pockets; fixed in Round 4B with near-white interior keying. QA PASS. **ACCEPTED (9.4/10)**.
+  - `office/restyle-props/town-autumn-tree.png` (+ `-trunk.png` & `-canopy.png` Y-sort split) — Golden-amber ornamental maple. QA PASS. **ACCEPTED (9.4/10)**.
+- **Additional accepted Nano Banana 3 studio props (`office/restyle-props/`, 11 assets)**:
+  - `tall-fiddle-fig.png`, `potted-monstera-terracotta.png`, `bookshelf-archive-v2.png`, `phone-booth-craftsman.png`, `coffee-bar-alt.png`, `approval-desk-alt.png`, `desk-lamp-brass.png`, `coffee-mug-cream.png`, `welcome-mat-stitched.png`, `window-craftsman-6pane.png`, `window-classic-3pane.png`. All 11 QA PASS (0 off-palette). **ACCEPTED (9.0+/10)**.
+- **Modular floor rugs & carved foreground divider (`office/restyle-props/`, 3 assets)**:
+  - `rug-teal-woven.png` (`256×160`), `rug-warm-runner.png` (`128×64`), `wooden-room-divider.png` (`128×48`). Round 4 caught rugs hidden at `z_index=-500` behind architecture & right starter divider overlapping chairs; fixed in Round 4B (`z_index=2` & clean placement). QA PASS. **ACCEPTED (9.2/10)**.
+- **5 Ambient 4-frame animations (`effects/ambient/`)**:
+  - `coffee-steam-anim.png`, `plant-sway-anim.png` (from NB3 monstera), `monitor-glow-anim.png`, `lantern-glow-anim.png`, `sun-motes-anim.png`. All 5 QA PASS (4/4 non-empty frames, 0 off-palette). **ACCEPTED (9.0/10)**.
+- **4 Optional architecture themes (`cafe`, `loft`, `studio`, `evening`, 20 PNGs)**: Harmonized from NB3 `floor`/`wall`/`trim`/`window`/`door` to 32-color `STYLE.md` palette. **ACCEPTED (8.8/10)**.
+- **Godot integration**: Added `game/world/restyle_atmosphere.gd` wired into `town_room.gd` and `courtyard.gd` with continuous Y-sort foreground occlusion & live 4-frame animations.
+- **Playtest Round 4B**: `validate_project.gd` PASS, `run_all.gd` PASS, `test_character_portraits.gd` 0 failures, captured in `docs/art/playtest/round4b/` (**9.0–9.2/10 across all scenes!**).
+- **Quota pause note (01:48 PST)**: `gemini-nano-banana-3` hit its 4h10m rolling capacity window (`RESOURCE_EXHAUSTED`, resets ~05:58 PST). Scheduled automatic wakeup at `06:05 PST` to complete Phase 2B (6 full 8-dir NPC sheets + remaining NB3 props: sleeping cat, park bench, noticeboard, stone lanterns, flowerbeds, bistro umbrella, mailbox, crates, whiteboard, server rack) + final playtest & PR before morning.

@@ -1,0 +1,18 @@
+{
+  "image": "desk-lamp-brass.png",
+  "frames": {
+    "desk-lamp-brass": {
+      "x": 0,
+      "y": 0,
+      "w": 32,
+      "h": 40
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      32,
+      40
+    ]
+  }
+}

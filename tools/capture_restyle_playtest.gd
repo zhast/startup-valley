@@ -59,10 +59,10 @@ func _run() -> void:
 		main.get_employee("theo").position = main.room.grid_to_world_position(Vector2i(20, 11))
 	if main.get_employee("creative") != null:
 		main.get_employee("creative").position = main.room.grid_to_world_position(Vector2i(14, 11))
-	await _wait_frames(8)
+	await _wait_frames(50)
 	_save_shot(out_dir.path_join("full_office_idle.png"))
 
-	# 3. Full Office Occlusion & Work Check (Founder walking behind desk/planter, employees seated/working)
+	# 3. Full Office Occlusion & Work Check (Founder walking behind foreground wooden divider railing, employees seated/working)
 	var mira := main.get_employee("mira")
 	if mira != null:
 		mira.position = mira.desk_position
@@ -71,12 +71,10 @@ func _run() -> void:
 	if theo != null:
 		theo.position = theo.desk_position
 		theo.work_state = EmployeeAvatar.WorkState.TYPING
-	# Place Founder directly behind Founder desk / collaboration table to verify Y-sort occlusion
-	var fdesk := main.room.prop_node("founder-workstation")
-	if fdesk != null:
-		main.player.position = fdesk.global_position + Vector2(0, -14)
-		main.player.face_direction(Vector2.DOWN)
-	await _wait_frames(8)
+	# Place Founder directly behind the foreground carved wooden room-divider railing at y=636 (railing foot y=654)
+	main.player.position = Vector2(416, 642)
+	main.player.face_direction(Vector2.DOWN)
+	await _wait_frames(12)
 	_save_shot(out_dir.path_join("full_office_working_occlusion.png"))
 
 	# 4. Courtyard / Town scene

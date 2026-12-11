@@ -1,0 +1,18 @@
+{
+  "image": "rug-teal-woven.png",
+  "frames": {
+    "rug-teal-woven": {
+      "x": 0,
+      "y": 0,
+      "w": 256,
+      "h": 160
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      256,
+      160
+    ]
+  }
+}
