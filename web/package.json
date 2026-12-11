@@ -10,12 +10,13 @@
   },
   "dependencies": {
     "@noble/hashes": "2.4.0",
-    "@sqlite.org/sqlite-wasm": "3.54.1-build1"
+    "@sqlite.org/sqlite-wasm": "3.54.1-build1",
+    "pixi.js": "^8.23.0"
   },
   "devDependencies": {
     "@types/node": "24.3.0",
+    "playwright-core": "1.62.1",
     "typescript": "5.9.2",
-    "vite": "8.3.8",
-    "playwright-core": "1.62.1"
+    "vite": "8.3.8"
   }
 }
