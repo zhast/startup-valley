@@ -1,0 +1,18 @@
+{
+  "image": "tall-fiddle-fig.png",
+  "frames": {
+    "tall-fiddle-fig": {
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 96
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      64,
+      96
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "image": "town-autumn-tree-canopy.png",
+  "frames": {
+    "town-autumn-tree-canopy": {
+      "x": 0,
+      "y": 0,
+      "w": 144,
+      "h": 160
+    }
+  }
+}

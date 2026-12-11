@@ -1,0 +1,12 @@
+{
+  "image": "terrain-flower-rock.png",
+  "frames": [
+    {
+      "name": "terrain-flower-rock",
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 56
+    }
+  ]
+}

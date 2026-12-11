@@ -1,0 +1,18 @@
+{
+  "image": "office-cat-bed.png",
+  "frames": {
+    "office-cat-bed": {
+      "x": 0,
+      "y": 0,
+      "w": 48,
+      "h": 40
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      48,
+      40
+    ]
+  }
+}

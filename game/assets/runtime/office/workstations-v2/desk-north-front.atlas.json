@@ -1,0 +1,12 @@
+{
+  "image": "desk-north-front.png",
+  "frames": [
+    {
+      "name": "desk-north-front",
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 224
+    }
+  ]
+}

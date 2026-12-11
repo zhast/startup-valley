@@ -1,0 +1,12 @@
+{
+  "image": "east-counter_front.png",
+  "frames": [
+    {
+      "name": "east-counter_front",
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 256
+    }
+  ]
+}

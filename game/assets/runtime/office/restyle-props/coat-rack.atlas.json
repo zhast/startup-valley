@@ -1,0 +1,18 @@
+{
+  "image": "coat-rack.png",
+  "frames": {
+    "coat-rack": {
+      "x": 0,
+      "y": 0,
+      "w": 48,
+      "h": 80
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      48,
+      80
+    ]
+  }
+}

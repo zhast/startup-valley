@@ -1,0 +1,12 @@
+{
+  "image": "rolling-whiteboard-oak.png",
+  "frames": [
+    {
+      "name": "rolling-whiteboard-oak",
+      "x": 0,
+      "y": 0,
+      "w": 96,
+      "h": 112
+    }
+  ]
+}

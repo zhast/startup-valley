@@ -1,0 +1,18 @@
+{
+  "image": "timber-pillar.png",
+  "frames": {
+    "timber-pillar": {
+      "x": 0,
+      "y": 0,
+      "w": 40,
+      "h": 96
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      40,
+      96
+    ]
+  }
+}

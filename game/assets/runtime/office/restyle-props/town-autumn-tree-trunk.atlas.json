@@ -1,0 +1,11 @@
+{
+  "image": "town-autumn-tree-trunk.png",
+  "frames": {
+    "town-autumn-tree-trunk": {
+      "x": 0,
+      "y": 0,
+      "w": 144,
+      "h": 160
+    }
+  }
+}

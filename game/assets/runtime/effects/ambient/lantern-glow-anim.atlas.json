@@ -1,0 +1,36 @@
+{
+  "image": "lantern-glow-anim.png",
+  "frames": {
+    "lantern_0": {
+      "x": 0,
+      "y": 0,
+      "w": 48,
+      "h": 48
+    },
+    "lantern_1": {
+      "x": 48,
+      "y": 0,
+      "w": 48,
+      "h": 48
+    },
+    "lantern_2": {
+      "x": 96,
+      "y": 0,
+      "w": 48,
+      "h": 48
+    },
+    "lantern_3": {
+      "x": 144,
+      "y": 0,
+      "w": 48,
+      "h": 48
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      192,
+      48
+    ]
+  }
+}

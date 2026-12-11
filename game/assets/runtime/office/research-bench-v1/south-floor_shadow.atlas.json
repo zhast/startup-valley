@@ -1,0 +1,11 @@
+{
+  "image": "south-floor_shadow.png",
+  "frames": {
+    "south-floor_shadow": {
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 320
+    }
+  }
+}

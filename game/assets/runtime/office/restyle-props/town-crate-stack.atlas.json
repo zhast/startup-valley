@@ -1,0 +1,18 @@
+{
+  "image": "town-crate-stack.png",
+  "frames": {
+    "town-crate-stack": {
+      "x": 0,
+      "y": 0,
+      "w": 72,
+      "h": 64
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      72,
+      64
+    ]
+  }
+}

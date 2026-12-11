@@ -1624,10 +1624,10 @@
           "source_review": "dev/BROADLEAF_PLANTER_NATIVE_REVIEW.md",
           "preview_art": "res://assets/runtime/office/furnishing-library/broadleaf_planter/south-whole.png",
           "visual_bounds": [
-            -45,
+            -44,
             -116,
-            86,
-            127
+            83,
+            133
           ],
           "render_layers": [
             {
@@ -1645,10 +1645,10 @@
               ],
               "z_offset": -8,
               "content_bounds": [
-                35,
-                169,
-                56,
-                18
+                37,
+                183,
+                52,
+                10
               ]
             },
             {
@@ -1666,10 +1666,10 @@
               ],
               "z_offset": -4,
               "content_bounds": [
-                24,
-                60,
-                76,
-                96
+                39,
+                146,
+                47,
+                41
               ]
             },
             {
@@ -1687,10 +1687,10 @@
               ],
               "z_offset": 5,
               "content_bounds": [
-                19,
-                118,
-                86,
-                62
+                20,
+                60,
+                83,
+                86
               ]
             }
           ],
@@ -1712,9 +1712,9 @@
             0
           ],
           "hit_bounds": [
-            -45,
+            -44,
             -116,
-            86,
+            83,
             127
           ],
           "ambient_overlays": [],
@@ -9726,9 +9726,9 @@
           "source_review": "dev/art-catalogue/LOUNGE_SEATING_REVIEW_2026-09-06.md",
           "preview_art": "res://assets/runtime/office/furnishing-library/two_seat_sofa/south-whole.png",
           "visual_bounds": [
-            -48,
+            -47,
             -60,
-            96,
+            94,
             101
           ],
           "render_layers": [
@@ -9789,9 +9789,9 @@
               ],
               "z_offset": 5,
               "content_bounds": [
-                48,
+                52,
                 131,
-                96,
+                88,
                 52
               ]
             }
@@ -9829,9 +9829,9 @@
             0
           ],
           "hit_bounds": [
-            -48,
+            -47,
             -60,
-            96,
+            94,
             101
           ],
           "ambient_overlays": []
@@ -11135,7 +11135,7 @@
             -16,
             -48,
             64,
-            64
+            70
           ],
           "render_layers": [
             {
@@ -11153,10 +11153,10 @@
               ],
               "z_offset": -2,
               "content_bounds": [
-                72,
-                141,
-                56,
-                3
+                67,
+                139,
+                61,
+                11
               ]
             },
             {
@@ -11174,10 +11174,10 @@
               ],
               "z_offset": -1,
               "content_bounds": [
-                68,
-                84,
-                56,
-                39
+                64,
+                80,
+                64,
+                28
               ]
             },
             {
@@ -11195,10 +11195,10 @@
               ],
               "z_offset": 1,
               "content_bounds": [
-                64,
-                80,
-                64,
-                64
+                66,
+                108,
+                60,
+                36
               ]
             }
           ],
@@ -11723,7 +11723,7 @@
             -77,
             -54,
             154,
-            70
+            76
           ],
           "render_layers": [
             {
@@ -11741,10 +11741,10 @@
               ],
               "z_offset": -2,
               "content_bounds": [
-                64,
-                221,
-                140,
-                3
+                54,
+                219,
+                151,
+                11
               ]
             },
             {
@@ -11762,10 +11762,10 @@
               ],
               "z_offset": -1,
               "content_bounds": [
-                59,
-                158,
-                138,
-                45
+                53,
+                154,
+                150,
+                31
               ]
             },
             {
@@ -11784,9 +11784,9 @@
               "z_offset": 1,
               "content_bounds": [
                 51,
+                185,
                 154,
-                154,
-                70
+                39
               ]
             }
           ],
@@ -12801,10 +12801,10 @@
             ]
           ],
           "hit_bounds": [
-            -28,
-            -32,
-            56,
-            48
+            -22,
+            -30,
+            43,
+            46
           ],
           "occupied": [
             [
@@ -12818,10 +12818,10 @@
             {
               "art": "res://assets/runtime/office/cozy-furniture-v1/cafe-table-south.png",
               "content_bounds": [
-                20,
-                96,
-                56,
-                48
+                26,
+                98,
+                43,
+                46
               ],
               "name": "CafeTableBody",
               "offset": [
@@ -12858,10 +12858,10 @@
           ],
           "status": "runtime_ready",
           "visual_bounds": [
-            -28,
-            -32,
-            56,
-            48
+            -22,
+            -30,
+            43,
+            46
           ]
         }
       },
@@ -12886,9 +12886,9 @@
             ]
           ],
           "hit_bounds": [
-            -16,
+            -14,
             -36,
-            32,
+            28,
             52
           ],
           "occupied": [
@@ -12903,9 +12903,9 @@
             {
               "art": "res://assets/runtime/office/cozy-furniture-v1/cafe-chair-south.png",
               "content_bounds": [
-                32,
+                34,
                 92,
-                32,
+                28,
                 52
               ],
               "name": "CafeChairBody",
@@ -12943,9 +12943,9 @@
           ],
           "status": "runtime_ready",
           "visual_bounds": [
-            -16,
+            -14,
             -36,
-            32,
+            28,
             52
           ]
         }
@@ -12976,9 +12976,9 @@
           ],
           "hit_bounds": [
             -44,
-            -96,
+            -72,
             56,
-            112
+            88
           ],
           "occupied": [
             [
@@ -12997,9 +12997,9 @@
               "art": "res://assets/runtime/office/cozy-furniture-v1/phone-booth-south.png",
               "content_bounds": [
                 36,
-                64,
+                88,
                 56,
-                112
+                88
               ],
               "name": "PhoneBoothBody",
               "offset": [
@@ -13037,9 +13037,9 @@
           "status": "runtime_ready",
           "visual_bounds": [
             -44,
-            -96,
+            -72,
             56,
-            112
+            88
           ]
         }
       },
@@ -13061,9 +13061,9 @@
           "preview_art": "res://assets/runtime/office/whiteboard-south.png",
           "visual_bounds": [
             -45,
-            -48,
+            -31,
             90,
-            104
+            87
           ],
           "render_layers": [
             {
@@ -13082,9 +13082,9 @@
               "z_offset": 0,
               "content_bounds": [
                 51,
-                112,
+                129,
                 90,
-                104
+                87
               ]
             }
           ],
@@ -13115,9 +13115,9 @@
           ],
           "hit_bounds": [
             -45,
-            -48,
+            -31,
             90,
-            104
+            87
           ],
           "ambient_overlays": [],
           "standing_viewpoints": [
@@ -13153,9 +13153,9 @@
           "source_review": "Phase 1 PASS runtime south bind 2026-09-16",
           "preview_art": "res://assets/runtime/office/lounge-sofa-south.png",
           "visual_bounds": [
-            -93,
+            -71,
             -28,
-            186,
+            142,
             84
           ],
           "render_layers": [
@@ -13174,9 +13174,9 @@
               ],
               "z_offset": 0,
               "content_bounds": [
-                3,
+                25,
                 132,
-                186,
+                142,
                 84
               ]
             }
@@ -13207,9 +13207,9 @@
             0
           ],
           "hit_bounds": [
-            -93,
+            -71,
             -28,
-            186,
+            142,
             84
           ],
           "ambient_overlays": [],
@@ -13246,9 +13246,9 @@
           "source_review": "Phase 1 PASS runtime south bind 2026-09-16",
           "preview_art": "res://assets/runtime/office/bookshelf-south.png",
           "visual_bounds": [
-            -75,
+            -48,
             -56,
-            150,
+            95,
             112
           ],
           "render_layers": [
@@ -13267,9 +13267,9 @@
               ],
               "z_offset": 0,
               "content_bounds": [
-                21,
+                48,
                 104,
-                150,
+                95,
                 112
               ]
             }
@@ -13300,9 +13300,9 @@
             0
           ],
           "hit_bounds": [
-            -75,
+            -48,
             -56,
-            150,
+            95,
             112
           ],
           "ambient_overlays": [],

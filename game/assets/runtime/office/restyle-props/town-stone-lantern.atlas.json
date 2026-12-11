@@ -1,0 +1,18 @@
+{
+  "image": "town-stone-lantern.png",
+  "frames": {
+    "town-stone-lantern": {
+      "x": 0,
+      "y": 0,
+      "w": 40,
+      "h": 88
+    }
+  },
+  "meta": {
+    "palette": "nb3-restyle-v1",
+    "size": [
+      40,
+      88
+    ]
+  }
+}

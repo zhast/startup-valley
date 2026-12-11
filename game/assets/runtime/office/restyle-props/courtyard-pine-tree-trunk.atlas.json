@@ -1,0 +1,11 @@
+{
+  "image": "courtyard-pine-tree-trunk.png",
+  "frames": {
+    "courtyard-pine-tree-trunk": {
+      "x": 0,
+      "y": 0,
+      "w": 160,
+      "h": 144
+    }
+  }
+}

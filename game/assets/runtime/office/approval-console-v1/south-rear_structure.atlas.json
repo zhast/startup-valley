@@ -1,0 +1,11 @@
+{
+  "image": "south-rear_structure.png",
+  "frames": {
+    "south-rear_structure": {
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 288
+    }
+  }
+}

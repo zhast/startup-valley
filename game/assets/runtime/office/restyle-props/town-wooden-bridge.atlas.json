@@ -1,0 +1,12 @@
+{
+  "image": "town-wooden-bridge.png",
+  "frames": [
+    {
+      "name": "town-wooden-bridge",
+      "x": 0,
+      "y": 0,
+      "w": 112,
+      "h": 64
+    }
+  ]
+}

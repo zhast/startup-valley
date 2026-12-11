@@ -1,0 +1,12 @@
+{
+  "image": "bookshelf-south.png",
+  "frames": [
+    {
+      "name": "bookshelf-south",
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 224
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "image": "open-bookshelf-walnut.png",
+  "frames": [
+    {
+      "name": "open-bookshelf-walnut",
+      "x": 0,
+      "y": 0,
+      "w": 112,
+      "h": 128
+    }
+  ]
+}

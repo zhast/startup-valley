@@ -1,0 +1,11 @@
+{
+  "image": "south-front_structure.png",
+  "frames": {
+    "south-front_structure": {
+      "x": 0,
+      "y": 0,
+      "w": 256,
+      "h": 304
+    }
+  }
+}

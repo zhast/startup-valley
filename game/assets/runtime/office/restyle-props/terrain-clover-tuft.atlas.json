@@ -1,0 +1,12 @@
+{
+  "image": "terrain-clover-tuft.png",
+  "frames": [
+    {
+      "name": "terrain-clover-tuft",
+      "x": 0,
+      "y": 0,
+      "w": 64,
+      "h": 56
+    }
+  ]
+}
