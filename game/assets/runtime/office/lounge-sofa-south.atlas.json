@@ -1,0 +1,12 @@
+{
+  "image": "lounge-sofa-south.png",
+  "frames": [
+    {
+      "name": "lounge-sofa-south",
+      "x": 0,
+      "y": 0,
+      "w": 192,
+      "h": 224
+    }
+  ]
+}

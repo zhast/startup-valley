@@ -9726,9 +9726,9 @@
           "source_review": "dev/art-catalogue/LOUNGE_SEATING_REVIEW_2026-09-06.md",
           "preview_art": "res://assets/runtime/office/furnishing-library/two_seat_sofa/south-whole.png",
           "visual_bounds": [
-            -48,
+            -47,
             -60,
-            96,
+            94,
             101
           ],
           "render_layers": [
@@ -9789,9 +9789,9 @@
               ],
               "z_offset": 5,
               "content_bounds": [
-                48,
+                52,
                 131,
-                96,
+                88,
                 52
               ]
             }
@@ -9829,9 +9829,9 @@
             0
           ],
           "hit_bounds": [
-            -48,
+            -47,
             -60,
-            96,
+            94,
             101
           ],
           "ambient_overlays": []
@@ -13061,9 +13061,9 @@
           "preview_art": "res://assets/runtime/office/whiteboard-south.png",
           "visual_bounds": [
             -45,
-            -48,
+            -31,
             90,
-            104
+            87
           ],
           "render_layers": [
             {
@@ -13082,9 +13082,9 @@
               "z_offset": 0,
               "content_bounds": [
                 51,
-                112,
+                129,
                 90,
-                104
+                87
               ]
             }
           ],
@@ -13115,9 +13115,9 @@
           ],
           "hit_bounds": [
             -45,
-            -48,
+            -31,
             90,
-            104
+            87
           ],
           "ambient_overlays": [],
           "standing_viewpoints": [
@@ -13153,9 +13153,9 @@
           "source_review": "Phase 1 PASS runtime south bind 2026-09-16",
           "preview_art": "res://assets/runtime/office/lounge-sofa-south.png",
           "visual_bounds": [
-            -93,
+            -71,
             -28,
-            186,
+            142,
             84
           ],
           "render_layers": [
@@ -13174,9 +13174,9 @@
               ],
               "z_offset": 0,
               "content_bounds": [
-                3,
+                25,
                 132,
-                186,
+                142,
                 84
               ]
             }
@@ -13207,9 +13207,9 @@
             0
           ],
           "hit_bounds": [
-            -93,
+            -71,
             -28,
-            186,
+            142,
             84
           ],
           "ambient_overlays": [],
@@ -13246,9 +13246,9 @@
           "source_review": "Phase 1 PASS runtime south bind 2026-09-16",
           "preview_art": "res://assets/runtime/office/bookshelf-south.png",
           "visual_bounds": [
-            -75,
+            -48,
             -56,
-            150,
+            95,
             112
           ],
           "render_layers": [
@@ -13267,9 +13267,9 @@
               ],
               "z_offset": 0,
               "content_bounds": [
-                21,
+                48,
                 104,
-                150,
+                95,
                 112
               ]
             }
@@ -13300,9 +13300,9 @@
             0
           ],
           "hit_bounds": [
-            -75,
+            -48,
             -56,
-            150,
+            95,
             112
           ],
           "ambient_overlays": [],

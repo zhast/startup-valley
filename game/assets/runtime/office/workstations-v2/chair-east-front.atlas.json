@@ -1,0 +1,12 @@
+{
+  "image": "chair-east-front.png",
+  "frames": [
+    {
+      "name": "chair-east-front",
+      "x": 0,
+      "y": 0,
+      "w": 96,
+      "h": 160
+    }
+  ]
+}
