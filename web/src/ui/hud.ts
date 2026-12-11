@@ -82,6 +82,7 @@ export class StudioHud {
   private selectedMarketing = "none";
   private selectedEngine = "";
 
+  private hudLayerEl!: HTMLElement;
   private topStatsEl!: HTMLElement;
   private goalEl!: HTMLElement;
   private speedBtn!: HTMLButtonElement;
@@ -99,26 +100,30 @@ export class StudioHud {
     this.app = app;
     this.worker = worker;
     this.buildDom();
-    this.dialogue = new PortraitDialogueBox(this.root.querySelector(".hud-layer")!, this.app.audio);
-    this.modals = new StudioModals(this.root.querySelector(".hud-layer")!, this.app.audio, (paused) => {
+    this.dialogue = new PortraitDialogueBox(this.hudLayerEl, this.app.audio, () => {
+      this.hudLayerEl.classList.remove("dialogue-open");
+    });
+    this.modals = new StudioModals(this.hudLayerEl, this.app.audio, (paused) => {
       this.app.setModalPaused(paused);
     });
   }
 
   private buildDom(): void {
     this.root.innerHTML = `
-      <div class="hud-layer">
-        <div class="hud-top-left">
-          <div class="hud-pill" id="hud-stats">Loading Kamakura Studio…</div>
-          <div class="hud-goal"><span class="hud-goal-dot"></span><span id="hud-goal-text">Opening seaside studio…</span></div>
-        </div>
-        <div class="hud-top-right">
-          <button class="hud-btn" id="btn-speed" title="Clock speed (Pause / 1× / 2×)">1×</button>
-          <button class="hud-btn" id="btn-zoom" title="Toggle camera zoom (Z)">1× View</button>
-          <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
-          <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${this.app.audio.isMuted() ? "🔇" : "🔊"}</button>
-          <button class="hud-btn primary" id="btn-end-day">End Day</button>
-          <button class="hud-btn teal" id="btn-studio">Studio</button>
+      <div class="hud-layer" id="hud-layer">
+        <div class="hud-top-bar">
+          <div class="hud-top-left">
+            <div class="hud-pill" id="hud-stats">Loading Kamakura Studio…</div>
+            <div class="hud-goal"><span class="hud-goal-dot"></span><span id="hud-goal-text">Opening seaside studio…</span></div>
+          </div>
+          <div class="hud-top-right">
+            <button class="hud-btn" id="btn-speed" title="Clock speed (Pause / 1× / 2×)">1×</button>
+            <button class="hud-btn" id="btn-zoom" title="Toggle camera zoom (Z)">1× View</button>
+            <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
+            <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${this.app.audio.isMuted() ? "🔇" : "🔊"}</button>
+            <button class="hud-btn primary" id="btn-end-day">End Day</button>
+            <button class="hud-btn teal" id="btn-studio">Studio</button>
+          </div>
         </div>
         <div class="hud-bottom-left" id="avatar-dock"></div>
         <div class="hud-toast" id="hud-toast"></div>
@@ -138,6 +143,7 @@ export class StudioHud {
       </div>
     `;
 
+    this.hudLayerEl = this.root.querySelector("#hud-layer")!;
     this.topStatsEl = this.root.querySelector("#hud-stats")!;
     this.goalEl = this.root.querySelector("#hud-goal-text")!;
     this.speedBtn = this.root.querySelector("#btn-speed")!;
@@ -215,6 +221,7 @@ export class StudioHud {
     if (this.drawerOpen !== open) this.app.audio.playDrawer(open);
     this.drawerOpen = open;
     this.drawerEl.classList.toggle("open", open);
+    this.hudLayerEl.classList.toggle("drawer-open", open);
     this.root.querySelectorAll<HTMLButtonElement>(".drawer-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === this.activeTab);
     });
@@ -376,6 +383,7 @@ export class StudioHud {
 
     this.toggleDrawer(false);
     this.toastEl.classList.remove("visible");
+    this.hudLayerEl.classList.add("dialogue-open");
     this.dialogue.open({
       charId,
       text,

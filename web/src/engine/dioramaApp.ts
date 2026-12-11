@@ -51,6 +51,12 @@ export class DioramaApp {
 
   private camX = VIRTUAL_W / 2;
   private camY = VIRTUAL_H / 2;
+  private panOffsetX = 0;
+  private panOffsetY = 0;
+  private draggingPan = false;
+  private dragStartX = 0;
+  private dragStartY = 0;
+  private dragMoved = false;
   private zoomTarget = 1.0;
   private zoomCurrent = 1.0;
   private activeProjectWorking = false;
@@ -95,6 +101,35 @@ export class DioramaApp {
     canvas.style.objectFit = "cover";
     canvas.style.display = "block";
     mount.appendChild(canvas);
+
+    // Smooth mouse-drag camera pan across full diorama (drag > 6px pans; click walks!)
+    canvas.addEventListener("pointerdown", (e) => {
+      if (this.modalPaused) return;
+      this.draggingPan = true;
+      this.dragMoved = false;
+      this.dragStartX = e.clientX;
+      this.dragStartY = e.clientY;
+    });
+    window.addEventListener("pointermove", (e) => {
+      if (!this.draggingPan || this.modalPaused) return;
+      const dx = e.clientX - this.dragStartX;
+      const dy = e.clientY - this.dragStartY;
+      if (!this.dragMoved && Math.hypot(dx, dy) > 6) this.dragMoved = true;
+      if (this.dragMoved) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = VIRTUAL_W / Math.max(1, rect.width);
+        const scaleY = VIRTUAL_H / Math.max(1, rect.height);
+        this.panOffsetX -= (dx * scaleX) / Math.max(1, this.zoomCurrent);
+        this.panOffsetY -= (dy * scaleY) / Math.max(1, this.zoomCurrent);
+        this.panOffsetX = Math.max(-240, Math.min(240, this.panOffsetX));
+        this.panOffsetY = Math.max(-140, Math.min(140, this.panOffsetY));
+        this.dragStartX = e.clientX;
+        this.dragStartY = e.clientY;
+      }
+    });
+    window.addEventListener("pointerup", () => {
+      this.draggingPan = false;
+    });
 
     this.worldLayer.sortableChildren = true;
     this.ambient.waterLayer.eventMode = "none";
@@ -146,17 +181,20 @@ export class DioramaApp {
         this.callbacks.onStationClick(st);
       },
       (up) => {
-        if (up.id === "studio_cat") {
-          this.petCat();
-        }
         this.callbacks.onUpgradeClick?.(up);
+      },
+      () => {
+        this.petCat();
+        this.callbacks.onUpgradeClick?.({ id: "studio_cat", file: "", x: 0, y: 0, w: 0, h: 0, zY: 0 });
       },
     );
     this.loaded = loaded;
 
-    // Click-to-walk on baseSprite ONLY (behind all pins, NPCs, employees, and upgrades!)
+    // Click-to-walk on baseSprite ONLY (behind all pins, NPCs, employees, and Mikan's hitbox!)
     loaded.baseSprite.on("pointerdown", (ev) => {
-      if (!this.loaded || !this.founder || this.modalPaused) return;
+      if (!this.loaded || !this.founder || this.modalPaused || this.dragMoved) return;
+      this.panOffsetX = 0;
+      this.panOffsetY = 0;
       const worldPt = this.cameraRoot.toLocal(ev.global);
       const path = findWalkPath([this.founder.x, this.founder.y], [worldPt.x, worldPt.y], this.loaded.manifest.walkablePolygons);
       this.founder.setPath(path);
@@ -165,6 +203,7 @@ export class DioramaApp {
     this.worldLayer.addChild(loaded.baseSprite);
     for (const occ of loaded.occluderSprites) this.worldLayer.addChild(occ);
     for (const up of loaded.upgradeSprites.values()) this.worldLayer.addChild(up);
+    if (loaded.catHitbox) this.worldLayer.addChild(loaded.catHitbox);
     this.worldLayer.addChild(loaded.stationPins);
 
     this.ambient.configure(loaded.manifest.ambient, loaded.manifest.width, loaded.manifest.height);
@@ -250,6 +289,9 @@ export class DioramaApp {
       sp.visible = i < count;
       i++;
     }
+    if (this.loaded.catHitbox && this.loaded.manifest.catSpot) {
+      this.loaded.catHitbox.visible = !this.loaded.manifest.catSpot.requiresUpgrade || count >= 1;
+    }
   }
 
   setProjectActive(active: boolean, bugsCount = 0, dayPlan = "even"): void {
@@ -263,9 +305,10 @@ export class DioramaApp {
     if (justStarted && this.founder && this.loaded?.manifest.founderSeat && this.currentPhase !== "lunch") {
       const fs = this.loaded.manifest.founderSeat;
       const path = findWalkPath([this.founder.x, this.founder.y], [fs.x, fs.y], this.loaded.manifest.walkablePolygons);
-      this.founder.setPath(path, fs.facing, true);
+      this.founder.setPath(path, fs.facing, true, this.loaded.manifest.tier === 2);
     } else if (!active && this.founder) {
       this.founder.working = false;
+      this.founder.setSeated(false);
     }
   }
 
@@ -295,6 +338,15 @@ export class DioramaApp {
     }
   }
 
+  private routeThroughDoorway(from: [number, number], to: [number, number]): [number, number][] {
+    if (!this.loaded) return [to];
+    const door = this.loaded.manifest.doorwayWaypoint;
+    if (!door) return findWalkPath(from, to, this.loaded.manifest.walkablePolygons);
+    const leg1 = findWalkPath(from, door, this.loaded.manifest.walkablePolygons);
+    const leg2 = findWalkPath(door, to, this.loaded.manifest.walkablePolygons);
+    return [...leg1, ...leg2];
+  }
+
   private applyRoutineForPhase(phase: DayPhase, instant = false): void {
     if (!this.loaded) return;
     const lunchSpots = this.loaded.manifest.lunchSpots ?? [];
@@ -308,9 +360,10 @@ export class DioramaApp {
           emp.setPosition(spot.x, spot.y);
           emp.facing = spot.facing;
           emp.working = false;
+          emp.setSeated(false);
         } else {
-          const path = findWalkPath([emp.x, emp.y], [spot.x, spot.y], this.loaded.manifest.walkablePolygons);
-          emp.setPath(path, spot.facing, false);
+          const path = this.routeThroughDoorway([emp.x, emp.y], [spot.x, spot.y]);
+          emp.setPath(path, spot.facing, false, false);
         }
       } else {
         const seat = this.loaded.manifest.seats.find((s) => s.employee === eid) ?? this.loaded.manifest.seats[0];
@@ -320,9 +373,10 @@ export class DioramaApp {
           emp.setPosition(seat.x, seat.y);
           emp.facing = seat.facing;
           emp.working = shouldWork;
+          emp.setSeated(true);
         } else {
-          const path = findWalkPath([emp.x, emp.y], [seat.x, seat.y], this.loaded.manifest.walkablePolygons);
-          emp.setPath(path, seat.facing, shouldWork);
+          const path = this.routeThroughDoorway([emp.x, emp.y], [seat.x, seat.y]);
+          emp.setPath(path, seat.facing, shouldWork, true);
         }
       }
       idx += 1;
@@ -331,6 +385,7 @@ export class DioramaApp {
     if (this.founder) {
       if (phase === "lunch" || phase === "evening") {
         this.founder.working = false;
+        this.founder.setSeated(false);
       }
     }
 
@@ -393,9 +448,9 @@ export class DioramaApp {
 
   petCat(): void {
     if (!this.loaded) return;
-    const cat = this.loaded.manifest.upgrades.find((u) => u.id === "studio_cat");
-    const cx = cat ? cat.x + cat.w * 0.5 : 476;
-    const cy = cat ? cat.y + 4 : 216;
+    const cs = this.loaded.manifest.catSpot;
+    const cx = cs ? cs.x + cs.w * 0.5 : 476;
+    const cy = cs ? cs.y + 4 : 216;
     this.audio.playPurr();
     this.bubbles.spawn(cx, cy, "heart", "♥ Purr!", true);
   }
@@ -408,8 +463,8 @@ export class DioramaApp {
       for (const emp of this.employees.values()) {
         if (spots.length > 0) {
           const s = spots[idx % spots.length];
-          const path = findWalkPath([emp.x, emp.y], [s.x, s.y], this.loaded.manifest.walkablePolygons);
-          emp.setPath(path, s.facing, false);
+          const path = this.routeThroughDoorway([emp.x, emp.y], [s.x, s.y]);
+          emp.setPath(path, s.facing, false, false);
         }
         this.bubbles.spawn(emp.x, emp.y - 40, "heart", "Matcha ♥", true);
         idx++;
@@ -491,6 +546,8 @@ export class DioramaApp {
   focusActor(id: string): void {
     const target = id === "founder" ? this.founder : this.employees.get(id) ?? this.npcs.get(id);
     if (!target) return;
+    this.panOffsetX = 0;
+    this.panOffsetY = 0;
     this.camX = target.x;
     this.camY = target.y;
     this.zoomTarget = 1.5;
@@ -561,6 +618,8 @@ export class DioramaApp {
       if (this.keys.has("a") || this.keys.has("arrowleft")) dx -= 1;
       if (this.keys.has("d") || this.keys.has("arrowright")) dx += 1;
       if (dx !== 0 || dy !== 0) {
+        this.panOffsetX *= 0.85;
+        this.panOffsetY *= 0.85;
         this.founder.moveDirect(dx, dy, dt, (nx, ny) => clampToWalkable(nx, ny, this.loaded!.manifest.walkablePolygons));
       } else {
         this.founder.update(dt);
@@ -608,12 +667,14 @@ export class DioramaApp {
     this.ambient.update(dt);
     this.bubbles.update(dt);
 
-    // 4. Smooth camera follow + clamping inside the 640x360 diorama bounds
+    // 4. Smooth camera follow + mouse-drag pan + clamping inside the 640x360 diorama bounds
     this.zoomCurrent += (this.zoomTarget - this.zoomCurrent) * Math.min(1, dt * 8);
     const halfW = (VIRTUAL_W / 2) / this.zoomCurrent;
     const halfH = (VIRTUAL_H / 2) / this.zoomCurrent;
-    const targetX = Math.max(halfW, Math.min(VIRTUAL_W - halfW, this.founder.x));
-    const targetY = Math.max(halfH, Math.min(VIRTUAL_H - halfH, this.founder.y - 16));
+    const desiredX = this.founder.x + this.panOffsetX;
+    const desiredY = this.founder.y - 16 + this.panOffsetY;
+    const targetX = Math.max(halfW, Math.min(VIRTUAL_W - halfW, desiredX));
+    const targetY = Math.max(halfH, Math.min(VIRTUAL_H - halfH, desiredY));
     this.camX += (targetX - this.camX) * Math.min(1, dt * 7);
     this.camY += (targetY - this.camY) * Math.min(1, dt * 7);
 

@@ -11,23 +11,34 @@
   },
   "founderSeat": {
     "x": 294,
-    "y": 166,
+    "y": 170,
     "facing": "NW"
+  },
+  "doorwayWaypoint": [
+    298,
+    206
+  ],
+  "catSpot": {
+    "x": 536,
+    "y": 188,
+    "w": 36,
+    "h": 28,
+    "requiresUpgrade": false
   },
   "lunchSpots": [
     {
-      "x": 216,
+      "x": 224,
       "y": 196,
       "facing": "SE"
     },
     {
-      "x": 274,
+      "x": 266,
       "y": 218,
       "facing": "SW"
     },
     {
-      "x": 244,
-      "y": 170,
+      "x": 248,
+      "y": 176,
       "facing": "SE"
     }
   ],
@@ -108,21 +119,21 @@
       "id": "desk-1",
       "employee": "mira",
       "x": 334,
-      "y": 146,
+      "y": 150,
       "facing": "NW"
     },
     {
       "id": "desk-2",
       "employee": "theo",
       "x": 374,
-      "y": 128,
+      "y": 132,
       "facing": "NW"
     },
     {
       "id": "desk-3",
       "employee": "creative",
       "x": 414,
-      "y": 108,
+      "y": 112,
       "facing": "NW"
     }
   ],

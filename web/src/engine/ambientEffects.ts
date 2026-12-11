@@ -198,16 +198,26 @@ export class AmbientEffects {
       }
     }
 
-    // 2. Lantern warm halos + monitor glow + coffee steam + seasonal petals / rain
+    // 2. Soft multi-stop feathered radial lantern glows + monitor glow + coffee steam + seasonal petals / rain
     this.fxGfx.clear();
     const lanternStrength = cfg.lanternBoost * rainBoost;
+    const bloomStops: Array<[number, number, number]> = [
+      [26, 0xff9f38, 0.025],
+      [20, 0xffad42, 0.04],
+      [15, 0xffbe59, 0.055],
+      [11, 0xffd27a, 0.075],
+      [7,  0xffe4a3, 0.10],
+      [3.5, 0xfff3cf, 0.14],
+    ];
     for (let i = 0; i < this.spec.lanterns.length; i++) {
       const l = this.spec.lanterns[i];
-      const pulse = 0.86 + Math.sin(this.elapsed * 2.4 + i * 1.3) * 0.14;
-      const rOuter = 18 * lanternStrength * pulse;
-      const rInner = 8 * lanternStrength * pulse;
-      this.fxGfx.circle(l.x, l.y, rOuter).fill({ color: 0xffb347, alpha: 0.11 * lanternStrength });
-      this.fxGfx.circle(l.x, l.y, rInner).fill({ color: 0xffe6a3, alpha: 0.20 * lanternStrength });
+      const pulse = 0.88 + Math.sin(this.elapsed * 2.2 + i * 1.3) * 0.12;
+      for (const [rad, col, baseA] of bloomStops) {
+        this.fxGfx.circle(l.x, l.y, rad * Math.min(1.45, lanternStrength) * pulse).fill({
+          color: col,
+          alpha: Math.min(0.32, baseA * lanternStrength),
+        });
+      }
     }
 
     for (let i = 0; i < this.spec.monitors.length; i++) {

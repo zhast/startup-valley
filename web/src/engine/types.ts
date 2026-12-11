@@ -57,6 +57,14 @@ export interface AmbientSpec {
   petalZone: { x: number; y: number; w: number; h: number };
 }
 
+export interface CatSpotSpec {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  requiresUpgrade?: boolean;
+}
+
 export interface DioramaManifest {
   id: string;
   title: string;
@@ -66,6 +74,8 @@ export interface DioramaManifest {
   basePlate: string;
   spawn: { x: number; y: number };
   founderSeat?: { x: number; y: number; facing: Facing4 };
+  doorwayWaypoint?: Point2;
+  catSpot?: CatSpotSpec;
   lunchSpots?: { x: number; y: number; facing: Facing4 }[];
   walkablePolygons: Point2[][];
   seats: SeatSpec[];

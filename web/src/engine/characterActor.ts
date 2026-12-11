@@ -34,8 +34,11 @@ export class CharacterActor {
   y = 0;
   facing: Facing4 = "SE";
   working = false;
+  seated = false;
   private arrivalFacing: Facing4 | null = null;
   private arrivalWorking = false;
+  private arrivalSeated = false;
+  private barkHalfWidth = 32;
   private path: Point2[] = [];
   private speed = 56;
   private animTime = 0;
@@ -119,21 +122,29 @@ export class CharacterActor {
     return new CharacterActor(id, name, frames, onClick);
   }
 
+  setSeated(isSeated: boolean): void {
+    this.seated = isSeated;
+    this.shadow.visible = !isSeated;
+  }
+
   setPosition(x: number, y: number): void {
     this.x = x;
     this.y = y;
     this.root.x = Math.round(x);
     this.root.y = Math.round(y);
     this.root.zIndex = Math.round(y);
-    this.barkBox.x = Math.round(x);
-    this.barkBox.y = Math.round(y - 44);
+    const pad = this.barkHalfWidth + 6;
+    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, x)));
+    this.barkBox.y = Math.round(Math.max(24, y - 44));
   }
 
-  setPath(points: Point2[], arrivalFacing?: Facing4, arrivalWorking = false): void {
+  setPath(points: Point2[], arrivalFacing?: Facing4, arrivalWorking = false, arrivalSeated = false): void {
     this.path = points.slice();
     this.working = false;
+    this.setSeated(false);
     this.arrivalFacing = arrivalFacing ?? null;
     this.arrivalWorking = arrivalWorking;
+    this.arrivalSeated = arrivalSeated;
   }
 
   clearPath(): void {
@@ -179,6 +190,7 @@ export class CharacterActor {
     const txt = new Text({ text: line, style: BARK_STYLE });
     txt.resolution = 2;
     const w = Math.ceil(txt.width) + 12;
+    this.barkHalfWidth = Math.ceil(w / 2);
     const h = 13;
     const bg = new Graphics();
     bg.roundRect(-w / 2, -h, w, h, 3).fill({ color: 0xfff8eb, alpha: 0.96 }).stroke({ color: 0x4a2f1d, width: 1 });
@@ -187,6 +199,9 @@ export class CharacterActor {
     txt.y = -h + 2;
     this.barkBox.addChild(bg, txt);
     this.barkBox.visible = true;
+    const pad = this.barkHalfWidth + 6;
+    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, this.x)));
+    this.barkBox.y = Math.round(Math.max(24, this.y - 44));
     this.barkTimer = 3.8;
     this.facing = "SE";
     return line;
@@ -207,6 +222,7 @@ export class CharacterActor {
     if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) return;
     this.path = [];
     this.working = false;
+    this.setSeated(false);
     this.arrivalFacing = null;
     const len = Math.hypot(dx, dy);
     const ux = dx / len;
@@ -251,6 +267,7 @@ export class CharacterActor {
         if (this.path.length === 0) {
           if (this.arrivalFacing) this.facing = this.arrivalFacing;
           this.working = this.arrivalWorking;
+          this.setSeated(this.arrivalSeated);
           this.arrivalFacing = null;
         }
       } else {
@@ -261,19 +278,23 @@ export class CharacterActor {
     }
 
     const row = ROW_INDEX[this.facing];
+    const seatDrop = this.seated ? 4 : 0;
+    const seatScaleY = this.seated ? 0.88 : 1.0;
+    this.sprite.scale.set(1.0, seatScaleY);
     if (moving) {
+      this.sprite.scale.set(1.0, 1.0);
       const col = 2 + (Math.floor(this.animTime * 7.5) % 4);
       this.sprite.texture = this.frames[row][col];
       this.sprite.y = 0;
     } else if (this.working) {
       const cycle = Math.floor(this.animTime * 5.0) % 2;
       this.sprite.texture = this.frames[row][cycle === 0 ? 0 : 1];
-      this.sprite.y = cycle === 0 ? 0 : -1;
+      this.sprite.y = seatDrop + (cycle === 0 ? 0 : -1);
     } else {
       const t = (this.animTime + this.blinkOffset) % 3.6;
       const col = t > 3.44 ? 1 : 0;
       this.sprite.texture = this.frames[row][col];
-      this.sprite.y = 0;
+      this.sprite.y = seatDrop;
     }
 
     if (this.cuePin.visible) {

@@ -14,21 +14,32 @@
     "y": 212,
     "facing": "NW"
   },
+  "doorwayWaypoint": [
+    372,
+    224
+  ],
+  "catSpot": {
+    "x": 453,
+    "y": 212,
+    "w": 46,
+    "h": 30,
+    "requiresUpgrade": true
+  },
   "lunchSpots": [
     {
-      "x": 224,
-      "y": 236,
-      "facing": "SE"
-    },
-    {
-      "x": 334,
-      "y": 274,
+      "x": 340,
+      "y": 224,
       "facing": "SW"
     },
     {
-      "x": 266,
-      "y": 292,
-      "facing": "NE"
+      "x": 368,
+      "y": 244,
+      "facing": "SW"
+    },
+    {
+      "x": 216,
+      "y": 212,
+      "facing": "SE"
     }
   ],
   "walkablePolygons": [
@@ -120,20 +131,20 @@
       "id": "desk-1",
       "employee": "mira",
       "x": 374,
-      "y": 196,
+      "y": 199,
       "facing": "NW"
     },
     {
       "id": "desk-2",
       "employee": "theo",
       "x": 438,
-      "y": 164,
+      "y": 167,
       "facing": "NW"
     },
     {
       "id": "desk-3",
       "employee": "creative",
-      "x": 494,
+      "x": 488,
       "y": 196,
       "facing": "NE"
     }

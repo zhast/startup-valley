@@ -7,6 +7,7 @@ export interface LoadedDiorama {
   occluderSprites: Sprite[];
   upgradeSprites: Map<string, Sprite>;
   stationPins: Container;
+  catHitbox: Container | null;
 }
 
 const ICON_COLORS: Record<StationSpec["icon"], number> = {
@@ -28,6 +29,7 @@ export async function loadDiorama(
   slug: string,
   onStationClick: (station: StationSpec) => void,
   onUpgradeClick?: (upgrade: UpgradeSpec) => void,
+  onCatPet?: () => void,
 ): Promise<LoadedDiorama> {
   const baseUrl = `./dioramas/${slug}`;
   const resp = await fetch(`${baseUrl}/diorama.json`);
@@ -44,7 +46,7 @@ export async function loadDiorama(
   baseSprite.eventMode = "static";
   baseSprite.cursor = "default";
 
-  // Load all sliced foreground occluders in parallel (non-interactive so characters behind railings remain clickable!)
+  // Foreground occluders are strictly non-interactive so characters & props behind railings remain clickable
   const occluderSprites = await Promise.all(
     manifest.occluders.map(async (occ) => {
       const tex = await Assets.load<Texture>(`${baseUrl}/${occ.file}`);
@@ -59,7 +61,7 @@ export async function loadDiorama(
     }),
   );
 
-  // Load all in-context diff-extracted studio upgrades (hidden until unlocked; interactive when visible!)
+  // In-context diff-extracted studio upgrades (hidden until unlocked)
   const upgradeSprites = new Map<string, Sprite>();
   await Promise.all(
     manifest.upgrades.map(async (u) => {
@@ -71,7 +73,7 @@ export async function loadDiorama(
       sp.zIndex = u.zY;
       sp.visible = false;
       sp.roundPixels = true;
-      if (onUpgradeClick) {
+      if (onUpgradeClick && u.id !== "studio_cat") {
         sp.eventMode = "static";
         sp.cursor = "pointer";
         sp.on("pointerdown", (ev) => {
@@ -79,14 +81,54 @@ export async function loadDiorama(
           ev.stopPropagation();
           onUpgradeClick(u);
         });
+      } else {
+        sp.eventMode = "none";
       }
       upgradeSprites.set(u.id, sp);
     }),
   );
 
+  // Dedicated high-priority Mikan the Studio Cat petting hitbox (works reliably on BOTH Tier 1 & Tier 2!)
+  let catHitbox: Container | null = null;
+  if (manifest.catSpot && onCatPet) {
+    const cs = manifest.catSpot;
+    catHitbox = new Container();
+    catHitbox.x = Math.round(cs.x);
+    catHitbox.y = Math.round(cs.y);
+    catHitbox.zIndex = 905;
+    catHitbox.eventMode = "static";
+    catHitbox.cursor = "pointer";
+    catHitbox.hitArea = new Rectangle(-4, -4, cs.w + 8, cs.h + 8);
+    catHitbox.visible = !cs.requiresUpgrade;
+
+    const tip = new Container();
+    const tipTxt = new Text({ text: "Pet Mikan ♥", style: TOOLTIP_STYLE });
+    tipTxt.resolution = 2;
+    const tw = Math.ceil(tipTxt.width) + 8;
+    const tipBg = new Graphics();
+    tipBg.roundRect(cs.w / 2 - tw / 2, -13, tw, 11, 2).fill({ color: 0x2b1c12, alpha: 0.94 }).stroke({ color: 0xd45b74, width: 1 });
+    tipTxt.x = Math.round(cs.w / 2 - tipTxt.width / 2);
+    tipTxt.y = -12;
+    tip.addChild(tipBg, tipTxt);
+    tip.visible = false;
+    catHitbox.addChild(tip);
+
+    catHitbox.on("pointerover", () => {
+      if (catHitbox?.visible) tip.visible = true;
+    });
+    catHitbox.on("pointerout", () => {
+      tip.visible = false;
+    });
+    catHitbox.on("pointerdown", (ev) => {
+      if (!catHitbox?.visible) return;
+      ev.stopPropagation();
+      onCatPet();
+    });
+  }
+
   // Crisp minimal Cayden-style 12x11 floating pixel icons over interactive stations with hover tooltips
   const stationPins = new Container();
-  stationPins.zIndex = 900;
+  stationPins.zIndex = 910;
   for (const st of manifest.stations) {
     const pin = new Container();
     pin.x = Math.round(st.x);
@@ -94,7 +136,7 @@ export async function loadDiorama(
 
     const bg = new Graphics();
     bg.roundRect(-7, -11, 14, 11, 2)
-      .fill({ color: 0xfff8eb, alpha: 0.92 })
+      .fill({ color: 0xfff8eb, alpha: 0.94 })
       .stroke({ color: 0x3b2618, width: 1 });
     bg.poly([-2, 0, 2, 0, 0, 2]).fill({ color: 0x3b2618 });
 
@@ -110,7 +152,6 @@ export async function loadDiorama(
       glyph.circle(0, -6, 2.5).fill({ color: col });
     }
 
-    // Hover tooltip badge
     const tip = new Container();
     const tipTxt = new Text({ text: st.label, style: TOOLTIP_STYLE });
     tipTxt.resolution = 2;
@@ -125,9 +166,9 @@ export async function loadDiorama(
     pin.addChild(bg, glyph, tip);
     pin.eventMode = "static";
     pin.cursor = "pointer";
-    pin.hitArea = new Rectangle(-12, -16, 24, 22);
+    pin.hitArea = new Rectangle(-14, -18, 28, 26);
     pin.on("pointerover", () => {
-      pin.scale.set(1.12);
+      pin.scale.set(1.14);
       tip.visible = true;
     });
     pin.on("pointerout", () => {
@@ -141,5 +182,5 @@ export async function loadDiorama(
     stationPins.addChild(pin);
   }
 
-  return { manifest, baseSprite, occluderSprites, upgradeSprites, stationPins };
+  return { manifest, baseSprite, occluderSprites, upgradeSprites, stationPins, catHitbox };
 }
