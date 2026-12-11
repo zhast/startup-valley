@@ -34,13 +34,29 @@ export interface SeatSpec {
   facing: Facing4;
 }
 
+export type StationAction =
+  | "projects"
+  | "story"
+  | "upgrades"
+  | "team"
+  | "world_map"
+  | "town_coffee"
+  | "town_shop"
+  | "town_shrine"
+  | "shrine_omikuji"
+  | "shrine_koi"
+  | "shrine_bench"
+  | "expo_booth"
+  | "expo_stall"
+  | "expo_stage";
+
 export interface StationSpec {
   id: string;
   label: string;
   icon: "code" | "plan" | "coffee" | "deck" | "game";
   x: number;
   y: number;
-  action: "projects" | "story" | "upgrades" | "team";
+  action: StationAction;
 }
 
 export interface NpcPatrolSpec {
@@ -70,6 +86,7 @@ export interface CatSpotSpec {
 export interface DioramaManifest {
   id: string;
   title: string;
+  scene?: SceneId;
   tier: 1 | 2;
   width: number;
   height: number;

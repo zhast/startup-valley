@@ -10,6 +10,7 @@ export interface DialogueAction {
 export interface DialoguePayload {
   charId: string;
   text: string;
+  beats?: string[];
   hearts: number;
   heartGained?: boolean;
   milestoneLevel?: 2 | 4 | null;
@@ -24,6 +25,9 @@ export class PortraitDialogueBox {
   private readonly host: HTMLElement;
   private readonly audio: StudioAudio;
   private fullText = "";
+  private beats: string[] = [];
+  private beatIdx = 0;
+  private finalActions: DialogueAction[] = [];
   private shownChars = 0;
   private timer: number | null = null;
   private pitch = 380;
@@ -48,8 +52,9 @@ export class PortraitDialogueBox {
   open(payload: DialoguePayload): void {
     this.stopTyping();
     this.isOpen = true;
-    this.fullText = payload.text;
-    this.shownChars = 0;
+    this.beats = payload.beats && payload.beats.length > 0 ? payload.beats : [payload.text];
+    this.beatIdx = 0;
+    this.finalActions = payload.actions;
     this.pitch = STAFF_THEME[payload.charId]?.pitch ?? 380;
 
     const heartsStr = "♥".repeat(payload.hearts) + "♡".repeat(Math.max(0, 5 - payload.hearts));
@@ -85,7 +90,6 @@ export class PortraitDialogueBox {
     `;
 
     const textEl = this.host.querySelector<HTMLElement>("#dialogue-text")!;
-    const actionsEl = this.host.querySelector<HTMLElement>("#dialogue-actions")!;
     this.host.querySelector("#dialogue-close")!.addEventListener("click", () => {
       this.audio.playUiClick();
       this.close();
@@ -99,21 +103,46 @@ export class PortraitDialogueBox {
       }
     });
 
-    for (const act of payload.actions) {
-      const btn = document.createElement("button");
-      const cls = act.variant === "amber" ? "amber" : act.variant === "soft" ? "soft" : "";
-      btn.className = `action-btn compact ${cls}`.trim();
-      btn.textContent = act.label;
-      btn.addEventListener("click", () => {
+    this.host.classList.add("open");
+    this.startCurrentBeat();
+  }
+
+  private startCurrentBeat(): void {
+    this.stopTyping();
+    const textEl = this.host.querySelector<HTMLElement>("#dialogue-text");
+    const actionsEl = this.host.querySelector<HTMLElement>("#dialogue-actions");
+    if (!textEl || !actionsEl) return;
+
+    this.fullText = this.beats[this.beatIdx] ?? "";
+    this.shownChars = 0;
+    textEl.textContent = "";
+    actionsEl.innerHTML = "";
+
+    const isLastBeat = this.beatIdx >= this.beats.length - 1;
+    if (!isLastBeat) {
+      const nextBtn = document.createElement("button");
+      nextBtn.className = "action-btn compact amber";
+      nextBtn.textContent = `Next (${this.beatIdx + 1}/${this.beats.length}) ▸`;
+      nextBtn.addEventListener("click", () => {
         this.audio.playUiClick();
-        act.onClick();
+        this.beatIdx += 1;
+        this.startCurrentBeat();
       });
-      actionsEl.appendChild(btn);
+      actionsEl.appendChild(nextBtn);
+    } else {
+      for (const act of this.finalActions) {
+        const btn = document.createElement("button");
+        const cls = act.variant === "amber" ? "amber" : act.variant === "soft" ? "soft" : "";
+        btn.className = `action-btn compact ${cls}`.trim();
+        btn.textContent = act.label;
+        btn.addEventListener("click", () => {
+          this.audio.playUiClick();
+          act.onClick();
+        });
+        actionsEl.appendChild(btn);
+      }
     }
 
-    this.host.classList.add("open");
-
-    // Smooth typewriter reveal with subtle character blips
     this.timer = window.setInterval(() => {
       this.shownChars = Math.min(this.fullText.length, this.shownChars + 2);
       textEl.textContent = this.fullText.slice(0, this.shownChars);
@@ -123,7 +152,7 @@ export class PortraitDialogueBox {
       if (this.shownChars >= this.fullText.length) {
         this.stopTyping();
       }
-    }, 24);
+    }, 22);
   }
 
   close(): void {

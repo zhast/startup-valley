@@ -75,6 +75,9 @@ export const STAFF_THEME: Record<string, { name: string; role: string; portrait:
   haru:     { name: "Haru",    role: "Veranda Coffee Roaster",     portrait: "./sprites/portraits/haru.png",    pitch: 245 },
   ren:      { name: "Ren",     role: "Chiptune Composer",          portrait: "./sprites/portraits/ren.png",     pitch: 390 },
   kaito:    { name: "Kaito",   role: "Coastal Courier",            portrait: "./sprites/portraits/kaito.png",   pitch: 310 },
+  aoi:      { name: "Aoi",     role: "Enoshima Game Shopkeeper",   portrait: "./sprites/portraits/aoi.png",     pitch: 465 },
+  kenji:    { name: "Kenji",   role: "Famitsu Indie Critic",       portrait: "./sprites/portraits/kenji.png",   pitch: 265 },
+  mei:      { name: "Mei",     role: "Kitsune Softworks Lead",     portrait: "./sprites/portraits/mei.png",     pitch: 495 },
 };
 
 export const RIVAL_THEME: Record<string, string> = {
@@ -458,9 +461,39 @@ const HEART_MILESTONES: Record<string, Record<2 | 4, { text: string; giftToast: 
       giftToast: "♥ Kaito 4-Heart Milestone! Kaito gifted a vintage brass postman's bell for launch days.",
     },
   },
+  aoi: {
+    2: {
+      text: "My shop used to only carry dusty second-hand cartridges. Putting fresh handmade games from right down Kamakura Lane in the window brought kids back through my noren curtain!",
+      giftToast: "♥ Aoi 2-Heart Story! Aoi gifted a vintage Famicom display stand for your studio.",
+    },
+    4: {
+      text: "Every weekend, travelers step off the Enoden train asking for 'that Kamakura seaside studio's latest box.' You kept our coastal indie corner alive!",
+      giftToast: "♥ Aoi 4-Heart Milestone! Aoi gave you the Enoshima Shop Collector's Key.",
+    },
+  },
+  kenji: {
+    2: {
+      text: "I review dozens of bloated big-budget sequels every month, and most blur together. Walking up to your cedar veranda reminded me why I fell in love with games in the first place.",
+      giftToast: "♥ Kenji 2-Heart Story! Kenji left a signed Press Pass Lanyard on your corkboard.",
+    },
+    4: {
+      text: "Off the record? Your tiny coastal studio is the best story in Japanese indie games this year. Keep trusting your taste—readers feel every ounce of craft.",
+      giftToast: "♥ Kenji 4-Heart Milestone! Kenji gifted his lucky Famitsu Indie Gold Pen.",
+    },
+  },
+  mei: {
+    2: {
+      text: "Okay, truce for five minutes—Kitsune Softworks stayed up till 2 AM dissecting your last launch! Having a real rival down the boardwalk pushes our team to make cooler games too.",
+      giftToast: "♥ Mei 2-Heart Story! Mei slapped a holographic Kitsune Pixel Sticker onto your devkit.",
+    },
+    4: {
+      text: "Rivals on the release calendar, neighbors by the bay. Someday let's co-host an all-night Kamakura game jam right on Enoshima Pier!",
+      giftToast: "♥ Mei 4-Heart Milestone! Mei gifted the Kamakura Friendly Rival Banner.",
+    },
+  },
 };
 
-export function consumeHeartMilestone(charId: string, hearts: number): { level: 2 | 4; text: string; giftToast: string } | null {
+export function consumeHeartMilestone(charId: string, hearts: number): { level: 2 | 4; beats: string[]; text: string; giftToast: string } | null {
   const milestones = HEART_MILESTONES[charId];
   if (!milestones) return null;
   const seen = readSeenHeartEvents();
@@ -473,7 +506,13 @@ export function consumeHeartMilestone(charId: string, hearts: number): { level: 
       } catch {
         // ignore
       }
-      return { level, ...milestones[level] };
+      const raw = milestones[level];
+      const opener =
+        level === 2
+          ? `${staffName(charId)} pauses and looks out over the shimmering Kamakura tide…`
+          : `${staffName(charId)} smiles warmly, holding out a tiny wrapped keepsake…`;
+      const closer = `(${raw.giftToast.replace(/^♥\s*/, "")} Added to your Studio Hall of Fame!)`;
+      return { level, beats: [opener, raw.text, closer], text: raw.text, giftToast: raw.giftToast };
     }
   }
   return null;
@@ -557,6 +596,24 @@ const CHAR_SEASON_LINES: Record<string, Record<string, string[]>> = {
     summer: ["Beachgoers were trading handheld cartridges on the boardwalk all morning!", "Sunscreen on, courier satchel strapped—your pre-order flyers are up at every café."],
     fall:   ["Autumn festival banners are going up along the lane—great week to build studio hype!", "Shops in old town keep asking when your next collector's box arrives."],
     winter: ["Crisp winter tailwind shaved five minutes off my pier route! Fresh studio mail is in.", "Everyone's curling up under kotatsus looking for a cozy game to finish this weekend."],
+  },
+  aoi: {
+    spring: ["Polished the storefront glass this morning—your boxed editions catch the spring sun beautifully!", "High-schoolers stopped by after class hunting for cozy RPGs and crisp pixel art."],
+    summer: ["I set up a tiny CRT right by the noren curtain so beach visitors can playtest local indie cartridges!", "Summer tourists love picking up handmade boxed games as Kamakura souvenirs."],
+    fall:   ["Autumn means long evenings and deep tactics games—shelf demand is climbing every week!", "Check your 10×6 Combo Matrix whenever you want to chase a rare gold-seal cartridge!"],
+    winter: ["Nothing beats browsing warm timber game shelves while the winter sea wind whistles outside.", "I keep a spare thermos of barley tea behind the register whenever your team visits."],
+  },
+  kenji: {
+    spring: ["Covering Kamakura's spring indie wave for Famitsu Indie—your tiny timber studio is on my shortlist.", "Clean visual readability and strong theme-genre synergy always earn my highest scores."],
+    summer: ["Brought my vintage film camera down to the pier—expect a glossy summer feature on coastal devs!", "Remember: squashing bugs before launch can swing a review by a full point."],
+    fall:   ["Autumn showcase season is here! Book a pier expo booth or cut a launch trailer for extra buzz.", "Balanced craft beats rushed hype—though a smart Focus Sprint at the right time works wonders."],
+    winter: ["Winter issue deadlines! Drop by Bamboo Hill Shrine if you want quiet design talk over the bay.", "Sequels that build on a 6+ hit ship faster and carry serious critic goodwill."],
+  },
+  mei: {
+    spring: ["Kitsune Softworks just locked our spring prototype—hope your Kamakura studio is ready for friendly competition!", "Cute veranda! Still think our arcade cabinet has better stick tension, though."],
+    summer: ["See you on Enoshima Pier for the summer expo! Bring your cleanest playable CRT build.", "Tip from a rival: watch our seasonal theme on the Board so we don't cannibalize each other's launch!"],
+    fall:   ["Autumn maple light makes even our bug-tracker look dramatic. What genre are you pitching next?", "If you ever ship a 10/10 gold-foil cartridge, I'll personally buy the first box from Aoi's shop."],
+    winter: ["Winter crunch fuel: hot taiyaki from the pier stall and zero scope creep. Try it sometime!", "Honestly? Competing with a studio this cozy makes shipping games twice as fun."],
   },
 };
 
@@ -730,5 +787,130 @@ export function buildMorningMail(
   ];
   const pick = pool[day % pool.length];
   return { day, ...pick };
+}
+
+// ---------------------------------------------------------------------------
+// 15:00 Afternoon Veranda Visitor Micro-Dilemmas
+// ---------------------------------------------------------------------------
+export interface VisitorDilemma {
+  visitorId: "aoi" | "kenji" | "mei";
+  prompt: string;
+  choiceA: { label: string; reply: string; toast: string };
+  choiceB: { label: string; reply: string; toast: string };
+}
+
+export function buildVisitorDilemma(
+  visitorId: "aoi" | "kenji" | "mei",
+  studioName: string,
+  activeGameName: string | null,
+): VisitorDilemma {
+  const buildRef = activeGameName ? `"${activeGameName}"` : "your next game";
+  if (visitorId === "kenji") {
+    return {
+      visitorId,
+      prompt: `Afternoon, ${studioName}! I'm filing a Kamakura Indie spotlight for Famitsu Indie. Mind if I snap a quick photo of ${buildRef} running on the monitor?`,
+      choiceA: {
+        label: "Show Early Build 📸",
+        reply: "Whoa—that pixel shading pops even in a work-in-progress! Readers are going to love this preview.",
+        toast: "Kenji snapped an exclusive preview! (+♥ Friendship with Kenji)",
+      },
+      choiceB: {
+        label: "Keep It Secret 🤫",
+        reply: "Respect! Nothing beats a surprise launch-day reveal. Save me a review code when it's polished!",
+        toast: "Kept the mystery intact—Kenji respects your studio's craft! (+♥)",
+      },
+    };
+  }
+  if (visitorId === "mei") {
+    return {
+      visitorId,
+      prompt: `Hey neighbor! Kitsune Softworks hit a tricky level-pacing knot—want to swap 10 minutes of playtest feedback on ${buildRef} over Haru's matcha?`,
+      choiceA: {
+        label: "Swap Playtest Notes 🎮",
+        reply: "Ha! Your eye for game feel is sharp—I just spotted two ways to make our jump curve snappier too!",
+        toast: "Friendly rival playtest session boosted studio inspiration! (+♥ with Mei)",
+      },
+      choiceB: {
+        label: "Cheer Her On & Polish ✨",
+        reply: "Fair enough—stay locked in! Catch you down at Enoshima Pier when both our builds ship!",
+        toast: "Stayed focused on today's sprint! (+♥ with Mei)",
+      },
+    };
+  }
+  return {
+    visitorId: "aoi",
+    prompt: `Hi ${studioName}! I brought fresh kraft cartridge sleeves up from the Enoshima Game Shop—want to design a collector's window display for ${buildRef}?`,
+    choiceA: {
+      label: "Approve Window Display 🪟",
+      reply: "Yay! I'll put your pixel box art right under the warm spotlight beside the CRT!",
+      toast: "Aoi reserved the prime storefront window spot for your studio! (+♥ with Aoi)",
+    },
+    choiceB: {
+      label: "Brew Matcha Together 🍵",
+      reply: "Best part of Kamakura Lane—never too busy for a warm cup of Uji matcha by the sea!",
+      toast: "Shared afternoon matcha on the veranda with Aoi! (+♥ with Aoi)",
+    },
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Dynamic Daily NPC Schedules & Shrine Omikuji / Ema Persistence
+// ---------------------------------------------------------------------------
+export function getNpcSceneLocations(
+  minuteOfDay: number,
+  hiredIds: string[],
+  expoBooked: boolean,
+): Record<"studio" | "town" | "shrine" | "expo", string[]> {
+  const isAfternoon = minuteOfDay >= 810; // 13:30+
+  const isEvening = minuteOfDay >= 1050;  // 17:30+
+  const studioStaff = ["founder", ...hiredIds];
+  if (expoBooked) {
+    return {
+      studio: studioStaff,
+      town: ["aoi", "haru"],
+      shrine: ["ren"],
+      expo: ["kenji", "mei", "kaito"],
+    };
+  }
+  return {
+    studio: isEvening ? ["founder", ...hiredIds.slice(0, 1)] : studioStaff,
+    town: isAfternoon ? ["aoi", "mei", "haru"] : ["aoi", "mei"],
+    shrine: isEvening ? ["kenji", "ren", ...hiredIds.slice(1)] : ["kenji", "ren"],
+    expo: ["kaito"],
+  };
+}
+
+const EMA_WISH_KEY = "sv_kamakura_ema_wish_v1";
+
+export function getSavedEmaWish(): string {
+  try {
+    return window.localStorage.getItem(EMA_WISH_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveEmaWish(wish: string): string {
+  const clean = wish.trim().slice(0, 48) || "May our next pixel game earn a 10/10!";
+  try {
+    window.localStorage.setItem(EMA_WISH_KEY, clean);
+  } catch {
+    // ignore
+  }
+  return clean;
+}
+
+export function drawDailyOmikuji(day: number, favoredTopicNames: string[]): { rank: string; omen: string; hint: string } {
+  const slips = [
+    { rank: "大吉 · Great Blessing", omen: "A calm turquoise tide carries your studio's craftsmanship far beyond Enoshima." },
+    { rank: "中吉 · Warm Blessing", omen: "Patient polish and zero bugs will turn curious passersby into lifelong fans." },
+    { rank: "小吉 · Gentle Luck", omen: "A cup of matcha shared on the veranda unlocks an unexpected creative spark." },
+    { rank: "吉 · Clear Skies", omen: "Trust your Genre × Theme instincts—bold sequels and trailers shine bright this season." },
+  ];
+  const pick = slips[day % slips.length];
+  const hint = favoredTopicNames.length > 0
+    ? `Shrine Whisper: Players are craving ${favoredTopicNames.join(" & ")} themes (+20% sales) this season!`
+    : "Shrine Whisper: Watch the Board for seasonal festivals and rival releases!";
+  return { ...pick, hint };
 }
 

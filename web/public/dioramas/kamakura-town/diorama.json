@@ -1,0 +1,527 @@
+{
+  "id": "kamakura-town",
+  "title": "Kamakura Coastal Lane & Enoshima Pier",
+  "scene": "town",
+  "tier": 1,
+  "width": 640,
+  "height": 360,
+  "basePlate": "base_plate.png",
+  "spawn": {
+    "x": 334,
+    "y": 216
+  },
+  "walkablePolygons": [
+    [
+      [
+        196,
+        172
+      ],
+      [
+        250,
+        144
+      ],
+      [
+        634,
+        326
+      ],
+      [
+        590,
+        354
+      ],
+      [
+        196,
+        190
+      ]
+    ],
+    [
+      [
+        148,
+        256
+      ],
+      [
+        220,
+        218
+      ],
+      [
+        266,
+        244
+      ],
+      [
+        196,
+        286
+      ]
+    ],
+    [
+      [
+        186,
+        200
+      ],
+      [
+        264,
+        176
+      ],
+      [
+        356,
+        224
+      ],
+      [
+        274,
+        260
+      ]
+    ],
+    [
+      [
+        384,
+        196
+      ],
+      [
+        462,
+        178
+      ],
+      [
+        516,
+        208
+      ],
+      [
+        450,
+        244
+      ]
+    ]
+  ],
+  "seats": [],
+  "stations": [
+    {
+      "id": "town-coffee",
+      "label": "Haru's Coffee Stand",
+      "icon": "coffee",
+      "x": 196,
+      "y": 152,
+      "action": "town_coffee"
+    },
+    {
+      "id": "town-shop",
+      "label": "Enoshima Game Shop",
+      "icon": "game",
+      "x": 356,
+      "y": 146,
+      "action": "town_shop"
+    },
+    {
+      "id": "town-shrine",
+      "label": "Mini Shrine & Ema",
+      "icon": "plan",
+      "x": 524,
+      "y": 182,
+      "action": "town_shrine"
+    },
+    {
+      "id": "town-signpost",
+      "label": "Kamakura World Map",
+      "icon": "deck",
+      "x": 608,
+      "y": 258,
+      "action": "world_map"
+    }
+  ],
+  "npcPatrols": [
+    {
+      "id": "aoi",
+      "name": "Aoi",
+      "role": "Indie Game Shopkeeper",
+      "points": [
+        [
+          306,
+          178
+        ],
+        [
+          374,
+          212
+        ]
+      ],
+      "barks": [
+        "Your boxed games are glowing in the window!",
+        "Retro cartridges are flying off the shelf!",
+        "Stop by to check what Kamakura fans love!"
+      ]
+    },
+    {
+      "id": "mei",
+      "name": "Mei",
+      "role": "Kitsune Softworks Lead",
+      "points": [
+        [
+          212,
+          246
+        ],
+        [
+          296,
+          232
+        ]
+      ],
+      "barks": [
+        "Friendly rivalry keeps our frame rates sharp!",
+        "Kitsune Softworks is cooking something big.",
+        "See you at Enoshima Pixel Expo!"
+      ]
+    },
+    {
+      "id": "haru",
+      "name": "Haru",
+      "role": "Coffee Roaster",
+      "points": [
+        [
+          224,
+          192
+        ],
+        [
+          260,
+          208
+        ]
+      ],
+      "barks": [
+        "Seaside pour-over right off the lane!",
+        "Matcha lattes brewed fresh every hour!",
+        "Waves are calm today\u2014great launch weather!"
+      ]
+    }
+  ],
+  "ambient": {
+    "waterZones": [
+      {
+        "x": 0,
+        "y": 0,
+        "w": 240,
+        "h": 115
+      },
+      {
+        "x": 0,
+        "y": 230,
+        "w": 290,
+        "h": 130
+      }
+    ],
+    "lanterns": [
+      {
+        "x": 225,
+        "y": 146
+      },
+      {
+        "x": 274,
+        "y": 112
+      },
+      {
+        "x": 224,
+        "y": 216
+      },
+      {
+        "x": 127,
+        "y": 258
+      },
+      {
+        "x": 186,
+        "y": 290
+      },
+      {
+        "x": 286,
+        "y": 244
+      },
+      {
+        "x": 364,
+        "y": 262
+      }
+    ],
+    "steam": [
+      {
+        "x": 168,
+        "y": 168
+      }
+    ],
+    "monitors": [
+      {
+        "x": 370,
+        "y": 132,
+        "w": 24,
+        "h": 18
+      }
+    ],
+    "petalZone": {
+      "x": 380,
+      "y": 0,
+      "w": 260,
+      "h": 160
+    }
+  },
+  "occluders": [
+    {
+      "id": "town_pier_rail_sw_00",
+      "file": "occluders/town_pier_rail_sw_00.png",
+      "x": 118,
+      "y": 250,
+      "w": 16,
+      "h": 47,
+      "zY": 293
+    },
+    {
+      "id": "town_pier_rail_sw_01",
+      "file": "occluders/town_pier_rail_sw_01.png",
+      "x": 134,
+      "y": 259,
+      "w": 16,
+      "h": 47,
+      "zY": 302
+    },
+    {
+      "id": "town_pier_rail_sw_02",
+      "file": "occluders/town_pier_rail_sw_02.png",
+      "x": 150,
+      "y": 268,
+      "w": 16,
+      "h": 47,
+      "zY": 311
+    },
+    {
+      "id": "town_pier_rail_sw_03",
+      "file": "occluders/town_pier_rail_sw_03.png",
+      "x": 166,
+      "y": 277,
+      "w": 16,
+      "h": 47,
+      "zY": 320
+    },
+    {
+      "id": "town_pier_rail_sw_04",
+      "file": "occluders/town_pier_rail_sw_04.png",
+      "x": 182,
+      "y": 286,
+      "w": 9,
+      "h": 43,
+      "zY": 325
+    },
+    {
+      "id": "town_pier_rail_se_00",
+      "file": "occluders/town_pier_rail_se_00.png",
+      "x": 190,
+      "y": 282,
+      "w": 16,
+      "h": 47,
+      "zY": 325
+    },
+    {
+      "id": "town_pier_rail_se_01",
+      "file": "occluders/town_pier_rail_se_01.png",
+      "x": 206,
+      "y": 273,
+      "w": 16,
+      "h": 47,
+      "zY": 316
+    },
+    {
+      "id": "town_pier_rail_se_02",
+      "file": "occluders/town_pier_rail_se_02.png",
+      "x": 222,
+      "y": 264,
+      "w": 16,
+      "h": 48,
+      "zY": 308
+    },
+    {
+      "id": "town_pier_rail_se_03",
+      "file": "occluders/town_pier_rail_se_03.png",
+      "x": 238,
+      "y": 255,
+      "w": 16,
+      "h": 49,
+      "zY": 300
+    },
+    {
+      "id": "town_pier_rail_se_04",
+      "file": "occluders/town_pier_rail_se_04.png",
+      "x": 254,
+      "y": 246,
+      "w": 16,
+      "h": 50,
+      "zY": 292
+    },
+    {
+      "id": "town_pier_rail_se_05",
+      "file": "occluders/town_pier_rail_se_05.png",
+      "x": 270,
+      "y": 237,
+      "w": 16,
+      "h": 50,
+      "zY": 283
+    },
+    {
+      "id": "town_pier_rail_se_06",
+      "file": "occluders/town_pier_rail_se_06.png",
+      "x": 286,
+      "y": 232,
+      "w": 9,
+      "h": 47,
+      "zY": 275
+    },
+    {
+      "id": "town_fg_lantern",
+      "file": "occluders/town_fg_lantern.png",
+      "x": 350,
+      "y": 246,
+      "w": 29,
+      "h": 59,
+      "zY": 300
+    },
+    {
+      "id": "town_fg_pine",
+      "file": "occluders/town_fg_pine.png",
+      "x": 380,
+      "y": 274,
+      "w": 127,
+      "h": 86,
+      "zY": 354
+    },
+    {
+      "id": "town_torii_00",
+      "file": "occluders/town_torii_00.png",
+      "x": 450,
+      "y": 138,
+      "w": 16,
+      "h": 82,
+      "zY": 217
+    },
+    {
+      "id": "town_torii_01",
+      "file": "occluders/town_torii_01.png",
+      "x": 466,
+      "y": 145,
+      "w": 16,
+      "h": 81,
+      "zY": 223
+    },
+    {
+      "id": "town_torii_02",
+      "file": "occluders/town_torii_02.png",
+      "x": 482,
+      "y": 152,
+      "w": 16,
+      "h": 80,
+      "zY": 229
+    },
+    {
+      "id": "town_torii_03",
+      "file": "occluders/town_torii_03.png",
+      "x": 498,
+      "y": 158,
+      "w": 16,
+      "h": 79,
+      "zY": 234
+    },
+    {
+      "id": "town_torii_04",
+      "file": "occluders/town_torii_04.png",
+      "x": 514,
+      "y": 165,
+      "w": 9,
+      "h": 76,
+      "zY": 238
+    },
+    {
+      "id": "town_ema_board_00",
+      "file": "occluders/town_ema_board_00.png",
+      "x": 508,
+      "y": 196,
+      "w": 16,
+      "h": 65,
+      "zY": 259
+    },
+    {
+      "id": "town_ema_board_01",
+      "file": "occluders/town_ema_board_01.png",
+      "x": 524,
+      "y": 203,
+      "w": 16,
+      "h": 64,
+      "zY": 265
+    },
+    {
+      "id": "town_ema_board_02",
+      "file": "occluders/town_ema_board_02.png",
+      "x": 540,
+      "y": 210,
+      "w": 16,
+      "h": 63,
+      "zY": 271
+    },
+    {
+      "id": "town_ema_board_03",
+      "file": "occluders/town_ema_board_03.png",
+      "x": 556,
+      "y": 217,
+      "w": 3,
+      "h": 58,
+      "zY": 273
+    },
+    {
+      "id": "town_coffee_stand_00",
+      "file": "occluders/town_coffee_stand_00.png",
+      "x": 124,
+      "y": 150,
+      "w": 16,
+      "h": 44,
+      "zY": 192
+    },
+    {
+      "id": "town_coffee_stand_01",
+      "file": "occluders/town_coffee_stand_01.png",
+      "x": 140,
+      "y": 154,
+      "w": 16,
+      "h": 43,
+      "zY": 195
+    },
+    {
+      "id": "town_coffee_stand_02",
+      "file": "occluders/town_coffee_stand_02.png",
+      "x": 156,
+      "y": 158,
+      "w": 16,
+      "h": 43,
+      "zY": 199
+    },
+    {
+      "id": "town_coffee_stand_03",
+      "file": "occluders/town_coffee_stand_03.png",
+      "x": 172,
+      "y": 161,
+      "w": 16,
+      "h": 44,
+      "zY": 203
+    },
+    {
+      "id": "town_coffee_stand_04",
+      "file": "occluders/town_coffee_stand_04.png",
+      "x": 188,
+      "y": 165,
+      "w": 16,
+      "h": 43,
+      "zY": 206
+    },
+    {
+      "id": "town_coffee_stand_05",
+      "file": "occluders/town_coffee_stand_05.png",
+      "x": 204,
+      "y": 168,
+      "w": 16,
+      "h": 44,
+      "zY": 210
+    },
+    {
+      "id": "town_coffee_stand_06",
+      "file": "occluders/town_coffee_stand_06.png",
+      "x": 220,
+      "y": 172,
+      "w": 13,
+      "h": 43,
+      "zY": 213
+    }
+  ],
+  "upgrades": []
+}

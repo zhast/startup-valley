@@ -1,0 +1,656 @@
+{
+  "id": "enoshima-expo",
+  "title": "Enoshima Lantern Pier & Indie Expo",
+  "scene": "expo",
+  "tier": 1,
+  "width": 640,
+  "height": 360,
+  "basePlate": "base_plate.png",
+  "spawn": {
+    "x": 364,
+    "y": 214
+  },
+  "walkablePolygons": [
+    [
+      [
+        186,
+        178
+      ],
+      [
+        326,
+        124
+      ],
+      [
+        478,
+        198
+      ],
+      [
+        552,
+        238
+      ],
+      [
+        364,
+        322
+      ],
+      [
+        170,
+        226
+      ]
+    ],
+    [
+      [
+        442,
+        266
+      ],
+      [
+        504,
+        232
+      ],
+      [
+        620,
+        296
+      ],
+      [
+        566,
+        330
+      ]
+    ]
+  ],
+  "seats": [],
+  "stations": [
+    {
+      "id": "expo-booth",
+      "label": "Your CRT Expo Booth",
+      "icon": "game",
+      "x": 454,
+      "y": 152,
+      "action": "expo_booth"
+    },
+    {
+      "id": "expo-stall",
+      "label": "Taiyaki & Matcha",
+      "icon": "coffee",
+      "x": 196,
+      "y": 124,
+      "action": "expo_stall"
+    },
+    {
+      "id": "expo-stage",
+      "label": "Chiptune Live Stage",
+      "icon": "code",
+      "x": 324,
+      "y": 208,
+      "action": "expo_stage"
+    },
+    {
+      "id": "expo-exit",
+      "label": "Kamakura World Map",
+      "icon": "deck",
+      "x": 546,
+      "y": 274,
+      "action": "world_map"
+    }
+  ],
+  "npcPatrols": [
+    {
+      "id": "kenji",
+      "name": "Kenji",
+      "role": "Famitsu Indie Critic",
+      "points": [
+        [
+          374,
+          188
+        ],
+        [
+          442,
+          224
+        ]
+      ],
+      "barks": [
+        "Show me your latest build on the CRT!",
+        "Enoshima Pixel Expo energy is electric!",
+        "Players are lining up along the pier!"
+      ]
+    },
+    {
+      "id": "mei",
+      "name": "Mei",
+      "role": "Kitsune Softworks Lead",
+      "points": [
+        [
+          246,
+          178
+        ],
+        [
+          322,
+          162
+        ]
+      ],
+      "barks": [
+        "Our demo booth is right across the pier!",
+        "Wait till you hear the live chiptune set!",
+        "May the best Kamakura indie studio win!"
+      ]
+    },
+    {
+      "id": "kaito",
+      "name": "Kaito",
+      "role": "Coastal Courier",
+      "points": [
+        [
+          448,
+          256
+        ],
+        [
+          526,
+          292
+        ]
+      ],
+      "barks": [
+        "Boxed festival editions fresh off the cart!",
+        "Lanterns over the bay look magical tonight!",
+        "Everyone's asking for your studio's stickers!"
+      ]
+    }
+  ],
+  "ambient": {
+    "waterZones": [
+      {
+        "x": 0,
+        "y": 0,
+        "w": 215,
+        "h": 175
+      },
+      {
+        "x": 0,
+        "y": 190,
+        "w": 165,
+        "h": 170
+      },
+      {
+        "x": 165,
+        "y": 290,
+        "w": 220,
+        "h": 70
+      }
+    ],
+    "lanterns": [
+      {
+        "x": 120,
+        "y": 116
+      },
+      {
+        "x": 164,
+        "y": 126
+      },
+      {
+        "x": 236,
+        "y": 116
+      },
+      {
+        "x": 298,
+        "y": 98
+      },
+      {
+        "x": 360,
+        "y": 100
+      },
+      {
+        "x": 490,
+        "y": 162
+      },
+      {
+        "x": 580,
+        "y": 126
+      },
+      {
+        "x": 272,
+        "y": 212
+      },
+      {
+        "x": 318,
+        "y": 244
+      }
+    ],
+    "steam": [
+      {
+        "x": 176,
+        "y": 134
+      }
+    ],
+    "monitors": [
+      {
+        "x": 392,
+        "y": 144,
+        "w": 22,
+        "h": 18
+      },
+      {
+        "x": 424,
+        "y": 158,
+        "w": 22,
+        "h": 18
+      },
+      {
+        "x": 456,
+        "y": 172,
+        "w": 22,
+        "h": 18
+      }
+    ],
+    "petalZone": {
+      "x": 320,
+      "y": 0,
+      "w": 320,
+      "h": 140
+    }
+  },
+  "occluders": [
+    {
+      "id": "expo_rail_sw_00",
+      "file": "occluders/expo_rail_sw_00.png",
+      "x": 128,
+      "y": 224,
+      "w": 16,
+      "h": 49,
+      "zY": 269
+    },
+    {
+      "id": "expo_rail_sw_01",
+      "file": "occluders/expo_rail_sw_01.png",
+      "x": 144,
+      "y": 232,
+      "w": 16,
+      "h": 48,
+      "zY": 276
+    },
+    {
+      "id": "expo_rail_sw_02",
+      "file": "occluders/expo_rail_sw_02.png",
+      "x": 160,
+      "y": 239,
+      "w": 16,
+      "h": 48,
+      "zY": 283
+    },
+    {
+      "id": "expo_rail_sw_03",
+      "file": "occluders/expo_rail_sw_03.png",
+      "x": 176,
+      "y": 246,
+      "w": 16,
+      "h": 47,
+      "zY": 289
+    },
+    {
+      "id": "expo_rail_sw_04",
+      "file": "occluders/expo_rail_sw_04.png",
+      "x": 192,
+      "y": 254,
+      "w": 16,
+      "h": 46,
+      "zY": 296
+    },
+    {
+      "id": "expo_rail_sw_05",
+      "file": "occluders/expo_rail_sw_05.png",
+      "x": 208,
+      "y": 261,
+      "w": 16,
+      "h": 46,
+      "zY": 303
+    },
+    {
+      "id": "expo_rail_sw_06",
+      "file": "occluders/expo_rail_sw_06.png",
+      "x": 224,
+      "y": 268,
+      "w": 16,
+      "h": 46,
+      "zY": 310
+    },
+    {
+      "id": "expo_rail_sw_07",
+      "file": "occluders/expo_rail_sw_07.png",
+      "x": 240,
+      "y": 276,
+      "w": 16,
+      "h": 44,
+      "zY": 316
+    },
+    {
+      "id": "expo_rail_sw_08",
+      "file": "occluders/expo_rail_sw_08.png",
+      "x": 256,
+      "y": 283,
+      "w": 16,
+      "h": 44,
+      "zY": 323
+    },
+    {
+      "id": "expo_rail_sw_09",
+      "file": "occluders/expo_rail_sw_09.png",
+      "x": 272,
+      "y": 290,
+      "w": 16,
+      "h": 44,
+      "zY": 330
+    },
+    {
+      "id": "expo_rail_sw_10",
+      "file": "occluders/expo_rail_sw_10.png",
+      "x": 288,
+      "y": 298,
+      "w": 16,
+      "h": 43,
+      "zY": 337
+    },
+    {
+      "id": "expo_rail_sw_11",
+      "file": "occluders/expo_rail_sw_11.png",
+      "x": 304,
+      "y": 305,
+      "w": 16,
+      "h": 43,
+      "zY": 344
+    },
+    {
+      "id": "expo_rail_sw_12",
+      "file": "occluders/expo_rail_sw_12.png",
+      "x": 320,
+      "y": 312,
+      "w": 16,
+      "h": 42,
+      "zY": 350
+    },
+    {
+      "id": "expo_rail_sw_13",
+      "file": "occluders/expo_rail_sw_13.png",
+      "x": 336,
+      "y": 320,
+      "w": 15,
+      "h": 40,
+      "zY": 356
+    },
+    {
+      "id": "expo_rail_se_00",
+      "file": "occluders/expo_rail_se_00.png",
+      "x": 350,
+      "y": 318,
+      "w": 16,
+      "h": 42,
+      "zY": 356
+    },
+    {
+      "id": "expo_rail_se_01",
+      "file": "occluders/expo_rail_se_01.png",
+      "x": 366,
+      "y": 310,
+      "w": 16,
+      "h": 43,
+      "zY": 349
+    },
+    {
+      "id": "expo_rail_se_02",
+      "file": "occluders/expo_rail_se_02.png",
+      "x": 382,
+      "y": 302,
+      "w": 16,
+      "h": 43,
+      "zY": 341
+    },
+    {
+      "id": "expo_rail_se_03",
+      "file": "occluders/expo_rail_se_03.png",
+      "x": 398,
+      "y": 293,
+      "w": 16,
+      "h": 45,
+      "zY": 334
+    },
+    {
+      "id": "expo_rail_se_04",
+      "file": "occluders/expo_rail_se_04.png",
+      "x": 414,
+      "y": 285,
+      "w": 16,
+      "h": 45,
+      "zY": 326
+    },
+    {
+      "id": "expo_rail_se_05",
+      "file": "occluders/expo_rail_se_05.png",
+      "x": 430,
+      "y": 277,
+      "w": 16,
+      "h": 45,
+      "zY": 318
+    },
+    {
+      "id": "expo_rail_se_06",
+      "file": "occluders/expo_rail_se_06.png",
+      "x": 446,
+      "y": 276,
+      "w": 16,
+      "h": 44,
+      "zY": 316
+    },
+    {
+      "id": "expo_rail_se_07",
+      "file": "occluders/expo_rail_se_07.png",
+      "x": 462,
+      "y": 284,
+      "w": 16,
+      "h": 43,
+      "zY": 323
+    },
+    {
+      "id": "expo_rail_se_08",
+      "file": "occluders/expo_rail_se_08.png",
+      "x": 478,
+      "y": 291,
+      "w": 16,
+      "h": 42,
+      "zY": 329
+    },
+    {
+      "id": "expo_rail_se_09",
+      "file": "occluders/expo_rail_se_09.png",
+      "x": 494,
+      "y": 298,
+      "w": 16,
+      "h": 41,
+      "zY": 335
+    },
+    {
+      "id": "expo_rail_se_10",
+      "file": "occluders/expo_rail_se_10.png",
+      "x": 510,
+      "y": 306,
+      "w": 16,
+      "h": 39,
+      "zY": 341
+    },
+    {
+      "id": "expo_rail_se_11",
+      "file": "occluders/expo_rail_se_11.png",
+      "x": 526,
+      "y": 313,
+      "w": 16,
+      "h": 38,
+      "zY": 347
+    },
+    {
+      "id": "expo_rail_se_12",
+      "file": "occluders/expo_rail_se_12.png",
+      "x": 542,
+      "y": 320,
+      "w": 16,
+      "h": 37,
+      "zY": 353
+    },
+    {
+      "id": "expo_rail_se_13",
+      "file": "occluders/expo_rail_se_13.png",
+      "x": 558,
+      "y": 328,
+      "w": 16,
+      "h": 32,
+      "zY": 356
+    },
+    {
+      "id": "expo_rail_se_14",
+      "file": "occluders/expo_rail_se_14.png",
+      "x": 574,
+      "y": 335,
+      "w": 16,
+      "h": 25,
+      "zY": 356
+    },
+    {
+      "id": "expo_rail_se_15",
+      "file": "occluders/expo_rail_se_15.png",
+      "x": 590,
+      "y": 342,
+      "w": 16,
+      "h": 17,
+      "zY": 355
+    },
+    {
+      "id": "expo_rail_se_16",
+      "file": "occluders/expo_rail_se_16.png",
+      "x": 606,
+      "y": 350,
+      "w": 15,
+      "h": 8,
+      "zY": 354
+    },
+    {
+      "id": "expo_synth_stage_00",
+      "file": "occluders/expo_synth_stage_00.png",
+      "x": 266,
+      "y": 212,
+      "w": 16,
+      "h": 50,
+      "zY": 260
+    },
+    {
+      "id": "expo_synth_stage_01",
+      "file": "occluders/expo_synth_stage_01.png",
+      "x": 282,
+      "y": 218,
+      "w": 16,
+      "h": 49,
+      "zY": 265
+    },
+    {
+      "id": "expo_synth_stage_02",
+      "file": "occluders/expo_synth_stage_02.png",
+      "x": 298,
+      "y": 223,
+      "w": 16,
+      "h": 49,
+      "zY": 270
+    },
+    {
+      "id": "expo_synth_stage_03",
+      "file": "occluders/expo_synth_stage_03.png",
+      "x": 314,
+      "y": 229,
+      "w": 16,
+      "h": 48,
+      "zY": 275
+    },
+    {
+      "id": "expo_synth_stage_04",
+      "file": "occluders/expo_synth_stage_04.png",
+      "x": 330,
+      "y": 234,
+      "w": 16,
+      "h": 48,
+      "zY": 280
+    },
+    {
+      "id": "expo_synth_stage_05",
+      "file": "occluders/expo_synth_stage_05.png",
+      "x": 346,
+      "y": 240,
+      "w": 16,
+      "h": 48,
+      "zY": 286
+    },
+    {
+      "id": "expo_synth_stage_06",
+      "file": "occluders/expo_synth_stage_06.png",
+      "x": 362,
+      "y": 246,
+      "w": 9,
+      "h": 45,
+      "zY": 289
+    },
+    {
+      "id": "expo_stall_front_00",
+      "file": "occluders/expo_stall_front_00.png",
+      "x": 130,
+      "y": 126,
+      "w": 16,
+      "h": 38,
+      "zY": 162
+    },
+    {
+      "id": "expo_stall_front_01",
+      "file": "occluders/expo_stall_front_01.png",
+      "x": 146,
+      "y": 130,
+      "w": 16,
+      "h": 37,
+      "zY": 165
+    },
+    {
+      "id": "expo_stall_front_02",
+      "file": "occluders/expo_stall_front_02.png",
+      "x": 162,
+      "y": 133,
+      "w": 16,
+      "h": 37,
+      "zY": 168
+    },
+    {
+      "id": "expo_stall_front_03",
+      "file": "occluders/expo_stall_front_03.png",
+      "x": 178,
+      "y": 137,
+      "w": 16,
+      "h": 36,
+      "zY": 171
+    },
+    {
+      "id": "expo_stall_front_04",
+      "file": "occluders/expo_stall_front_04.png",
+      "x": 194,
+      "y": 140,
+      "w": 16,
+      "h": 36,
+      "zY": 174
+    },
+    {
+      "id": "expo_stall_front_05",
+      "file": "occluders/expo_stall_front_05.png",
+      "x": 210,
+      "y": 144,
+      "w": 16,
+      "h": 35,
+      "zY": 177
+    },
+    {
+      "id": "expo_stall_front_06",
+      "file": "occluders/expo_stall_front_06.png",
+      "x": 226,
+      "y": 147,
+      "w": 7,
+      "h": 34,
+      "zY": 179
+    }
+  ],
+  "upgrades": []
+}

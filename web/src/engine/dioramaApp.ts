@@ -1,11 +1,11 @@
-import { Application, Container, TextureStyle } from "pixi.js";
+import { Application, Container, Graphics, Rectangle, Text, TextStyle, TextureStyle } from "pixi.js";
 import { AmbientEffects } from "./ambientEffects";
 import { StudioAudio } from "./audio";
 import { CharacterActor } from "./characterActor";
 import { loadDiorama, type LoadedDiorama } from "./dioramaLoader";
 import { clampToWalkable, findWalkPath } from "./isoNav";
 import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
-import type { DioramaManifest, LightingMood, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
+import type { DioramaManifest, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
 export const VIRTUAL_W = 640;
 export const VIRTUAL_H = 360;
@@ -18,6 +18,9 @@ export interface DioramaCallbacks {
   onUpgradeClick?: (upgrade: UpgradeSpec) => void;
   onClockTick?: (minuteOfDay: number, mood: LightingMood, phase: DayPhase) => void;
   onDayReadyToEnd?: () => void;
+  onSparkClick?: () => void;
+  onBugSwat?: () => void;
+  onVisitorClick?: (visitorId: string) => void;
 }
 
 export function moodForMinute(minuteOfDay: number): LightingMood {
@@ -41,12 +44,20 @@ export class DioramaApp {
   private readonly worldLayer = new Container();
   private readonly ambient = new AmbientEffects();
   private readonly bubbles = new TycoonBubbles();
+  private readonly interactiveFxLayer = new Container();
   private readonly barkLayer = new Container();
 
   private loaded: LoadedDiorama | null = null;
   private founder: CharacterActor | null = null;
   private employees = new Map<string, CharacterActor>();
   private npcs = new Map<string, CharacterActor>();
+  private visitor: CharacterActor | null = null;
+  private visitorDaySpawned = 0;
+  private currentDay = 1;
+  private currentScene: SceneId = "studio";
+  private studioTier: 1 | 2 = 1;
+  private sparkTimer = 0;
+  private activeSparkNode: Container | null = null;
   private keys = new Set<string>();
 
   private camX = VIRTUAL_W / 2;
@@ -138,12 +149,14 @@ export class DioramaApp {
     this.bubbles.layer.eventMode = "none";
     this.barkLayer.eventMode = "none";
     this.ambient.moodOverlay.eventMode = "none";
+    this.interactiveFxLayer.eventMode = "passive";
 
     this.cameraRoot.addChild(
       this.worldLayer,
       this.ambient.waterLayer,
       this.ambient.fxLayer,
       this.bubbles.layer,
+      this.interactiveFxLayer,
       this.barkLayer,
       this.ambient.moodOverlay,
     );
@@ -166,13 +179,49 @@ export class DioramaApp {
   }
 
   async loadTier(tier: 1 | 2): Promise<DioramaManifest> {
-    const slug = tier === 2 ? "tier2-studio-loft" : "tier1-seaside-studio";
-    if (this.loaded?.manifest.id === slug) return this.loaded.manifest;
+    this.studioTier = tier;
+    return this.loadScene("studio", tier);
+  }
+
+  getScene(): SceneId {
+    return this.currentScene;
+  }
+
+  setCurrentDay(day: number): void {
+    this.currentDay = day;
+  }
+
+  async loadScene(scene: SceneId, forceStudioTier?: 1 | 2): Promise<DioramaManifest> {
+    const tier = forceStudioTier ?? this.studioTier;
+    if (forceStudioTier) this.studioTier = forceStudioTier;
+    const slug =
+      scene === "town"
+        ? "kamakura-town"
+        : scene === "shrine"
+        ? "kamakura-shrine"
+        : scene === "expo"
+        ? "enoshima-expo"
+        : tier === 2
+        ? "tier2-studio-loft"
+        : "tier1-seaside-studio";
+
+    if (this.loaded?.manifest.id === slug) {
+      this.currentScene = scene;
+      this.audio.setScene(scene);
+      return this.loaded.manifest;
+    }
+
+    this.currentScene = scene;
+    this.audio.setScene(scene);
+    this.panOffsetX = 0;
+    this.panOffsetY = 0;
 
     this.worldLayer.removeChildren();
     this.barkLayer.removeChildren();
+    this.clearInteractiveSpark();
     this.employees.clear();
     this.npcs.clear();
+    this.visitor = null;
     this.bubbles.clear();
 
     const loaded = await loadDiorama(
@@ -185,13 +234,13 @@ export class DioramaApp {
         this.callbacks.onUpgradeClick?.(up);
       },
       () => {
-        this.petCat();
-        this.callbacks.onUpgradeClick?.({ id: "studio_cat", file: "", x: 0, y: 0, w: 0, h: 0, zY: 0 });
+        if (this.petCat()) {
+          this.callbacks.onUpgradeClick?.({ id: "studio_cat", file: "", x: 0, y: 0, w: 0, h: 0, zY: 0 });
+        }
       },
     );
     this.loaded = loaded;
 
-    // Click-to-walk on baseSprite ONLY (behind all pins, NPCs, employees, and Mikan's hitbox!)
     loaded.baseSprite.on("pointerdown", (ev) => {
       if (!this.loaded || !this.founder || this.modalPaused || this.dragMoved) return;
       this.panOffsetX = 0;
@@ -215,7 +264,7 @@ export class DioramaApp {
     this.founder.facing = "SW";
     this.worldLayer.addChild(this.founder.root);
 
-    // Spawn neighborhood seaside deck NPCs
+    // Spawn scene townsfolk NPCs
     for (const np of loaded.manifest.npcPatrols) {
       const actor = await CharacterActor.load(np.id, np.name, `./sprites/characters/${np.id}.png`, () => {
         if (this.founder) {
@@ -236,15 +285,17 @@ export class DioramaApp {
     this.camX = this.founder.x;
     this.camY = this.founder.y;
 
-    await this.syncHiredEmployees([...this.hiredIds]);
-    this.setOwnedUpgradeIds([...this.ownedUpgradeIds]);
-    this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan);
+    if (scene === "studio") {
+      await this.syncHiredEmployees([...this.hiredIds]);
+      this.setOwnedUpgradeIds([...this.ownedUpgradeIds]);
+      this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan);
+    }
     return loaded.manifest;
   }
 
   async syncHiredEmployees(ids: string[]): Promise<void> {
     this.hiredIds = new Set(ids);
-    if (!this.loaded) return;
+    if (!this.loaded || this.currentScene !== "studio") return;
 
     const spriteMap: Record<string, { file: string; name: string }> = {
       mira:     { file: "mina.png", name: "Mina" },
@@ -504,6 +555,105 @@ export class DioramaApp {
     this.bubbles.spawn(actor.x, actor.y - 42, "heart", "♥");
   }
 
+  clearInteractiveSpark(): void {
+    if (this.activeSparkNode) {
+      this.interactiveFxLayer.removeChild(this.activeSparkNode);
+      this.activeSparkNode.destroy({ children: true });
+      this.activeSparkNode = null;
+    }
+  }
+
+  spawnInteractiveMoment(kind: "spark" | "bug"): void {
+    if (this.currentScene !== "studio" || !this.loaded) return;
+    this.clearInteractiveSpark();
+    const actors = [...this.employees.values()];
+    const anchor = actors.length > 0 ? actors[Math.floor(Math.random() * actors.length)] : this.founder;
+    if (!anchor) return;
+
+    const node = new Container();
+    node.x = Math.round(anchor.x + 12);
+    node.y = Math.round(anchor.y - 46);
+    const isBug = kind === "bug";
+    const bg = new Graphics();
+    bg.roundRect(-14, -12, 28, 13, 4)
+      .fill({ color: isBug ? 0xa63232 : 0xf2c14e, alpha: 0.96 })
+      .stroke({ color: 0x2b1c12, width: 1 });
+    const txt = new Text({
+      text: isBug ? "Bug!" : "Idea!",
+      style: new TextStyle({
+        fontFamily: '"Courier New", monospace',
+        fontSize: 7,
+        fontWeight: "bold",
+        fill: isBug ? 0xfff8eb : 0x2b1c12,
+      }),
+    });
+    txt.resolution = 2;
+    txt.x = Math.round(-txt.width / 2);
+    txt.y = -10;
+    node.addChild(bg, txt);
+    node.eventMode = "static";
+    node.cursor = "pointer";
+    node.hitArea = new Rectangle(-18, -16, 36, 22);
+    node.on("pointerdown", (ev) => {
+      ev.stopPropagation();
+      const px = node.x;
+      const py = node.y;
+      this.clearInteractiveSpark();
+      if (isBug) {
+        this.bubbles.spawn(px, py, "code", "Swatted!");
+        this.callbacks.onBugSwat?.();
+      } else {
+        this.bubbles.spawn(px, py, "hype", "Spark! ★");
+        this.callbacks.onSparkClick?.();
+      }
+    });
+    this.interactiveFxLayer.addChild(node);
+    this.activeSparkNode = node;
+  }
+
+  async spawnAfternoonVisitor(forceVisitorId?: "aoi" | "kenji" | "mei"): Promise<string | null> {
+    if (this.currentScene !== "studio" || !this.loaded || this.visitor) return null;
+    const pool: Array<"aoi" | "kenji" | "mei"> = ["kenji", "aoi", "mei"];
+    const vid = forceVisitorId ?? pool[this.currentDay % pool.length];
+    const names: Record<string, string> = { aoi: "Aoi", kenji: "Kenji", mei: "Mei" };
+    const startPt: [number, number] = this.studioTier === 2 ? [178, 280] : [206, 214];
+    const targetPt: [number, number] = this.studioTier === 2 ? [250, 210] : [312, 226];
+    const actor = await CharacterActor.load(vid, names[vid], `./sprites/characters/${vid}.png`, () => {
+      if (this.founder) {
+        actor.faceToward(this.founder.x, this.founder.y);
+        this.founder.faceToward(actor.x, actor.y);
+      }
+      actor.setMiniCue(null);
+      this.audio.playUiClick();
+      this.callbacks.onVisitorClick?.(vid);
+    });
+    actor.setPosition(startPt[0], startPt[1]);
+    actor.setMiniCue("visit");
+    actor.setPath([targetPt], "NE", false, false);
+    this.visitor = actor;
+    this.worldLayer.addChild(actor.root);
+    this.barkLayer.addChild(actor.barkBox);
+    this.bubbles.spawn(targetPt[0], targetPt[1] - 42, "heart", `${names[vid]} visited!`, true);
+    return vid;
+  }
+
+  burstKoiFeed(): void {
+    this.audio.playKoiPlop();
+    this.bubbles.spawn(418, 240, "heart", "Koi ♥", true);
+    this.bubbles.spawn(438, 248, "design", "Splash!", true);
+  }
+
+  burstShrineBell(): void {
+    this.audio.playShrineBell();
+    if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 44, "hype", "Wish Made! ★", true);
+  }
+
+  burstExpoDemo(gameTitle: string): void {
+    this.audio.playCoin();
+    this.bubbles.spawn(430, 152, "hype", `Demo: ${gameTitle.slice(0, 14)}`, true);
+    this.bubbles.spawn(392, 166, "heart", "Fans ♥", true);
+  }
+
   burstBugSquash(): void {
     for (const emp of this.employees.values()) {
       this.bubbles.spawn(emp.x, emp.y - 40, "code", "Fixed!");
@@ -595,7 +745,7 @@ export class DioramaApp {
   }
 
   getTier(): 1 | 2 {
-    return this.loaded?.manifest.tier ?? 1;
+    return this.studioTier;
   }
 
   private tick(rawDt: number): void {
@@ -651,6 +801,37 @@ export class DioramaApp {
 
     for (const emp of this.employees.values()) emp.update(dt);
     for (const npc of this.npcs.values()) npc.update(dt);
+    if (this.visitor) this.visitor.update(dt);
+
+    // 2b. 15:00 Afternoon Veranda Visitor Drop-In (Day 2+ in Studio)
+    if (
+      this.currentScene === "studio" &&
+      this.currentDay >= 2 &&
+      this.minuteOfDay >= 900 &&
+      this.visitorDaySpawned !== this.currentDay &&
+      !this.visitor
+    ) {
+      this.visitorDaySpawned = this.currentDay;
+      void this.spawnAfternoonVisitor();
+    }
+
+    // 2c. Occasional clickable mid-day Inspiration Spark or Swattable Bug over active desks
+    if (this.activeSparkNode) {
+      this.activeSparkNode.y += Math.sin(performance.now() * 0.006) * 0.08;
+    } else if (
+      this.currentScene === "studio" &&
+      this.activeProjectWorking &&
+      !this.modalPaused &&
+      this.clockSpeed > 0 &&
+      this.currentPhase !== "lunch" &&
+      this.currentPhase !== "evening"
+    ) {
+      this.sparkTimer += dt;
+      if (this.sparkTimer >= 8.5) {
+        this.sparkTimer = 0;
+        this.spawnInteractiveMoment(this.activeBugsCount > 0 ? "bug" : "spark");
+      }
+    }
 
     // 3. Periodic Game Dev Tycoon floating bubbles during active work blocks
     if (this.activeProjectWorking && !this.modalPaused && this.clockSpeed > 0 && this.currentPhase !== "lunch" && this.currentPhase !== "evening") {

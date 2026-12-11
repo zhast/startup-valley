@@ -830,7 +830,8 @@
       "y": 212,
       "w": 46,
       "h": 30,
-      "zY": 232
+      "zY": 232,
+      "upgradeId": "standing_desk"
     },
     {
       "id": "retro_arcade",
@@ -839,7 +840,28 @@
       "y": 161,
       "w": 76,
       "h": 76,
-      "zY": 226
+      "zY": 226,
+      "upgradeId": "ring_light"
+    },
+    {
+      "id": "devkit_rig",
+      "file": "upgrades/devkit_rig.png",
+      "x": 194,
+      "y": 163,
+      "w": 48,
+      "h": 61,
+      "zY": 216,
+      "upgradeId": "second_monitor"
+    },
+    {
+      "id": "collector_shelf",
+      "file": "upgrades/collector_shelf.png",
+      "x": 559,
+      "y": 179,
+      "w": 27,
+      "h": 45,
+      "zY": 218,
+      "upgradeId": "checkout_page"
     }
   ]
 }

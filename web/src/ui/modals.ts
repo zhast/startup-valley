@@ -1,15 +1,21 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { StudioAudio } from "../engine/audio";
-import type { WeatherKind } from "../engine/types";
+import type { SceneId, WeatherKind } from "../engine/types";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import {
   contractClientName,
   displayProductName,
+  drawDailyOmikuji,
   eventDisplay,
   generateCozyStudioName,
+  getSavedEmaWish,
   getUnlockedKeepsakes,
   localizeReviewers,
+  rivalName,
   sanitizeText,
+  saveEmaWish,
+  staffName,
+  staffPortrait,
   TOPIC_THEME,
   topicName,
   TYPE_THEME,
@@ -445,5 +451,345 @@ export class StudioModals {
     };
     this.overlay.querySelector("#btn-trophy-close")!.addEventListener("click", closeFn);
     this.overlay.querySelector("#btn-trophy-done")!.addEventListener("click", closeFn);
+  }
+
+  showWorldMap(
+    currentScene: SceneId,
+    tier: 1 | 2,
+    studioName: string,
+    npcLocations: Record<SceneId, string[]>,
+    onTravel: (scene: SceneId) => void,
+  ): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const locations: Array<{ id: SceneId; icon: string; name: string; subtitle: string; desc: string }> = [
+      {
+        id: "studio",
+        icon: "🏠",
+        name: tier === 2 ? `${studioName} (Ocean Loft)` : `${studioName} (Seaside Cottage)`,
+        subtitle: "Home Studio · Desks & Veranda",
+        desc: "Build pixel games with your team, sip matcha on the cedar deck, and pet Mikan.",
+      },
+      {
+        id: "town",
+        icon: "🏮",
+        name: "Kamakura Coastal Lane",
+        subtitle: "Haru's Coffee · Enoshima Game Shop",
+        desc: "See your boxed cartridges in Aoi's storefront window, chat with Mei, and grab coastal coffee.",
+      },
+      {
+        id: "shrine",
+        icon: "⛩",
+        name: "Bamboo Hill Shrine & Koi Garden",
+        subtitle: "Torii Overlook · Omikuji · Koi Pond",
+        desc: "Ring the cedar bell, hang a launch wish ema, draw a daily fortune slip, and feed the koi.",
+      },
+      {
+        id: "expo",
+        icon: "🎪",
+        name: "Enoshima Lantern Pier Expo",
+        subtitle: "CRT Playtest Booths · Harbor Stage",
+        desc: "Showcase your shipped games on a glowing pier CRT and mingle with festival visitors.",
+      },
+    ];
+
+    this.overlay.innerHTML = `
+      <div class="modal-card wide" id="world-map-modal">
+        <div class="modal-header">
+          <div>
+            <h3>🗺 Kamakura Coastal Map</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">Walk or fast-travel across the Shonan coast · Live neighbor tracker</div>
+          </div>
+          <button class="drawer-close" id="btn-map-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="map-grid">
+            ${locations
+              .map((loc) => {
+                const isHere = loc.id === currentScene;
+                const npcs = npcLocations[loc.id] ?? [];
+                const chips = npcs
+                  .map(
+                    (id) =>
+                      `<span class="map-npc-chip"><img src="${staffPortrait(id)}" alt="${staffName(id)}" />${staffName(id)}</span>`,
+                  )
+                  .join("");
+                return `
+                  <div class="map-card ${isHere ? "current" : ""}" data-scene="${loc.id}">
+                    <div class="map-card-top">
+                      <div>
+                        <div class="map-card-title">${loc.icon} ${loc.name}</div>
+                        <div class="map-card-sub">${loc.subtitle}</div>
+                      </div>
+                      ${isHere ? `<span class="badge great">Here</span>` : ""}
+                    </div>
+                    <div class="map-card-desc">${loc.desc}</div>
+                    <div class="map-npc-row">${chips || `<span class="card-sub">Quiet sea breeze…</span>`}</div>
+                    <button class="action-btn ${isHere ? "soft" : "amber"} btn-travel-scene" data-scene="${loc.id}" ${isHere ? "disabled" : ""}>
+                      ${isHere ? "Currently Visiting" : `Travel to ${loc.name.split(" (")[0]} →`}
+                    </button>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    this.overlay.querySelector("#btn-map-close")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+    });
+    this.overlay.querySelectorAll<HTMLButtonElement>(".btn-travel-scene").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const target = btn.dataset.scene as SceneId;
+        this.audio.playUiClick();
+        this.close();
+        onTravel(target);
+      });
+    });
+  }
+
+  showGameShop(studioName: string, tycoon: any, onOpenResearch: () => void): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const history: any[] = tycoon?.history ?? [];
+    const rival = tycoon?.rival;
+    const shelfHtml =
+      history.length === 0
+        ? `<div class="card-sub">Aoi kept the front velvet stand warm for ${studioName}'s very first boxed release! Ship a game to see its pixel cartridge displayed here.</div>`
+        : `<div class="trophy-grid">${history
+            .slice(0, 6)
+            .map((p) => {
+              const title = displayProductName(p);
+              const sc = Number(p.review?.score ?? 0);
+              const url = renderBoxArtDataUrl({
+                topicId: p.topicId,
+                typeId: p.typeId,
+                title,
+                score: sc,
+                isSequel: Boolean(p.sequel?.isSequel),
+              });
+              return `
+                <div class="trophy-item">
+                  <span class="box-art-wrap ${isGoldBoxArt(sc) ? "gold-foil" : ""}">
+                    <img class="box-art-img" src="${url}" alt="${title}" />
+                  </span>
+                  <div class="trophy-item-title">${title}</div>
+                  <div class="trophy-item-sub">★ ${sc}/10 · ${fmtMoney(p.salesCents ?? 0)}</div>
+                </div>
+              `;
+            })
+            .join("")}</div>`;
+
+    this.overlay.innerHTML = `
+      <div class="modal-card wide" id="game-shop-modal">
+        <div class="modal-header">
+          <div>
+            <h3>🕹 Enoshima Indie Game Shop — Storefront Window</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">Curated by Aoi · Kamakura Coastal Lane</div>
+          </div>
+          <button class="drawer-close" id="btn-shop-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="shop-keeper-note">
+            <img src="${staffPortrait("aoi")}" alt="Aoi" />
+            <div>
+              <strong>Aoi says:</strong> "${
+                history.length > 0
+                  ? `Passersby keep stopping at the window to admire "${displayProductName(history[0])}"! Check out your pixel boxes under the spotlight.`
+                  : `Welcome to Enoshima Indie Games! Once ${studioName} ships its first title, I'll place your boxed cartridge right on the front CRT stand!`
+              }"
+            </div>
+          </div>
+          <div class="section-label">Your Featured Storefront Cartridges (${history.length})</div>
+          ${shelfHtml}
+          ${
+            rival
+              ? `<div class="tomorrow-box"><strong>Rival Shelf Watch:</strong> ${rivalName(rival.shop)} is promoting a <strong>${topicName(rival.topicId)}</strong> title this season (-10% demand if launched head-to-head).</div>`
+              : ""
+          }
+          <div class="btn-grid-2">
+            <button class="action-btn amber" id="btn-shop-research">Browse Research Lab (Board)</button>
+            <button class="action-btn soft" id="btn-shop-done">Step Back Outside</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    this.overlay.querySelector("#btn-shop-close")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+    });
+    this.overlay.querySelector("#btn-shop-done")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+    });
+    this.overlay.querySelector("#btn-shop-research")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+      onOpenResearch();
+    });
+  }
+
+  showShrineModal(
+    day: number,
+    favoredTopicNames: string[],
+    onRingBell: () => void,
+    onSaveWish: (wish: string) => void,
+  ): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const omikuji = drawDailyOmikuji(day, favoredTopicNames);
+    const savedWish = getSavedEmaWish();
+
+    this.overlay.innerHTML = `
+      <div class="modal-card" id="shrine-modal">
+        <div class="modal-header">
+          <div>
+            <h3>⛩ Bamboo Hill Shrine — Omikuji & Ema Board</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">Day ${day} · Quiet Kamakura Hillside Overlook</div>
+          </div>
+          <button class="drawer-close" id="btn-shrine-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="omikuji-slip">
+            <div class="omikuji-rank">${omikuji.rank}</div>
+            <div class="omikuji-omen">"${omikuji.omen}"</div>
+            <div class="omikuji-hint">✨ ${omikuji.hint}</div>
+          </div>
+          <div class="field-row">
+            <label for="inp-ema-wish">Hang a Wooden Ema Launch Wish</label>
+            <div class="title-input-wrap">
+              <input type="text" id="inp-ema-wish" maxlength="48" value="${savedWish.replace(/"/g, "&quot;")}" placeholder="May our next cozy pixel game earn 10/10!" />
+              <button type="button" class="action-btn compact amber" id="btn-save-ema">Hang Ema</button>
+            </div>
+          </div>
+          <div class="btn-grid-2">
+            <button class="action-btn amber" id="btn-ring-bell">🔔 Toss 5¥ & Ring Cedar Bell</button>
+            <button class="action-btn soft" id="btn-shrine-done">Bow & Return</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    this.overlay.querySelector("#btn-shrine-close")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+    });
+    this.overlay.querySelector("#btn-shrine-done")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+    });
+    this.overlay.querySelector("#btn-ring-bell")!.addEventListener("click", () => {
+      onRingBell();
+    });
+    this.overlay.querySelector("#btn-save-ema")!.addEventListener("click", () => {
+      const inp = this.overlay.querySelector<HTMLInputElement>("#inp-ema-wish")!;
+      const saved = saveEmaWish(inp.value);
+      inp.value = saved;
+      this.audio.playCoin();
+      onSaveWish(saved);
+    });
+  }
+
+  showExpoBooth(
+    tycoon: any,
+    cashCents: number,
+    onBookBooth: () => void,
+    onDemoGame: (title: string) => void,
+  ): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const history: any[] = tycoon?.history ?? [];
+    const expo = tycoon?.expo;
+    const booked = Boolean(expo?.booked);
+    const costCents = Number(expo?.costCents ?? 25000);
+    const canBook = Boolean(expo && !booked && cashCents >= costCents);
+
+    const demoGrid =
+      history.length === 0
+        ? `<div class="card-sub">Ship your first indie game to load its cartridge into the glowing Enoshima Pier CRT booth!</div>`
+        : `<div class="trophy-grid">${history
+            .slice(0, 6)
+            .map((p) => {
+              const title = displayProductName(p);
+              const sc = Number(p.review?.score ?? 0);
+              const url = renderBoxArtDataUrl({
+                topicId: p.topicId,
+                typeId: p.typeId,
+                title,
+                score: sc,
+                isSequel: Boolean(p.sequel?.isSequel),
+              });
+              return `
+                <div class="trophy-item">
+                  <span class="box-art-wrap ${isGoldBoxArt(sc) ? "gold-foil" : ""}">
+                    <img class="box-art-img" src="${url}" alt="${title}" />
+                  </span>
+                  <div class="trophy-item-title">${title}</div>
+                  <button class="action-btn compact amber btn-demo-crt" data-title="${title.replace(/"/g, "&quot;")}">Demo on CRT</button>
+                </div>
+              `;
+            })
+            .join("")}</div>`;
+
+    this.overlay.innerHTML = `
+      <div class="modal-card wide" id="expo-booth-modal">
+        <div class="modal-header">
+          <div>
+            <h3>🎪 Enoshima Pixel Expo — Pier CRT Showcase</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">
+              ${booked ? "Your lantern booth is BOOKED for this season (+4 Fans & festival hype!)" : `Reserve an official Expo Booth (${fmtMoney(costCents)}) or run an open pier CRT demo`}
+            </div>
+          </div>
+          <button class="drawer-close" id="btn-expo-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="section-label">Choose a Shipped Cartridge to Showcase on the Pier CRT</div>
+          ${demoGrid}
+          <div class="btn-grid-2">
+            <button class="action-btn ${booked ? "soft" : "amber"}" id="btn-expo-book" ${canBook ? "" : "disabled"}>
+              ${booked ? "✓ Season Expo Booth Booked" : `Book Official Expo Booth (${fmtMoney(costCents)})`}
+            </button>
+            <button class="action-btn soft" id="btn-expo-done">Return to Pier</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    this.overlay.querySelector("#btn-expo-close")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+    });
+    this.overlay.querySelector("#btn-expo-done")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+    });
+    this.overlay.querySelector("#btn-expo-book")!.addEventListener("click", () => {
+      this.audio.playUiClick();
+      this.close();
+      onBookBooth();
+    });
+    this.overlay.querySelectorAll<HTMLButtonElement>(".btn-demo-crt").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const title = btn.dataset.title || "Indie Demo";
+        this.close();
+        onDemoGame(title);
+      });
+    });
   }
 }

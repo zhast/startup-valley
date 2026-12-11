@@ -22,10 +22,49 @@ async function boot(): Promise<void> {
 
   const app = new DioramaApp({
     onStationClick: (st) => {
-      if (st.id === "seaside-deck") {
-        hud.openCharacterDialogue("haru");
-      } else {
-        hud.openDrawer(st.action);
+      switch (st.action) {
+        case "projects":
+        case "team":
+        case "upgrades":
+        case "story":
+          if (st.id === "seaside-deck") {
+            hud.openCharacterDialogue("haru");
+          } else {
+            hud.openDrawer(st.action);
+          }
+          break;
+        case "world_map":
+          hud.openWorldMap();
+          break;
+        case "town_coffee":
+          hud.openCharacterDialogue("haru");
+          break;
+        case "town_shop":
+          hud.openGameShop();
+          break;
+        case "town_shrine":
+        case "shrine_omikuji":
+          hud.openShrineModal();
+          break;
+        case "shrine_koi":
+          app.burstKoiFeed();
+          hud.toast("🎏 Fed the golden koi! Ripples shimmer across the Bamboo Hill pond.");
+          break;
+        case "shrine_bench":
+          app.focusActor("founder");
+          app.audio.playTeaPour();
+          hud.toast("🌊 Resting on the cedar overlook bench… Kamakura Bay looks peaceful today.");
+          break;
+        case "expo_booth":
+          hud.openExpoBooth();
+          break;
+        case "expo_stall":
+          app.audio.playTeaPour();
+          hud.toast("🍡 Hot taiyaki & iced matcha from the Enoshima pier stall! Team spirit lifted!");
+          break;
+        case "expo_stage":
+          hud.openCharacterDialogue("ren");
+          break;
       }
     },
     onCharacterClick: (charId) => {
@@ -38,6 +77,19 @@ async function boot(): Promise<void> {
         hud.openDrawer("projects");
       } else {
         hud.openDrawer("upgrades");
+      }
+    },
+    onSparkClick: () => {
+      hud.handleSparkClick();
+    },
+    onBugSwat: () => {
+      hud.handleBugSwat();
+    },
+    onVisitorClick: (visitorId) => {
+      if (visitorId === "aoi" || visitorId === "kenji" || visitorId === "mei") {
+        hud.openVisitorDilemma(visitorId);
+      } else {
+        hud.openCharacterDialogue(visitorId);
       }
     },
     onClockTick: (minuteOfDay, mood, phase) => {

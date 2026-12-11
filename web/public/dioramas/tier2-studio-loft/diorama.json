@@ -755,7 +755,8 @@
       "y": 132,
       "w": 35,
       "h": 56,
-      "zY": 198
+      "zY": 198,
+      "upgradeId": "ring_light"
     },
     {
       "id": "award_pedestal",
@@ -764,7 +765,18 @@
       "y": 188,
       "w": 36,
       "h": 42,
-      "zY": 236
+      "zY": 236,
+      "upgradeId": "checkout_page"
+    },
+    {
+      "id": "devkit_rig",
+      "file": "upgrades/devkit_rig.png",
+      "x": 410,
+      "y": 106,
+      "w": 28,
+      "h": 49,
+      "zY": 152,
+      "upgradeId": "second_monitor"
     }
   ]
 }

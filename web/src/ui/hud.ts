@@ -1,11 +1,12 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DayPhase, DioramaApp } from "../engine/dioramaApp";
-import type { LightingMood, SeasonId, WeatherKind } from "../engine/types";
+import type { LightingMood, SceneId, SeasonId, WeatherKind } from "../engine/types";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import { PortraitDialogueBox } from "./dialogueBox";
 import {
   buildCharacterDialogue,
   buildMorningMail,
+  buildVisitorDilemma,
   clearStudioLocalMeta,
   consumeHeartMilestone,
   contractClientName,
@@ -14,6 +15,7 @@ import {
   generateCozyGameTitle,
   getFriendship,
   getLastReadMailDay,
+  getNpcSceneLocations,
   getSavedStudioName,
   markMailRead,
   officeBlurb,
@@ -109,6 +111,7 @@ export class StudioHud {
   private moodBtn!: HTMLButtonElement;
   private audioBtn!: HTMLButtonElement;
   private mailBtn!: HTMLButtonElement;
+  private mapBtn!: HTMLButtonElement;
   private endDayBtn!: HTMLButtonElement;
   private avatarDockEl!: HTMLElement;
   private tickerEl!: HTMLElement;
@@ -116,6 +119,7 @@ export class StudioHud {
   private drawerTitleEl!: HTMLElement;
   private drawerBodyEl!: HTMLElement;
   private toastEl!: HTMLElement;
+  private sceneFadeEl!: HTMLElement;
 
   constructor(root: HTMLElement, app: DioramaApp, worker: OfflineWorkerClient) {
     this.root = root;
@@ -145,10 +149,12 @@ export class StudioHud {
             <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
             <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${this.app.audio.isMuted() ? "🔇" : "🔊"}</button>
             <button class="hud-btn" id="btn-mail" title="Read Morning Studio Mail" style="display:none">✉ Mail</button>
+            <button class="hud-btn" id="btn-map" title="Kamakura World Map (M)">🗺 Map</button>
             <button class="hud-btn primary" id="btn-end-day">End Day</button>
             <button class="hud-btn teal" id="btn-studio">Studio</button>
           </div>
         </div>
+        <div class="scene-fade" id="scene-fade"></div>
         <div class="hud-bottom-left" id="avatar-dock"></div>
         <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
         <button class="photo-mode-pill" id="btn-exit-photo">📷 Photo Mode — Press P or click to show HUD</button>
@@ -178,6 +184,7 @@ export class StudioHud {
     this.moodBtn = this.root.querySelector("#btn-mood")!;
     this.audioBtn = this.root.querySelector("#btn-audio")!;
     this.mailBtn = this.root.querySelector("#btn-mail")!;
+    this.mapBtn = this.root.querySelector("#btn-map")!;
     this.endDayBtn = this.root.querySelector("#btn-end-day")!;
     this.avatarDockEl = this.root.querySelector("#avatar-dock")!;
     this.tickerEl = this.root.querySelector("#launch-ticker")!;
@@ -185,6 +192,7 @@ export class StudioHud {
     this.drawerTitleEl = this.root.querySelector("#drawer-title")!;
     this.drawerBodyEl = this.root.querySelector("#drawer-body")!;
     this.toastEl = this.root.querySelector("#hud-toast")!;
+    this.sceneFadeEl = this.root.querySelector("#scene-fade")!;
 
     this.speedBtn.addEventListener("click", () => {
       this.app.audio.playUiClick();
@@ -220,6 +228,10 @@ export class StudioHud {
       markMailRead(mail.day);
       this.mailBtn.classList.remove("mail-unread");
       this.modals.showMorningMail(mail);
+    });
+
+    this.mapBtn.addEventListener("click", () => {
+      this.openWorldMap();
     });
 
     this.tickerEl.addEventListener("click", () => {
@@ -262,6 +274,8 @@ export class StudioHud {
         this.app.audio.playUiClick();
       } else if (k === "p") {
         this.togglePhotoMode(!this.photoMode);
+      } else if (k === "m") {
+        this.openWorldMap();
       } else if (k === "1") {
         this.openDrawer("projects");
       } else if (k === "2") {
@@ -273,6 +287,10 @@ export class StudioHud {
       } else if (k === "escape") {
         if (this.photoMode) this.togglePhotoMode(false);
         else if (this.drawerOpen) this.toggleDrawer(false);
+        else {
+          this.modals.close();
+          this.dialogue.close();
+        }
       }
     });
   }
@@ -377,6 +395,7 @@ export class StudioHud {
     const season = (tycoon?.calendar?.season ?? "spring") as SeasonId;
     const weather = weatherForDay(Number(clock.day ?? 1), season);
     this.app.setSeasonAndWeather(season, weather);
+    this.app.setCurrentDay(Number(clock.day ?? 1));
 
     if (resetDayClock) {
       this.endDayBtn.classList.remove("pulse");
@@ -557,11 +576,158 @@ export class StudioHud {
     this.dialogue.open({
       charId,
       text,
+      beats: milestone?.beats,
       hearts: record.hearts,
       heartGained,
       milestoneLevel: milestone?.level ?? null,
       actions,
     });
+  }
+
+  async travelToScene(scene: SceneId): Promise<void> {
+    if (scene === this.app.getScene()) return;
+    this.dialogue.close();
+    this.toggleDrawer(false);
+    this.sceneFadeEl.classList.add("active");
+    await new Promise((r) => window.setTimeout(r, 210));
+    await this.app.loadScene(scene);
+    this.refreshChrome();
+    this.sceneFadeEl.classList.remove("active");
+    const names: Record<SceneId, string> = {
+      studio: this.app.getTier() === 2 ? `${this.studioName} (Ocean Loft)` : `${this.studioName} (Seaside Studio)`,
+      town: "Kamakura Coastal Lane",
+      shrine: "Bamboo Hill Shrine & Koi Garden",
+      expo: "Enoshima Lantern Pier Expo",
+    };
+    this.toast(`Arrived at ${names[scene]}.`);
+  }
+
+  openWorldMap(): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const hiredIds = (this.state?.employees ?? []).map((e: any) => e.id);
+    const locations = getNpcSceneLocations(
+      this.app.getMinuteOfDay(),
+      hiredIds,
+      Boolean(tycoon?.expo?.booked),
+    );
+    this.modals.showWorldMap(
+      this.app.getScene(),
+      this.app.getTier(),
+      this.studioName,
+      locations,
+      (scene) => void this.travelToScene(scene),
+    );
+  }
+
+  openGameShop(): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    this.modals.showGameShop(this.studioName, tycoon, () => this.openDrawer("story"));
+  }
+
+  openShrineModal(): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const day = Number(this.state?.clock?.day ?? 1);
+    const favoredIds: string[] = tycoon?.calendar?.favoredTopics ?? [];
+    const favoredNames = favoredIds.map((id) => topicName(id));
+    this.modals.showShrineModal(
+      day,
+      favoredNames,
+      () => {
+        this.app.burstShrineBell();
+        this.toast("🔔 The cedar shrine bell resonates softly over Kamakura Bay!");
+      },
+      (wish) => {
+        this.toast(`🪵 Hung your ema launch wish: "${wish}"`);
+      },
+    );
+  }
+
+  openExpoBooth(): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
+    this.modals.showExpoBooth(
+      tycoon,
+      cashCents,
+      () =>
+        void this.runAction(
+          () => this.worker.bookBooth(),
+          "Booked your Enoshima Pixel Expo lantern booth! (+4 Fans)",
+        ),
+      (title) => {
+        this.app.burstExpoDemo(title);
+        this.toast(`🎪 Demoing "${title}" on the Enoshima Pier CRT! Visitors are gathering!`);
+      },
+    );
+  }
+
+  openVisitorDilemma(visitorId: "aoi" | "kenji" | "mei"): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const dev = tycoon?.developing ?? null;
+    const day = Number(this.state?.clock?.day ?? 1);
+    const dilemma = buildVisitorDilemma(visitorId, this.studioName, dev ? displayProductName(dev) : null);
+    const rec = getFriendship(visitorId);
+
+    const resolveChoice = (reply: string, toastMsg: string) => {
+      const gained = recordFriendlyChat(visitorId, day + 5000, 1);
+      this.app.spawnHeartAt(visitorId);
+      this.app.audio.playCoin();
+      this.dialogue.open({
+        charId: visitorId,
+        text: reply,
+        hearts: gained.record.hearts,
+        heartGained: gained.heartGained,
+        actions: [
+          {
+            label: "Thanks for stopping by!",
+            variant: "primary",
+            onClick: () => {
+              this.dialogue.close();
+              this.toast(toastMsg);
+            },
+          },
+        ],
+      });
+    };
+
+    this.toggleDrawer(false);
+    this.hudLayerEl.classList.add("dialogue-open");
+    this.dialogue.open({
+      charId: visitorId,
+      text: dilemma.prompt,
+      hearts: rec.hearts,
+      actions: [
+        {
+          label: dilemma.choiceA.label,
+          variant: "amber",
+          onClick: () => resolveChoice(dilemma.choiceA.reply, dilemma.choiceA.toast),
+        },
+        {
+          label: dilemma.choiceB.label,
+          variant: "soft",
+          onClick: () => resolveChoice(dilemma.choiceB.reply, dilemma.choiceB.toast),
+        },
+      ],
+    });
+  }
+
+  handleSparkClick(): void {
+    const dev = this.state?.journey?.tycoon?.developing;
+    const name = dev ? `"${displayProductName(dev)}"` : "your project";
+    this.toast(`💡 Studio Inspiration Spark! Tip: Check Day Focus or Run Playtest on ${name}!`);
+  }
+
+  handleBugSwat(): void {
+    const dev = this.state?.journey?.tycoon?.developing;
+    const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
+    if (dev && bugsRem > 0 && !dev.bugs?.fixing) {
+      void this.runAction(
+        () => this.worker.fixBugs(),
+        "🐞 Swatted! Team armed Squash Bugs for today's sprint!",
+      );
+    } else {
+      this.toast("🐞 Bug spotted! Open Projects to check build polish before shipping.");
+      this.openDrawer("projects");
+    }
   }
 
   private renderTopBar(clock: any, company: any, tycoon: any, hiredIds: string[]): void {
@@ -575,7 +741,17 @@ export class StudioHud {
     const sIcon = SEASON_ICON[season] ?? "🌸";
     const wIcon = this.app.getWeather() === "rain" ? "🌧" : this.app.getWeather() === "sunny" ? "☀" : "🍃";
     const calShort = cal ? `${cal.seasonName} ${cal.dayOfSeason} · Y${cal.year}` : `Spring ${clock.day ?? 1}`;
-    const tierTxt = this.app.getTier() === 2 ? "Ocean Loft" : "Seaside Studio";
+    const sceneId = this.app.getScene();
+    const tierTxt =
+      sceneId === "town"
+        ? "Coastal Lane"
+        : sceneId === "shrine"
+        ? "Shrine Hill"
+        : sceneId === "expo"
+        ? "Expo Pier"
+        : this.app.getTier() === 2
+        ? "Ocean Loft"
+        : "Seaside Studio";
 
     this.topStatsEl.innerHTML = `
       <span class="hud-stat"><span class="lbl">Day</span><span class="val">${clock.day ?? 1}</span></span>

@@ -29,6 +29,7 @@ export class CharacterActor {
   private readonly cuePin = new Container();
   private readonly hoverTag = new Container();
   private frames: Texture[][] = [];
+  private seatedFrames: Texture[][] = [];
 
   x = 0;
   y = 0;
@@ -50,10 +51,11 @@ export class CharacterActor {
   private patrolIdx = 0;
   private patrolPause = 0;
 
-  private constructor(id: string, name: string, frames: Texture[][], onClick?: () => void) {
+  private constructor(id: string, name: string, frames: Texture[][], seatedFrames: Texture[][], onClick?: () => void) {
     this.id = id;
     this.name = name;
     this.frames = frames;
+    this.seatedFrames = seatedFrames;
     this.blinkOffset = (id.charCodeAt(0) * 0.73) % 4.0;
 
     // Soft translucent elliptical contact shadow right beneath feet
@@ -108,18 +110,27 @@ export class CharacterActor {
     const baseTex = await Assets.load<Texture>(spriteUrl);
     baseTex.source.scaleMode = "nearest";
     const frames: Texture[][] = [];
+    const seatedFrames: Texture[][] = [];
     for (let r = 0; r < 4; r++) {
       const row: Texture[] = [];
+      const sRow: Texture[] = [];
       for (let c = 0; c < 6; c++) {
         const t = new Texture({
           source: baseTex.source,
           frame: new Rectangle(c * CELL_W, r * CELL_H, CELL_W, CELL_H),
         });
+        // True seated desk pose: cleanly crops lower standing legs so character sits naturally in desk chair!
+        const st = new Texture({
+          source: baseTex.source,
+          frame: new Rectangle(c * CELL_W, r * CELL_H, CELL_W, 34),
+        });
         row.push(t);
+        sRow.push(st);
       }
       frames.push(row);
+      seatedFrames.push(sRow);
     }
-    return new CharacterActor(id, name, frames, onClick);
+    return new CharacterActor(id, name, frames, seatedFrames, onClick);
   }
 
   setSeated(isSeated: boolean): void {
@@ -163,20 +174,23 @@ export class CharacterActor {
     this.speed = 30;
   }
 
-  setMiniCue(symbol: "code" | "tea" | "bug" | null, accent = 0x3b7a75): void {
+  setMiniCue(symbol: "code" | "tea" | "bug" | "visit" | null, accent = 0x3b7a75): void {
     this.cuePin.removeChildren();
     if (!symbol) {
       this.cuePin.visible = false;
       return;
     }
     const bg = new Graphics();
-    bg.roundRect(-7, -10, 14, 10, 2).fill({ color: 0xfff8eb, alpha: 0.94 }).stroke({ color: 0x3a2618, width: 1 });
+    const bgCol = symbol === "visit" ? 0xf7d47c : 0xfff8eb;
+    bg.roundRect(-7, -10, 14, 10, 2).fill({ color: bgCol, alpha: 0.96 }).stroke({ color: 0x3a2618, width: 1 });
     bg.poly([-2, 0, 2, 0, 0, 2]).fill({ color: 0x3a2618 });
     const icon = new Graphics();
     if (symbol === "bug") {
       icon.circle(0, -5, 2.6).fill({ color: 0xb83232 });
     } else if (symbol === "tea") {
       icon.rect(-3, -7, 5, 4).rect(2, -6, 2, 2).fill({ color: 0x5c8c4a });
+    } else if (symbol === "visit") {
+      icon.rect(-1, -9, 2, 4).rect(-1, -4, 2, 2).fill({ color: 0x6b2c0c });
     } else {
       icon.rect(-4, -8, 3, 1).rect(-4, -6, 5, 1).rect(-4, -4, 4, 1).fill({ color: accent, alpha: 0.95 });
     }
@@ -278,23 +292,30 @@ export class CharacterActor {
     }
 
     const row = ROW_INDEX[this.facing];
-    const seatDrop = this.seated ? 4 : 0;
-    const seatScaleY = this.seated ? 0.88 : 1.0;
-    this.sprite.scale.set(1.0, seatScaleY);
+    this.sprite.scale.set(1.0, 1.0);
     if (moving) {
-      this.sprite.scale.set(1.0, 1.0);
+      this.sprite.anchor.set(0.5, 45 / CELL_H);
       const col = 2 + (Math.floor(this.animTime * 7.5) % 4);
       this.sprite.texture = this.frames[row][col];
       this.sprite.y = 0;
+    } else if (this.seated) {
+      // True seated upper-body sprite tucked cleanly into the desk chair
+      this.sprite.anchor.set(0.5, 1.0);
+      const cycle = this.working ? Math.floor(this.animTime * 5.0) % 2 : 0;
+      const col = this.working ? (cycle === 0 ? 0 : 1) : ((this.animTime + this.blinkOffset) % 3.6 > 3.44 ? 1 : 0);
+      this.sprite.texture = this.seatedFrames[row][col];
+      this.sprite.y = -4 + (this.working && cycle === 1 ? -1 : 0);
     } else if (this.working) {
+      this.sprite.anchor.set(0.5, 45 / CELL_H);
       const cycle = Math.floor(this.animTime * 5.0) % 2;
       this.sprite.texture = this.frames[row][cycle === 0 ? 0 : 1];
-      this.sprite.y = seatDrop + (cycle === 0 ? 0 : -1);
+      this.sprite.y = cycle === 0 ? 0 : -1;
     } else {
+      this.sprite.anchor.set(0.5, 45 / CELL_H);
       const t = (this.animTime + this.blinkOffset) % 3.6;
       const col = t > 3.44 ? 1 : 0;
       this.sprite.texture = this.frames[row][col];
-      this.sprite.y = seatDrop;
+      this.sprite.y = 0;
     }
 
     if (this.cuePin.visible) {
