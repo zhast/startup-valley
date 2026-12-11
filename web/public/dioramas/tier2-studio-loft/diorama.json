@@ -10,8 +10,8 @@
     "y": 212
   },
   "founderSeat": {
-    "x": 294,
-    "y": 170,
+    "x": 300,
+    "y": 162,
     "facing": "NW"
   },
   "doorwayWaypoint": [
@@ -178,12 +178,12 @@
       "role": "Coffee Roaster",
       "points": [
         [
-          192,
-          180
+          240,
+          194
         ],
         [
-          244,
-          206
+          272,
+          210
         ]
       ],
       "barks": [
@@ -755,7 +755,7 @@
       "y": 132,
       "w": 35,
       "h": 56,
-      "zY": 198,
+      "zY": 186,
       "upgradeId": "ring_light"
     },
     {

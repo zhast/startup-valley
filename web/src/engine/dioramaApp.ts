@@ -697,6 +697,7 @@ export class DioramaApp {
   setMood(mood: LightingMood, isManual = true): void {
     if (isManual) this.manualMoodOverride = true;
     this.ambient.setMood(mood, VIRTUAL_W, VIRTUAL_H);
+    this.callbacks.onClockTick?.(Math.floor(this.minuteOfDay), this.ambient.getMood(), this.currentPhase);
   }
 
   getMood(): LightingMood {

@@ -611,7 +611,7 @@ export class StudioModals {
           ${shelfHtml}
           ${
             rival
-              ? `<div class="tomorrow-box"><strong>Rival Shelf Watch:</strong> ${rivalName(rival.shop)} is promoting a <strong>${topicName(rival.topicId)}</strong> title this season (-10% demand if launched head-to-head).</div>`
+              ? `<div class="tomorrow-box"><div><strong>Rival Shelf Watch:</strong> ${rivalName(rival.shop)} is promoting a <strong>${topicName(rival.topicId)}</strong> title this season (-10% demand if launched head-to-head).</div></div>`
               : ""
           }
           <div class="btn-grid-2">

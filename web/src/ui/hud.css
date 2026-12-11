@@ -1356,6 +1356,14 @@ html, body {
 .combo-cell-bad   { background: #fae2e0; color: #8a2626; font-weight: 700; }
 .combo-cell-unk   { background: #fbf6eb; color: #b5a184; }
 
+@media (max-width: 960px) {
+  .hud-toast {
+    bottom: 84px;
+    max-width: min(440px, calc(100vw - 32px));
+    text-align: center;
+  }
+}
+
 .keepsake-chip {
   display: inline-flex;
   align-items: center;
