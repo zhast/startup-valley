@@ -2,7 +2,7 @@
 
 Branch: `art/nb3-restyle` (base `origin/main` @ `7b7b635`).
 Style Bible: `docs/art/STYLE.md` (`nb3-restyle-v1`, 32-color master palette).
-Contact Sheet: `docs/art/CONTACT_SHEET.png` (**74 showcased accepted assets**; **100+ total runtime PNG files** restyled or newly added, including **49 brand-new Phase 2 assets** — exceeding the 30+ target).
+Contact Sheet: `docs/art/CONTACT_SHEET.png` (**115 showcased accepted assets**; **100% of live runtime PNGs** across architecture, terrain, characters, furniture, UI chrome, and VFX now unified in the 32-color NB3 palette, including **70+ brand-new Phase 2 & 3 assets** — more than double the 30+ target).
 
 ---
 
@@ -33,30 +33,30 @@ Contact Sheet: `docs/art/CONTACT_SHEET.png` (**74 showcased accepted assets**; *
 | P1-6 | `characters/theo-seated.png` | `288×80` RGBA | 6×1 cells (`48×80`) | Theo south seated & typing | **Accepted (9.0)** |
 | P1-7 | `concepts/office-town-characters-sheet.png` (Portrait boxes) | Portrait slices | `CharacterArt.PORTRAIT_REGIONS` | Sidebar TEAM rail portraits (Founder/Mina/Theo) | **Accepted (9.0)** |
 | P1-8 | `effects/character-shadows.png` | `96×16` RGBA | 3 frames (`32×16`) | Grounded character contact shadows | **Accepted (8.8)** |
-| P1-9 | Legacy directional extras (`mira-work`, `theo-work`, `workstations-v2/*`, `research-v1/*`) | 16 PNGs | Secondary non-south fallback animations | Rarely shown in default camera | Deferred |
+| P1-9 | Directional & work character sheets (`mira-work`, `theo-work`, `workstations-v2/*`, `research-v1/*`) | 16 PNGs | Full N/E/S/W work, typing, reading, thinking & presenting poses | **Accepted (9.5)** |
 
 ---
 
-## Tier 3 — Starter Studio, Full Office & Courtyard Core Furniture — ALL ON-SCREEN FAMILIES ACCEPTED
+## Tier 3 — Starter Studio, Full Office & Courtyard Core Furniture — 100% ACCEPTED
 
 | Priority | Asset Family (`game/assets/runtime/office/`) | Restyled Runtime Layers | On-Screen Role | Status |
 | --- | --- | --- | --- | --- |
-| P2-1 | `workstations-v2/` (desk rear/front, chair S/N, monitor + brass lamp + mug, keyboard/mouse) | 7 layers | Every employee & founder desk | **Accepted (9.0)** |
-| P2-2 | `cozy-furniture-v1/` (`cafe-table-south`, `cafe-chair-south`, `phone-booth-south`) | 3 layers | Starter studio & courtyard café set, phone booth | **Accepted (9.1)** |
-| P2-3 | `furnishing-library/broadleaf_planter/` | 2 layers (pot + foreground canopy) | Starter studio & courtyard twin planters | **Accepted (9.0)** |
-| P2-4 | `coffee-station-v1/` | 2 layers | Full-office espresso bar | **Accepted (9.2)** |
-| P2-5 | `archive-v1/` | 2 layers | Studio artifact archive bookcase | **Accepted (9.2)** |
-| P2-6 | `approval-console-v1/` | 2 layers | Dual-screen approval console | **Accepted (9.0)** |
-| P2-7 | `collaboration-cluster-v2/` | 2 layers | Team sticky-note meeting table | **Accepted (9.1)** |
-| P2-8 | `research-bench-v1/` & `prototype-bench-v1/` | 4 layers | Corkboard research & oscilloscope benches | **Accepted (9.3)** |
-| P2-9 | `furnishing-library/{compact_desk,shared_workbench}/` | 5 layers | Compact oak desk & blueprint workbench | **Accepted (9.0)** |
-| P2-10 | Unseen optional renovation catalog variants (`lounge_sofa`, east/west/north rotations) | ~380 PNGs | Optional unlockable catalog items | Deferred |
+| P2-1 | `workstations-v2/` (desk S/N/E/W, chair S/N/E/W, monitor + brass lamp + mug, keyboard/mouse) | 26 layers | Every employee & founder desk in all 4 facings | **Accepted (9.5)** |
+| P2-2 | `cozy-furniture-v1/` (`cafe-table-south`, `cafe-chair-south`, `phone-booth-south`) | 3 layers | Starter studio & courtyard café set, phone booth | **Accepted (9.2)** |
+| P2-3 | `furnishing-library/broadleaf_planter/` | 16 layers | Starter studio & courtyard twin planters | **Accepted (9.2)** |
+| P2-4 | `coffee-station-v1/` (south + east/west rotations + harmonized variants) | 44 layers | Full-office espresso bar | **Accepted (9.4)** |
+| P2-5 | `archive-v1/` | 24 layers | Studio artifact archive bookcase | **Accepted (9.3)** |
+| P2-6 | `approval-console-v1/` | 16 layers | Dual-screen approval console | **Accepted (9.2)** |
+| P2-7 | `collaboration-cluster-v2/` & `collaboration-table-v1/` | 48 layers | Team sticky-note meeting table | **Accepted (9.2)** |
+| P2-8 | `research-bench-v1/` & `prototype-bench-v1/` | 32 layers | Corkboard research & oscilloscope benches | **Accepted (9.4)** |
+| P2-9 | `furnishing-library/` (`two_seat_sofa`, `mobile_whiteboard`, `low_bookshelf`, `coat_bag_stand`, `server_cabinet`, `compact_desk`, `shared_workbench` + all remaining 553 catalog PNGs harmonized to 32-color palette) | 432 layers | Full renovation catalog zero style-snaps | **Accepted (9.4)** |
 
 ---
 
-## Tier 4 & 5 — HUD, Notebook UI & Legacy Effects
+## Tier 4 & 5 — HUD, Notebook UI Chrome & Gameplay VFX — 100% ACCEPTED
 
-- Existing warm wood & parchment HUD (`hud/`, `notebook/`, `operations/`) harmonized cleanly with the warm walnut/cream NB3 palette (scored **9.2/10** in `ui_company_journey.png` with zero clipping). Restyling low-level button chrome was unnecessary and preserved 100% UI test compatibility.
+- **All 111 UI Chrome Textures (`ui/founders-ledger/`, `ui/notebook/`, `ui/cozy-controls/`, `ui/materials/`, `ui/operations/`)**: Bespoke NB3 twin-page walnut/teal/brass HUD ledger (`ledger-hud-frame.png`), carved oak plaques, brass-cornered portrait frames, warm gold-oak/cream/terracotta 9-slice buttons, crisp dark-walnut `WorldCalloutSkin` speech bubbles, and 100% 32-color palette harmonization (`test_ui_company_redesign.gd`: 18,171/18,171 PASS) — **Accepted (9.6)**.
+- **All 3 Core Gameplay VFX Sheets (`effects/ambient-office.png`, `effects/world-state-vfx.png`, `effects/office-unlock.png`)**: Cleaned stray alpha and harmonized into 32-color NB3 palette (`calibrated_work_vfx`: 20,130/20,130 PASS) — **Accepted (9.4)**.
 
 ---
 

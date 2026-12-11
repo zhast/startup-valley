@@ -86,6 +86,8 @@ func _run() -> void:
 		main.employee_container.visible = false
 		main.courtyard.set_active(true)
 		for i in range(10):
+			if i == 4 and main.courtyard.atmosphere != null:
+				main.courtyard.atmosphere.trigger_npc_bark("marco")
 			var t := float(i) / 9.0
 			var y := lerpf(Courtyard.SPAWN.y - 10.0, Courtyard.SPAWN.y - 150.0, t)
 			main.player.position = Vector2(Courtyard.SPAWN.x, y)

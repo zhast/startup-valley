@@ -2,7 +2,8 @@ class_name RestyleAtmosphere
 extends Node2D
 ## Adds layered depth (woven rugs, foreground Y-sort occluders, lush plants/trees,
 ## cozy studio/town props, exterior cottage eaves, koi pond, organic terrain details,
-## animated 8-dir ambient neighbors, and 4-frame ambient animations) to Startup Valley.
+## lightweight obstacle collisions, animated 8-dir ambient neighbors with clickable
+## cozy barks, and 4-frame ambient animations) to Startup Valley.
 
 const RUG_TEAL: Texture2D = preload("res://assets/runtime/office/restyle-props/rug-teal-woven.png")
 const RUG_RUNNER: Texture2D = preload("res://assets/runtime/office/restyle-props/rug-warm-runner.png")
@@ -64,6 +65,58 @@ const ANIM_LANTERN: Texture2D = preload("res://assets/runtime/effects/ambient/la
 const ANIM_MOTES: Texture2D = preload("res://assets/runtime/effects/ambient/sun-motes-anim.png")
 const ANIM_POND: Texture2D = preload("res://assets/runtime/effects/ambient/pond-shimmer-anim.png")
 
+const NPC_BARKS: Dictionary = {
+	"kenji": [
+		"Kenji: Server rack's purring—zero flaky builds today.",
+		"Kenji: Migrated the studio ledger to SQLite. So snappy.",
+		"Kenji: Ship small, test twice, grab espresso."
+	],
+	"priya": [
+		"Priya: Runway looks cozy—even with the fancy roast.",
+		"Priya: Every TownSquare launch starts with a tidy checklist.",
+		"Priya: Cash flow is green and the studio cat approves."
+	],
+	"sora": [
+		"Sora: Comparing three sage greens for our release banner.",
+		"Sora: Handcrafted pixels beat corporate templates every time.",
+		"Sora: Morning light through these windows is chef's kiss."
+	],
+	"marco": [
+		"Marco: Fresh pour-over waiting whenever your team ships!",
+		"Marco: Koi pond's calm today—good omen for release week.",
+		"Marco: Saved the sunny bistro table for your break."
+	],
+	"elena": [
+		"Elena: My indie shop down the lane just crossed 100 fans!",
+		"Elena: Love what you did with the new cottage shingles.",
+		"Elena: Nothing beats a courtyard stroll after squashing a bug."
+	],
+	"devon": [
+		"Devon: Delivered three crates of merch across TownSquare!",
+		"Devon: Check the noticeboard—village market day is soon.",
+		"Devon: Fastest courier this side of the wooden footbridge."
+	]
+}
+
+class NpcBarkBubble extends Node2D:
+	var text: String = ""
+	var box_size: Vector2 = Vector2(180, 28)
+
+	func set_bark(line: String) -> void:
+		text = line
+		var font := GameFonts.BODY
+		var sz := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, GameFonts.BODY_META)
+		box_size = Vector2(clampf(sz.x + 22.0, 96.0, 320.0), 30.0)
+		queue_redraw()
+
+	func _draw() -> void:
+		if text.is_empty(): return
+		var rect := Rect2(Vector2(-box_size.x * 0.5, -box_size.y - 10.0), box_size)
+		WorldCalloutSkin.draw(self, rect, Vector2(0, 6))
+		var font := GameFonts.BODY
+		var baseline_y := rect.position.y + floorf((rect.size.y - font.get_height(GameFonts.BODY_META)) * 0.5) + ceilf(font.get_ascent(GameFonts.BODY_META)) - 1.0
+		draw_string(font, Vector2(rect.position.x + 10.0, baseline_y), text, HORIZONTAL_ALIGNMENT_LEFT, rect.size.x - 20.0, GameFonts.BODY_META, CozyUI.INK)
+
 var _animated: Array[Dictionary] = []
 var _npcs: Array[Dictionary] = []
 var _elapsed: float = 0.0
@@ -89,6 +142,38 @@ func configure_courtyard() -> void:
 	clear_decor()
 	_build_courtyard()
 
+func trigger_npc_bark(npc_id: String) -> String:
+	for npc: Dictionary in _npcs:
+		if str(npc.get("id", "")) == npc_id:
+			var lines: Array = NPC_BARKS.get(npc_id, [])
+			if lines.is_empty(): return ""
+			var idx: int = int(npc.get("bark_idx", 0)) % lines.size()
+			var line := str(lines[idx])
+			npc["bark_idx"] = (idx + 1) % lines.size()
+			npc["bark_timer"] = 3.8
+			npc["facing_row"] = 0
+			var bubble := npc.get("bubble") as NpcBarkBubble
+			if bubble != null:
+				bubble.set_bark(line)
+				bubble.visible = true
+			return line
+	return ""
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not is_visible_in_tree(): return
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.button_index == MOUSE_BUTTON_LEFT and mb.pressed:
+			var world_pt := get_global_mouse_position()
+			for npc: Dictionary in _npcs:
+				var holder := npc["holder"] as Node2D
+				if holder == null: continue
+				var center := holder.global_position + Vector2(0, -30)
+				if center.distance_to(world_pt) <= 28.0:
+					trigger_npc_bark(str(npc.get("id", "")))
+					get_viewport().set_input_as_handled()
+					return
+
 func _process(delta: float) -> void:
 	_elapsed += delta
 	for item: Dictionary in _animated:
@@ -105,11 +190,19 @@ func _process(delta: float) -> void:
 		var holder := npc["holder"] as Node2D
 		var sprite := npc["sprite"] as Sprite2D
 		if holder == null or sprite == null: continue
+		var bark_timer := float(npc.get("bark_timer", 0.0))
+		if bark_timer > 0.0:
+			bark_timer = maxf(0.0, bark_timer - delta)
+			npc["bark_timer"] = bark_timer
+			var bubble := npc.get("bubble") as NpcBarkBubble
+			if bubble != null:
+				bubble.visible = bark_timer > 0.0
+				bubble.modulate.a = clampf(bark_timer * 2.0, 0.0, 1.0)
 		var waypoints: Array = npc["waypoints"]
 		var phase: float = float(npc["phase"])
 		var row: int = int(npc["facing_row"])
 		var moving := false
-		if waypoints.size() >= 2:
+		if waypoints.size() >= 2 and bark_timer <= 0.0:
 			var speed: float = float(npc["speed"])
 			var target: Vector2 = waypoints[int(npc["wp_idx"])]
 			var diff: Vector2 = target - holder.position
@@ -143,6 +236,18 @@ static func _dir8_row(v: Vector2) -> int:
 		4: return 6 # W
 		3: return 7 # SW
 	return 0
+
+func _add_obstacle_collider(foot_pos: Vector2, box_size: Vector2) -> void:
+	var body := StaticBody2D.new()
+	body.position = foot_pos
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var shape := RectangleShape2D.new()
+	shape.size = box_size
+	var col := CollisionShape2D.new()
+	col.shape = shape
+	body.add_child(col)
+	add_child(body)
 
 func _add_ground_decal(tex: Texture2D, pos: Vector2, decal_scale: Vector2 = Vector2.ONE, z: int = 2) -> Sprite2D:
 	var s := Sprite2D.new()
@@ -214,7 +319,7 @@ func _add_anim(tex: Texture2D, pos: Vector2, fw: int, fh: int, frames: int, fps:
 	_animated.append({"sprite": s, "fw": fw, "fh": fh, "frames": frames, "fps": fps, "phase": phase})
 	return s
 
-func _add_npc(tex: Texture2D, start_pos: Vector2, facing_row: int = 0, waypoints: Array = [], phase: float = 0.0) -> void:
+func _add_npc(npc_id: String, tex: Texture2D, start_pos: Vector2, facing_row: int = 0, waypoints: Array = [], phase: float = 0.0) -> void:
 	var holder := Node2D.new()
 	holder.position = start_pos
 	holder.z_as_relative = false
@@ -237,10 +342,19 @@ func _add_npc(tex: Texture2D, start_pos: Vector2, facing_row: int = 0, waypoints
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	holder.add_child(sprite)
 
+	var bubble := NpcBarkBubble.new()
+	bubble.position = Vector2(0, -72)
+	bubble.z_as_relative = false
+	bubble.z_index = 950
+	bubble.visible = false
+	holder.add_child(bubble)
+
 	_npcs.append({
-		"holder": holder, "sprite": sprite, "facing_row": facing_row,
-		"waypoints": waypoints, "wp_idx": 1 if waypoints.size() >= 2 else 0,
+		"id": npc_id, "holder": holder, "sprite": sprite, "bubble": bubble,
+		"facing_row": facing_row, "waypoints": waypoints,
+		"wp_idx": 1 if waypoints.size() >= 2 else 0,
 		"speed": 42.0, "pause": 0.0, "phase": phase,
+		"bark_idx": 0, "bark_timer": 0.0,
 	})
 
 func _build_starter_studio() -> void:
@@ -288,7 +402,7 @@ func _build_starter_studio() -> void:
 	_add_anim(ANIM_MOTES, Vector2(340, 270), 96, 96, 4, 1.2, 1200, 0.0)
 	_add_anim(ANIM_MOTES, Vector2(692, 270), 96, 96, 4, 1.2, 1200, 1.4)
 
-	# Organic exterior yard ground details (breaks up flat grass like Cayden waterfall/seaside!)
+	# Organic exterior yard ground details
 	_add_ground_decal(TERRAIN_DIRT, Vector2(512, 704), Vector2(1.5, 0.9), 2)
 	_add_ground_decal(TERRAIN_STEPS, Vector2(448, 698), Vector2.ONE, 3)
 	_add_ground_decal(TERRAIN_DIRT, Vector2(1014, 396), Vector2(1.1, 1.1), 2)
@@ -323,7 +437,7 @@ func _build_full_office() -> void:
 	_add_wall_decor(WALL_POSTER, Vector2(803, 56))
 	_add_wall_decor(WALL_WHITEBOARD, Vector2(1050, 54))
 
-	# Cozy studio clutter & structural timber depth with grounded shadows
+	# Cozy studio clutter & structural timber depth with grounded shadows & corner pillar colliders
 	_add_occluder(CAT_BED, Vector2(486, 154), Vector2(0, -16), 0)
 	_add_occluder(BEANBAG, Vector2(820, 410), Vector2(0, -20), 2)
 	_add_occluder(SERVER_RACK, Vector2(1058, 444), Vector2(0, -32), 4)
@@ -332,7 +446,9 @@ func _build_full_office() -> void:
 	_add_occluder(CAFE_COUNTER, Vector2(246, 166), Vector2(0, -28), 2)
 	_add_occluder(BAMBOO, Vector2(82, 466), Vector2(0, -44), 6)
 	_add_occluder(TIMBER_PILLAR, Vector2(158, 654), Vector2(0, -44), 10)
+	_add_obstacle_collider(Vector2(158, 654), Vector2(24, 18))
 	_add_occluder(TIMBER_PILLAR, Vector2(972, 654), Vector2(0, -44), 10)
+	_add_obstacle_collider(Vector2(972, 654), Vector2(24, 18))
 
 	# Lush corner indoor plants & swaying monsteras with Y-sort depth
 	_add_occluder(FIDDLE_FIG, Vector2(76, 300), Vector2(0, -44), 4)
@@ -348,10 +464,10 @@ func _build_full_office() -> void:
 	_add_occluder(DIVIDER, Vector2(416, 654), Vector2(0, -20), 8)
 	_add_occluder(DIVIDER, Vector2(876, 654), Vector2(0, -20), 8)
 
-	# Ambient visiting specialists (Kenji by the mini server rack, Priya near the archive, Sora by whiteboard)
-	_add_npc(NPC_KENJI, Vector2(1010, 466), 7, [], 0.3)
-	_add_npc(NPC_PRIYA, Vector2(198, 392), 1, [], 1.7)
-	_add_npc(NPC_SORA, Vector2(762, 166), 0, [], 2.9)
+	# Clickable ambient visiting specialists (Kenji, Priya, Sora)
+	_add_npc("kenji", NPC_KENJI, Vector2(1010, 466), 7, [], 0.3)
+	_add_npc("priya", NPC_PRIYA, Vector2(198, 392), 1, [], 1.7)
+	_add_npc("sora", NPC_SORA, Vector2(762, 166), 0, [], 2.9)
 
 	# Ambient animations: rising espresso steam + sunlit dust motes + warm brass lamp halos
 	_add_anim(ANIM_STEAM, Vector2(126, 166), 32, 32, 4, 3.0, 260, 0.0)
@@ -379,8 +495,9 @@ func _build_courtyard() -> void:
 	_add_ground_decal(TERRAIN_CLOVER, Vector2(126, 630), Vector2.ONE, 3)
 	_add_ground_decal(TERRAIN_CLOVER, Vector2(560, 146), Vector2.ONE, 3)
 
-	# Focal Koi & Lily-Pad Garden Pond + Animated Shimmering Water + Oak Footbridge!
+	# Focal Koi & Lily-Pad Garden Pond (with physical collider!) + Animated Shimmer + Oak Footbridge
 	_add_ground_decal(TOWN_POND, Vector2(252, 412), Vector2.ONE, 4)
+	_add_obstacle_collider(Vector2(252, 412), Vector2(128, 66))
 	_add_anim(ANIM_POND, Vector2(252, 412), 128, 64, 4, 2.2, 6, 0.0)
 	_add_occluder(TOWN_BRIDGE, Vector2(334, 424), Vector2(0, -24), 4, true, Vector2(0.82, 0.82))
 	_add_occluder(TERRAIN_BOULDER, Vector2(158, 384), Vector2(0, -24), 4)
@@ -389,6 +506,7 @@ func _build_courtyard() -> void:
 
 	# Striped Teal-and-Cream Bistro Umbrella Table & Wooden Lavender Planter Troughs
 	_add_occluder(TOWN_BISTRO, Vector2(718, 494), Vector2(0, -48), 8)
+	_add_obstacle_collider(Vector2(718, 488), Vector2(44, 28))
 	_add_occluder(TOWN_LAVENDER, Vector2(548, 224), Vector2(0, -24), 4)
 	_add_occluder(TOWN_LAVENDER, Vector2(342, 586), Vector2(0, -24), 8)
 
@@ -400,11 +518,15 @@ func _build_courtyard() -> void:
 	_add_tree(PINE_TRUNK, PINE_CANOPY, Vector2(198, 574), 72.0)
 	_add_tree(MAPLE_TRUNK, MAPLE_CANOPY, Vector2(812, 576), 80.0)
 
-	# Rich neighborhood town props (zero overlap, clean path framing, grounded drop shadows!)
+	# Rich neighborhood town props (with lightweight obstacle colliders on major furniture!)
 	_add_occluder(TOWN_BENCH, Vector2(344, 240), Vector2(0, -24), 2)
+	_add_obstacle_collider(Vector2(344, 234), Vector2(74, 26))
 	_add_occluder(TOWN_NOTICEBOARD, Vector2(666, 224), Vector2(0, -40), 4)
+	_add_obstacle_collider(Vector2(666, 218), Vector2(54, 24))
 	_add_occluder(TOWN_BIRDBATH, Vector2(268, 304), Vector2(0, -24), 4)
+	_add_obstacle_collider(Vector2(268, 298), Vector2(28, 20))
 	_add_occluder(TOWN_CRATES, Vector2(784, 344), Vector2(0, -28), 2)
+	_add_obstacle_collider(Vector2(784, 338), Vector2(52, 28))
 	_add_occluder(TOWN_MAILBOX, Vector2(618, 594), Vector2(0, -28), 6)
 	_add_occluder(TOWN_FLOWERS, Vector2(280, 566), Vector2(0, -22), 2, false)
 	_add_occluder(TOWN_FLOWERS, Vector2(648, 536), Vector2(0, -22), 2, false)
@@ -416,10 +538,10 @@ func _build_courtyard() -> void:
 	# Cozy potted bamboo framing east edge
 	_add_occluder(BAMBOO, Vector2(790, 434), Vector2(0, -44), 6)
 
-	# Live animated 8-direction neighborhood NPCs strolling & chatting clearly in the courtyard!
-	_add_npc(NPC_MARCO, Vector2(384, 286), 0, [Vector2(384, 286), Vector2(438, 286)], 0.0)
-	_add_npc(NPC_ELENA, Vector2(388, 514), 2, [Vector2(388, 514), Vector2(452, 514)], 1.2)
-	_add_npc(NPC_DEVON, Vector2(708, 356), 7, [Vector2(708, 356), Vector2(708, 412)], 2.4)
+	# Clickable animated 8-direction neighborhood NPCs strolling & chatting in the courtyard!
+	_add_npc("marco", NPC_MARCO, Vector2(384, 286), 0, [Vector2(384, 286), Vector2(438, 286)], 0.0)
+	_add_npc("elena", NPC_ELENA, Vector2(388, 514), 2, [Vector2(388, 514), Vector2(452, 514)], 1.2)
+	_add_npc("devon", NPC_DEVON, Vector2(708, 356), 7, [Vector2(708, 356), Vector2(708, 412)], 2.4)
 
 	# Ambient animations: rising coffee steam + warm breathing lantern halos + swaying plant
 	_add_anim(ANIM_STEAM, Vector2(560, 286), 32, 32, 4, 2.8, 360, 0.3)

@@ -28,17 +28,34 @@ def collect_assets():
             "game/assets/runtime/office/terrain-v1/yard-atlas.png",
             "game/assets/runtime/office/yard-fence-v1/fence-atlas.png",
         ]),
-        ("Core Characters (6x4 & Seated)", [
+        ("Core Characters (6x4, Seated & Work)", [
             "game/assets/runtime/characters/founder-locomotion.png",
             "game/assets/runtime/characters/mira-locomotion.png",
             "game/assets/runtime/characters/theo-locomotion.png",
             "game/assets/runtime/characters/creative-locomotion.png",
             "game/assets/runtime/characters/mira-seated.png",
             "game/assets/runtime/characters/theo-seated.png",
+            "game/assets/runtime/characters/mira-work.png",
+            "game/assets/runtime/characters/theo-work.png",
+            "game/assets/runtime/characters/workstations-v2/mira-east.png",
+            "game/assets/runtime/characters/workstations-v2/theo-east.png",
+            "game/assets/runtime/characters/research-v1/mira-south.png",
+            "game/assets/runtime/characters/research-v1/theo-south.png",
         ]),
-        ("New 8-Direction NPCs (6x8)", sorted(glob.glob("game/assets/runtime/characters/npcs/*.png"))),
-        ("Restyled Core Furniture", [
+        ("New 8-Direction NPCs (6x8)", sorted(glob.glob("game/assets/runtime/characters/npcs/*-8dir.png"))),
+        ("New NPC Pixel Bust Portraits", sorted(glob.glob("game/assets/runtime/characters/npcs/*-portrait.png"))),
+        ("Restyled UI Chrome & Controls", [
+            "game/assets/runtime/ui/founders-ledger/ledger-hud-frame.png",
+            "game/assets/runtime/ui/founders-ledger/movement-plaque.png",
+            "game/assets/runtime/ui/notebook/portrait-frame.png",
+            "game/assets/runtime/ui/notebook/tab-vermilion.png",
+            "game/assets/runtime/ui/cozy-controls/primary-normal.png",
+            "game/assets/runtime/ui/cozy-controls/secondary-normal.png",
+        ]),
+        ("Restyled Core & Directional Furniture", [
             "game/assets/runtime/office/workstations-v2/desk-south-front.png",
+            "game/assets/runtime/office/workstations-v2/desk-north-front.png",
+            "game/assets/runtime/office/workstations-v2/desk-east-front.png",
             "game/assets/runtime/office/workstations-v2/chair-south.png",
             "game/assets/runtime/office/workstations-v2/monitor-south.png",
             "game/assets/runtime/office/coffee-station-v1/south-counter_front.png",
@@ -53,13 +70,16 @@ def collect_assets():
             "game/assets/runtime/office/furnishing-library/broadleaf_planter/south-whole.png",
             "game/assets/runtime/office/furnishing-library/compact_desk/south-front_structure.png",
             "game/assets/runtime/office/furnishing-library/shared_workbench/south-front_structure.png",
+            "game/assets/runtime/office/furnishing-library/two_seat_sofa/south-whole.png",
         ]),
-        ("New Phase 2 Props, Trees, Rugs & Occluders", [
+        ("New Phase 2 & 3 Props, Pond, Eaves, Terrain & Occluders", [
             p for p in sorted(glob.glob("game/assets/runtime/office/restyle-props/*.png"))
             if not p.endswith("-trunk.png") and not p.endswith("-canopy.png")
         ]),
-        ("Ambient Animations & Shadows", [
+        ("Ambient Animations, Shadows & Core VFX", [
             "game/assets/runtime/effects/character-shadows.png",
+            "game/assets/runtime/effects/world-state-vfx.png",
+            "game/assets/runtime/effects/ambient-office.png",
             *sorted(glob.glob("game/assets/runtime/effects/ambient/*.png")),
         ]),
     ]
