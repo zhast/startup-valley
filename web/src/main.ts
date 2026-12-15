@@ -98,6 +98,9 @@ async function boot(): Promise<void> {
     onDayReadyToEnd: () => {
       hud.onDayReadyToEnd();
     },
+    onPortalTravel: (targetScene) => {
+      void hud.travelToScene(targetScene);
+    },
   });
 
   hud = new StudioHud(hudMount, app, worker);

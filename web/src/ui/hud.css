@@ -857,6 +857,150 @@ html, body {
 /* =========================================================================
    Review Reveal Ceremony & End-of-Day Studio Ledger Modals
    ========================================================================= */
+.hud-chapter-pill {
+  background: linear-gradient(135deg, #3c6966 0%, #2a4f4d 100%);
+  color: #fff8eb;
+  border: 1.5px solid #e6b85c;
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+.hud-chapter-pill:hover {
+  transform: translateY(-1px);
+  filter: brightness(1.08);
+}
+
+.journal-scrapbook-banner {
+  background: linear-gradient(135deg, #fff5d6 0%, #f5dfb0 100%);
+  border: 2px solid #c98f2e;
+  border-radius: 10px;
+  padding: 10px 12px;
+  font-size: 12.5px;
+  color: #4a2a12;
+  margin-bottom: 10px;
+}
+
+.journal-chapters-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.journal-chapter-card {
+  background: #fffaf0;
+  border: 1.5px solid #d5be98;
+  border-radius: 10px;
+  padding: 9px 11px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.journal-chapter-card.seen {
+  border-color: #4f856e;
+  background: #f6fbf7;
+}
+
+.journal-chapter-card.current {
+  border-color: #cf8a32;
+  background: #fff9ea;
+}
+
+.journal-chapter-card.locked {
+  opacity: 0.72;
+}
+
+.journal-chapter-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 4px;
+  flex-wrap: wrap;
+}
+
+.journal-hint {
+  font-size: 11px;
+  color: #7c5b40;
+}
+
+.journal-decisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.journal-decision-row {
+  background: #fffaf0;
+  border: 1.5px solid #d9c29c;
+  border-radius: 8px;
+  padding: 7px 10px;
+}
+
+.journal-decision-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: #3a2212;
+}
+
+.journal-friends-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.journal-friend-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: #fffaf0;
+  border: 1.5px solid #d9c29c;
+  border-radius: 8px;
+  padding: 6px 8px;
+}
+
+.journal-friend-card img {
+  width: 36px;
+  height: 36px;
+  border-radius: 6px;
+  border: 1.5px solid #57331e;
+  background: #efe2c6;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.journal-friend-info {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.journal-friend-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #3a2212;
+}
+
+.journal-heart-replays {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 3px;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;
