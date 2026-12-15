@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { StudioAudio } from "../engine/audio";
-import type { SceneId, WeatherKind } from "../engine/types";
+import type { SceneId, SeasonId, WeatherKind } from "../engine/types";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import {
   contractClientName,
@@ -27,13 +27,16 @@ import {
 import {
   CAREER_MILESTONES,
   CHAPTER_CATALOG,
+  claimRegionalGift,
   computeStudioMotto,
   getActiveChapterProgress,
   getRumoredCombos,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   recordAwardCeremony,
+  REGIONAL_GIFTS,
   setNiboshiTreatsOwned,
+  syncDailyGiftToken,
   type AwardTrophyRecord,
   type ChapterNum,
   type CutsceneBeat,
@@ -655,9 +658,11 @@ export class StudioModals {
   showGameShop(
     studioName: string,
     tycoon: any,
+    day: number,
     onOpenResearch: () => void,
     onBuyNiboshi?: () => void,
     onPlayCrt?: (product: any) => void,
+    onClaimGift?: (giftName: string) => void,
   ): void {
     this.close();
     this.onPauseChange(true);
@@ -665,6 +670,7 @@ export class StudioModals {
     const history: any[] = tycoon?.history ?? [];
     const rival = tycoon?.rival;
     const niboshiOwned = loadStoryState().niboshiTreatsOwned;
+    const { tokens: giftTokens, pouch } = syncDailyGiftToken(day);
     const shelfHtml =
       history.length === 0
         ? `<div class="card-sub">Aoi kept the front velvet stand warm for ${studioName}'s very first boxed release! Ship a game to see its pixel cartridge displayed here.</div>`
@@ -720,6 +726,26 @@ export class StudioModals {
               ? `<div class="tomorrow-box"><div><strong>Rival Shelf Watch:</strong> ${rivalName(rival.shop)} is promoting a <strong>${topicName(rival.topicId)}</strong> title this season (-10% demand if launched head-to-head).</div></div>`
               : ""
           }
+          <div class="section-label">🎁 Kamakura Regional Gift Stall (<span id="gift-tokens-left">${giftTokens}</span> Daily Gift Token${giftTokens === 1 ? "" : "s"} Available · Free Coastal Perk)</div>
+          <div class="gift-stall-grid" id="gift-stall-grid">
+            ${REGIONAL_GIFTS.map((g) => {
+              const qty = Number(pouch[g.id] ?? 0);
+              return `
+                <div class="gift-stall-card">
+                  <div class="gift-stall-top">
+                    <span class="gift-stall-ico">${g.icon}</span>
+                    <div>
+                      <div class="gift-stall-name">${g.name} ${qty > 0 ? `<span class="badge great">×${qty}</span>` : ""}</div>
+                      <div class="gift-stall-desc">${g.desc}</div>
+                    </div>
+                  </div>
+                  <button type="button" class="action-btn compact ${giftTokens > 0 ? "amber" : "soft"} btn-claim-gift" data-gift-id="${g.id}" ${giftTokens > 0 ? "" : "disabled"}>
+                    ${giftTokens > 0 ? "Pick Up (1 Token)" : "Come Back Tomorrow"}
+                  </button>
+                </div>
+              `;
+            }).join("")}
+          </div>
           <div class="tomorrow-box" style="display:block">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
               <div>
@@ -773,6 +799,17 @@ export class StudioModals {
         });
       });
     }
+    this.overlay.querySelectorAll<HTMLButtonElement>(".btn-claim-gift").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const gid = btn.dataset.giftId || "";
+        const res = claimRegionalGift(gid, day);
+        if (!res.ok || !res.gift) return;
+        this.audio.playCoin();
+        onClaimGift?.(`${res.gift.icon} ${res.gift.name}`);
+        // Re-render modal cleanly so pouch counts & token balance update immediately!
+        this.showGameShop(studioName, tycoon, day, onOpenResearch, onBuyNiboshi, onPlayCrt, onClaimGift);
+      });
+    });
   }
 
   showShrineModal(
@@ -938,6 +975,8 @@ export class StudioModals {
     ctx: StoryRuntimeContext,
     onReplayChapter: (chapter: ChapterNum) => void,
     onReplayHeart: (charId: string, level: 2 | 4, title: string, beats: CutsceneBeat[]) => void,
+    activeSeason?: SeasonId,
+    onPreviewSeason?: (season: SeasonId) => void,
   ): void {
     this.close();
     this.onPauseChange(true);
@@ -1056,6 +1095,27 @@ export class StudioModals {
           <div class="section-label">Kamakura Friendships & Heart Cutscenes (${unlockedHearts.length} Unlocked)</div>
           <div class="journal-friends-grid">${friendsHtml}</div>
 
+          ${
+            onPreviewSeason
+              ? `<div class="section-label">🌸☀🍁❄ Kamakura 4-Season Coastal Preview</div>
+                 <div class="season-preview-row">
+                   ${(
+                     [
+                       ["spring", "🌸 Spring"],
+                       ["summer", "☀ Summer"],
+                       ["fall", "🍁 Fall"],
+                       ["winter", "❄ Winter"],
+                     ] as Array<[SeasonId, string]>
+                   )
+                     .map(
+                       ([sid, lbl]) =>
+                         `<button type="button" class="action-btn compact ${activeSeason === sid ? "amber" : "soft"} btn-preview-season" data-season="${sid}">${lbl}</button>`,
+                     )
+                     .join("")}
+                 </div>`
+              : ""
+          }
+
           <button class="action-btn" id="btn-journal-done">Back to Kamakura</button>
         </div>
       </div>
@@ -1090,6 +1150,21 @@ export class StudioModals {
         }
       });
     });
+
+    if (onPreviewSeason) {
+      this.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-season").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sid = (btn.dataset.season || "spring") as SeasonId;
+          this.audio.playUiClick();
+          onPreviewSeason(sid);
+          this.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-season").forEach((b) => {
+            const isSel = b.dataset.season === sid;
+            b.classList.toggle("amber", isSel);
+            b.classList.toggle("soft", !isSel);
+          });
+        });
+      });
+    }
   }
 
   /**

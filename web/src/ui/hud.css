@@ -2464,3 +2464,80 @@ html, body {
     grid-template-columns: 1fr;
   }
 }
+
+/* ============================================================
+   REGIONAL GIFT STALL & PHOTO MODE SEASON CYCLER
+   ============================================================ */
+.gift-stall-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 8px;
+}
+
+.gift-stall-card {
+  background: #fffaf0;
+  border: 1.5px solid #d4bfa0;
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 7px;
+}
+
+.gift-stall-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.gift-stall-ico {
+  font-size: 20px;
+  line-height: 1.1;
+  flex-shrink: 0;
+}
+
+.gift-stall-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2c1d13;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.gift-stall-desc {
+  font-size: 11px;
+  color: #6e5038;
+  line-height: 1.35;
+  margin-top: 2px;
+}
+
+.season-preview-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.photo-mode-bar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 8px;
+  z-index: 40;
+  pointer-events: auto;
+}
+
+.hud-layer.photo-mode .photo-mode-bar {
+  display: flex;
+}
+
+.hud-layer.photo-mode .photo-mode-bar .photo-mode-pill {
+  position: static;
+  transform: none;
+  display: inline-flex;
+}

@@ -42,17 +42,22 @@ import { StudioModals } from "./modals";
 import {
   buildChapterScene,
   CAREER_MILESTONES,
+  claimRegionalGift,
   computeStudioMotto,
   evaluateCareerMilestones,
   evaluatePendingChapter,
   getActiveChapterProgress,
   getDiscoveredFieldNotes,
   getRumoredCombos,
+  getTotalGiftsInPouch,
+  giveRegionalGift,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   markChapterSeen,
   recordFieldNoteDiscovery,
   recordStoryFlag,
+  REGIONAL_GIFTS,
+  syncDailyGiftToken,
   type ChapterNum,
   type CutsceneBeat,
   type StoryRuntimeContext,
@@ -196,7 +201,10 @@ export class StudioHud {
         <div class="scene-fade" id="scene-fade"></div>
         <div class="hud-bottom-left" id="avatar-dock"></div>
         <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
-        <button class="photo-mode-pill" id="btn-exit-photo">📷 Photo Mode — Press P or click to show HUD</button>
+        <div class="photo-mode-bar" id="photo-mode-bar">
+          <button class="photo-mode-pill" id="btn-photo-season">🌸 Spring · Cycle Season</button>
+          <button class="photo-mode-pill" id="btn-exit-photo">📷 Photo Mode — Press P or click to show HUD</button>
+        </div>
         <div class="hud-toast" id="hud-toast"></div>
         <aside class="studio-drawer" id="studio-drawer">
           <div class="drawer-header">
@@ -310,6 +318,12 @@ export class StudioHud {
     this.root.querySelector("#btn-exit-photo")!.addEventListener("click", () => {
       this.togglePhotoMode(false);
     });
+    this.root.querySelector("#btn-photo-season")!.addEventListener("click", () => {
+      this.app.audio.playUiClick();
+      const next = this.app.cycleSeasonPreview();
+      this.updatePhotoSeasonBtn(next);
+      this.refreshChrome();
+    });
 
     // Global keyboard shortcuts: Space (pause/play), 1-4 (drawer tabs), P (Photo Mode), Esc (close)
     window.addEventListener("keydown", (e) => {
@@ -339,7 +353,8 @@ export class StudioHud {
       } else if (k === "4") {
         this.openDrawer("story");
       } else if (k === "escape") {
-        if (this.photoMode) this.togglePhotoMode(false);
+        if (this.crt.isOpen()) this.crt.close();
+        else if (this.photoMode) this.togglePhotoMode(false);
         else if (this.drawerOpen) this.toggleDrawer(false);
         else {
           this.modals.close();
@@ -352,8 +367,12 @@ export class StudioHud {
   togglePhotoMode(on: boolean): void {
     this.photoMode = on;
     this.hudLayerEl.classList.toggle("photo-mode", on);
-    if (on) this.app.audio.playShutter();
-    else this.app.audio.playUiClick();
+    if (on) {
+      this.updatePhotoSeasonBtn(this.app.getSeason());
+      this.app.audio.playShutter();
+    } else {
+      this.app.audio.playUiClick();
+    }
   }
 
   private spawnDeltaPopup(text: string, kind: "cash-pos" | "cash-neg" | "fans-pos"): void {
@@ -490,6 +509,7 @@ export class StudioHud {
     this.renderAvatarDock(hiredIds);
     this.renderLaunchTicker(tycoon);
     this.refreshMorningMail(Number(clock.day ?? 1), tycoon, weather);
+    syncDailyGiftToken(Number(clock.day ?? 1));
     this.checkCareerMilestones(false);
     if (this.drawerOpen) this.renderDrawer();
 
@@ -755,6 +775,13 @@ export class StudioHud {
     const isTeammate = ["mira", "theo", "creative"].includes(charId);
     const actions: Array<{ label: string; variant?: "primary" | "amber" | "soft"; onClick: () => void }> = [];
 
+    const pouchCount = getTotalGiftsInPouch();
+    actions.push({
+      label: pouchCount > 0 ? `🎁 Give Gift (${pouchCount})` : "🎁 Give Gift",
+      variant: "amber",
+      onClick: () => this.openGiftPickerForCharacter(charId),
+    });
+
     actions.push({
       label: "Share Matcha ♥",
       variant: "soft",
@@ -833,6 +860,130 @@ export class StudioHud {
     this.toast(`Arrived at ${names[scene]}.`);
   }
 
+  openGiftPickerForCharacter(charId: string): void {
+    const day = Number(this.state?.clock?.day ?? 1);
+    const { tokens, pouch } = syncDailyGiftToken(day);
+    const held = REGIONAL_GIFTS.filter((g) => Number(pouch[g.id] ?? 0) > 0);
+    const rec = getFriendship(charId);
+
+    const giftActions: Array<{ label: string; variant?: "primary" | "amber" | "soft"; onClick: () => void }> = [];
+    if (held.length > 0) {
+      for (const g of held) {
+        const qty = Number(pouch[g.id] ?? 0);
+        giftActions.push({
+          label: `${g.icon} ${g.name} (×${qty})`,
+          variant: "amber",
+          onClick: () => this.giveGiftToCharacter(charId, g.id),
+        });
+      }
+    } else if (tokens > 0) {
+      // Cozy convenience: let player spend their daily Coastal Gift Token directly or browse Aoi's stall!
+      for (const g of REGIONAL_GIFTS.slice(0, 3)) {
+        giftActions.push({
+          label: `${g.icon} ${g.name} (Use Token)`,
+          variant: "amber",
+          onClick: () => {
+            claimRegionalGift(g.id, day);
+            this.giveGiftToCharacter(charId, g.id);
+          },
+        });
+      }
+    }
+
+    giftActions.push({
+      label: "Visit Gift Stall 🏮",
+      variant: "soft",
+      onClick: () => {
+        this.dialogue.close();
+        this.openGameShop();
+      },
+    });
+    giftActions.push({
+      label: "← Back",
+      variant: "soft",
+      onClick: () => this.openCharacterDialogue(charId),
+    });
+
+    this.dialogue.open({
+      charId,
+      chapterBanner: `🎁 Kamakura Gift Pouch · ${tokens} Daily Token${tokens === 1 ? "" : "s"}`,
+      text:
+        held.length > 0
+          ? `Choose a Kamakura regional gift from your pouch to share with ${staffName(charId)}! (Loved gifts award ♥♥!)`
+          : tokens > 0
+          ? `Your gift pouch is empty, but you have ${tokens} Daily Coastal Gift Token${tokens === 1 ? "" : "s"}! Pick a gift now or browse all 5 at Aoi's Kamakura Gift Stall.`
+          : `Your gift pouch is empty for today! Visit Aoi's Kamakura Gift Stall tomorrow morning for a fresh Daily Coastal Gift Token.`,
+      hearts: rec.hearts,
+      actions: giftActions,
+    });
+  }
+
+  giveGiftToCharacter(charId: string, giftId: string): { ok: boolean; loved: boolean; hearts: number } {
+    const day = Number(this.state?.clock?.day ?? 1);
+    const res = giveRegionalGift(giftId, charId);
+    if (!res.ok || !res.gift) {
+      return { ok: false, loved: false, hearts: getFriendship(charId).hearts };
+    }
+    // Award +2 hearts for Loved gifts, +1 for Liked gifts (unique gift day key so it always boosts!)
+    const uniqueKey = day * 10000 + Math.floor(Math.random() * 9000) + 77;
+    const chatRes = recordFriendlyChat(charId, uniqueKey, res.heartDelta);
+    const milestone = consumeHeartMilestone(charId, chatRes.record.hearts);
+
+    this.app.spawnHeartAt(charId);
+    if (res.loved) {
+      this.app.spawnEmoteAt(charId, "✨");
+      this.app.audio.playMilestoneFanfare();
+    } else {
+      this.app.audio.playCoin();
+    }
+    this.checkCareerMilestones(false);
+
+    const badgeTitle = res.loved
+      ? `🎁 LOVED GIFT! ${res.gift.icon} ${res.gift.name} (+2 ♥♥)`
+      : `🎁 Liked Gift · ${res.gift.icon} ${res.gift.name} (+1 ♥)`;
+
+    this.hudLayerEl.classList.add("dialogue-open");
+    this.dialogue.open({
+      charId,
+      chapterBanner: badgeTitle,
+      text: res.reactionText,
+      hearts: chatRes.record.hearts,
+      heartGained: true,
+      milestoneLevel: milestone?.level ?? null,
+      actions: [
+        {
+          label: milestone ? `View ${milestone.level}♥ Cutscene ♥` : "Warm Smile ♥",
+          variant: "primary",
+          onClick: () => {
+            if (milestone) {
+              this.replayHeartCutscene(charId, milestone.level, milestone.title, milestone.richBeats);
+            } else {
+              this.dialogue.close();
+            }
+          },
+        },
+      ],
+    });
+    this.toast(
+      res.loved
+        ? `♥♥ ${staffName(charId)} LOVED your ${res.gift.icon} ${res.gift.name}!`
+        : `♥ ${staffName(charId)} liked your ${res.gift.icon} ${res.gift.name}!`,
+    );
+    return { ok: true, loved: res.loved, hearts: chatRes.record.hearts };
+  }
+
+  private updatePhotoSeasonBtn(season: SeasonId): void {
+    const btn = this.root.querySelector<HTMLButtonElement>("#btn-photo-season");
+    if (!btn) return;
+    const names: Record<SeasonId, string> = {
+      spring: "🌸 Spring",
+      summer: "☀ Summer",
+      fall: "🍁 Fall",
+      winter: "❄ Winter",
+    };
+    btn.textContent = `${names[season]} · Cycle Season`;
+  }
+
   openStoryJournal(): void {
     if (!this.state) return;
     this.toggleDrawer(false);
@@ -841,6 +992,13 @@ export class StudioHud {
       ctx,
       (ch) => void this.playChapterCutscene(ch, true),
       (charId, level, title, beats) => this.replayHeartCutscene(charId, level, title, beats),
+      this.app.getSeason(),
+      (season) => {
+        this.app.setSeasonPreview(season);
+        this.updatePhotoSeasonBtn(season);
+        this.refreshChrome();
+        this.toast(`Previewing Kamakura in ${SEASON_ICON[season]} ${season.charAt(0).toUpperCase() + season.slice(1)}!`);
+      },
     );
   }
 
@@ -891,15 +1049,20 @@ export class StudioHud {
 
   openGameShop(): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
+    const day = Number(this.state?.clock?.day ?? 1);
     this.modals.showGameShop(
       this.studioName,
       tycoon,
+      day,
       () => this.openDrawer("story"),
       () => {
         this.app.setNiboshiTreatsOwned(true);
         this.toast("🐟 Picked up Dried Niboshi Treats for Mikan! She'll greet you with extra hearts at the studio!");
       },
       (prod) => this.openCrtPlaytest(prod),
+      (giftName) => {
+        this.toast(`🎁 Added ${giftName} to your Kamakura Gift Pouch! Talk to a neighbor to gift it!`);
+      },
     );
   }
 

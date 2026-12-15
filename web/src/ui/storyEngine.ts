@@ -76,6 +76,80 @@ export const CAREER_MILESTONES: CareerMilestoneDef[] = [
   { id: "kamakura_legend",  icon: "🏮", title: "Kamakura Legend",          desc: "Complete the Chapter 5 Finale" },
 ];
 
+export interface RegionalGiftDef {
+  id: string;
+  icon: string;
+  name: string;
+  desc: string;
+  lovedBy: string[];
+  lovedQuotes: Record<string, string>;
+  likedQuote: string;
+}
+
+export const REGIONAL_GIFTS: RegionalGiftDef[] = [
+  {
+    id: "uji_matcha",
+    icon: "🍵",
+    name: "First-Flush Uji Matcha",
+    desc: "Ceremonial spring tea leaves whisked to a velvet coastal crema.",
+    lovedBy: ["haru", "mira"],
+    lovedQuotes: {
+      haru: "First-flush Uji?! Oh, listen to that aroma—let me warm the bamboo whisk right now! Best gift in Kamakura!",
+      mira: "You remembered my favorite ceremonial Uji matcha! One cup of this and I can sketch three new dungeons before lunch!",
+    },
+    likedQuote: "Ooh, fresh Kamakura Uji matcha! Nothing beats a warm cup by the ocean breeze—thank you!",
+  },
+  {
+    id: "famicom_cart",
+    icon: "🕹",
+    name: "Vintage Famicom Cartridge",
+    desc: "Mint-label 1988 seaside adventure cart with crisp illustrated manual.",
+    lovedBy: ["theo", "aoi", "mei"],
+    lovedQuotes: {
+      theo: "No way—a mint 1988 Famicom cart with the original map insert?! I'm dumping the sprite palette to study tonight!",
+      aoi: "Whoa!! I've been hunting this exact Enoshima cart for two years! You're an absolute legend—this goes straight in my personal case!",
+      mei: "Heh… okay, you actually have incredible retro taste! Let's race to see who beats the secret harbor boss first!",
+    },
+    likedQuote: "A classic retro Famicom cartridge! That cover art is pure 16-bit nostalgia—thanks so much!",
+  },
+  {
+    id: "seaglass_swatch",
+    icon: "🎨",
+    name: "Kamakura Sea-Glass Swatch",
+    desc: "Frosted jade, coral, and cobalt beach glass arranged in a cedar tray.",
+    lovedBy: ["creative"],
+    lovedQuotes: {
+      creative: "Oh my goodness—look how the afternoon sunlight catches that frosted sea-glass jade! Our next game's palette is already glowing in my head!",
+    },
+    likedQuote: "These frosted Kamakura sea-glass colors are gorgeous—like holding a little piece of the bay!",
+  },
+  {
+    id: "blank_tape",
+    icon: "📼",
+    name: "Retro 16-Bit Blank Tape",
+    desc: "High-bias chrome cassette made for late-night FM synth demos.",
+    lovedBy: ["ren", "kenji"],
+    lovedQuotes: {
+      ren: "High-bias chrome tape!! Wait till you hear how warm my Kamakura chiptune bassline saturates on this—I'm composing a bonus track for you!",
+      kenji: "A genuine chrome demo cassette… reminds me of the golden days reviewing bedroom indies in Akihabara. Truly thoughtful—thank you.",
+    },
+    likedQuote: "Classic blank cassette tape! Makes me want to record the sound of the Kamakura surf—thank you!",
+  },
+  {
+    id: "enoshima_taiyaki",
+    icon: "🍡",
+    name: "Warm Enoshima Taiyaki",
+    desc: "Crispy golden sea-bream pastry stuffed with sweet red bean paste.",
+    lovedBy: ["kaito", "mei", "haru"],
+    lovedQuotes: {
+      kaito: "Still piping hot from the Enoshima pier griddle?! Fuel for ten more coastal bike runs—you're the best, Captain!",
+      mei: "Fresh red-bean taiyaki?! Alright, friendly rivalry officially paused for five minutes while I devour this!",
+      haru: "Crisp golden taiyaki to pair with roasted hojicha—you always know how to make the veranda feel like home!",
+    },
+    likedQuote: "Mmm, warm crispy taiyaki straight from the pier! Sweet red bean hits the spot—thank you!",
+  },
+];
+
 export interface StoryState {
   seenChapters: number[];
   storyFlags: Record<string, string>;
@@ -89,6 +163,9 @@ export interface StoryState {
   awardTrophies: AwardTrophyRecord[];
   unlockedMilestones: string[];
   annualAwardYearsSeen: number[];
+  giftPouch: Record<string, number>;
+  giftTokenDay: number;
+  giftTokensRemaining: number;
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -126,6 +203,9 @@ function defaultStoryState(): StoryState {
     awardTrophies: [],
     unlockedMilestones: [],
     annualAwardYearsSeen: [],
+    giftPouch: {},
+    giftTokenDay: 0,
+    giftTokensRemaining: 1,
   };
 }
 
@@ -149,6 +229,9 @@ export function loadStoryState(): StoryState {
       awardTrophies: Array.isArray(parsed.awardTrophies) ? parsed.awardTrophies : [],
       unlockedMilestones: Array.isArray(parsed.unlockedMilestones) ? parsed.unlockedMilestones.map(String) : [],
       annualAwardYearsSeen: Array.isArray(parsed.annualAwardYearsSeen) ? parsed.annualAwardYearsSeen.map(Number) : [],
+      giftPouch: parsed.giftPouch && typeof parsed.giftPouch === "object" ? parsed.giftPouch : {},
+      giftTokenDay: Number(parsed.giftTokenDay ?? 0),
+      giftTokensRemaining: Number.isFinite(Number(parsed.giftTokensRemaining)) ? Number(parsed.giftTokensRemaining) : 1,
     };
   } catch {
     return defaultStoryState();
@@ -255,6 +338,68 @@ export function evaluateCareerMilestones(metrics: CareerMilestoneMetrics): {
   }
   if (newlyUnlocked.length > 0) saveStoryState(st);
   return { state: st, newlyUnlocked };
+}
+
+/** Refreshes the player's cozy Daily Coastal Gift Token (1 per morning, capped at 3—never touches authoritative harness cash). */
+export function syncDailyGiftToken(day: number): { tokens: number; pouch: Record<string, number> } {
+  const st = loadStoryState();
+  const safeDay = Math.max(1, Math.floor(day));
+  if (st.giftTokenDay === 0) {
+    st.giftTokenDay = safeDay;
+    st.giftTokensRemaining = Math.max(1, st.giftTokensRemaining);
+    saveStoryState(st);
+  } else if (safeDay > st.giftTokenDay) {
+    st.giftTokenDay = safeDay;
+    st.giftTokensRemaining = Math.min(3, st.giftTokensRemaining + 1);
+    saveStoryState(st);
+  }
+  return { tokens: st.giftTokensRemaining, pouch: st.giftPouch };
+}
+
+export function getTotalGiftsInPouch(): number {
+  const pouch = loadStoryState().giftPouch;
+  return Object.values(pouch).reduce((sum, n) => sum + Math.max(0, Number(n) || 0), 0);
+}
+
+export function claimRegionalGift(
+  giftId: string,
+  day: number,
+): { ok: boolean; gift?: RegionalGiftDef; tokensLeft: number; pouch: Record<string, number> } {
+  syncDailyGiftToken(day);
+  const st = loadStoryState();
+  const gift = REGIONAL_GIFTS.find((g) => g.id === giftId);
+  if (!gift || st.giftTokensRemaining <= 0) {
+    return { ok: false, tokensLeft: st.giftTokensRemaining, pouch: st.giftPouch };
+  }
+  st.giftTokensRemaining -= 1;
+  st.giftPouch[giftId] = (Number(st.giftPouch[giftId]) || 0) + 1;
+  saveStoryState(st);
+  return { ok: true, gift, tokensLeft: st.giftTokensRemaining, pouch: st.giftPouch };
+}
+
+export function giveRegionalGift(
+  giftId: string,
+  charId: string,
+): { ok: boolean; gift?: RegionalGiftDef; loved: boolean; reactionText: string; heartDelta: number } {
+  const st = loadStoryState();
+  const gift = REGIONAL_GIFTS.find((g) => g.id === giftId);
+  const qty = Number(st.giftPouch[giftId] ?? 0);
+  if (!gift || qty <= 0) {
+    return { ok: false, loved: false, reactionText: "", heartDelta: 0 };
+  }
+  st.giftPouch[giftId] = qty - 1;
+  if (st.giftPouch[giftId] <= 0) delete st.giftPouch[giftId];
+  saveStoryState(st);
+
+  const loved = gift.lovedBy.includes(charId);
+  const reactionText = loved ? gift.lovedQuotes[charId] || gift.likedQuote : gift.likedQuote;
+  return {
+    ok: true,
+    gift,
+    loved,
+    reactionText,
+    heartDelta: loved ? 2 : 1,
+  };
 }
 
 export function saveStoryState(state: StoryState): void {
