@@ -648,6 +648,10 @@ try {
   await page.waitForTimeout(160);
   await page.click("#btn-open-trophy-hall");
   await page.waitForSelector("#trophy-hall-modal", { timeout: 5000 });
+  const arcadeRows = await page.locator("#arcade-leaderboard-grid .arcade-row").count();
+  if (arcadeRows < 1) {
+    throw new Error(`Expected Shonan Trinitron Arcade High-Score Leaderboard rows in Hall of Fame, got: ${arcadeRows}`);
+  }
   await page.evaluate(() => {
     const mb = document.querySelector("#trophy-hall-modal .modal-body");
     if (mb) mb.scrollTop = 0;
@@ -656,6 +660,146 @@ try {
   await page.screenshot({ path: resolve(OUT_DIR, "22_career_analytics_dashboard.png") });
   await page.click("#btn-trophy-done");
   await page.waitForTimeout(160);
+  console.log("ARCADE_LEADERBOARD_PASS: rows =", arcadeRows);
+
+  // =========================================================================
+  // 5d. 3 DISTINCT 16-BIT CRT GENRE MECHANICS (ACTION / PUZZLE / COZY RHYTHM)!
+  // =========================================================================
+  await page.evaluate(() => {
+    window.__SV_DIORAMA__.hud.openCrtPlaytest({
+      id: "crt_puzzle_demo",
+      name: "Enoden Bento Blocks",
+      topicId: "cooking",
+      typeId: "template_pack",
+      review: { score: 9 },
+      shellId: "sunset",
+      stickerId: "indie",
+    });
+  });
+  await page.waitForSelector("#crt-demo-modal", { timeout: 5000 });
+  await page.waitForTimeout(200);
+  const puzzleBadge = await page.locator("#crt-mode-badge").textContent();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(160);
+  await page.click("#btn-crt-action");
+  await page.waitForTimeout(180);
+  const puzzleScore = await page.evaluate(() => window.__SV_DIORAMA__.hud.crt.getScore());
+  if (puzzleBadge !== "PUZZLE" || puzzleScore < 30) {
+    throw new Error(`Expected PUZZLE CRT mode with score >= 30, got badge=${puzzleBadge}, score=${puzzleScore}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "24_crt_genre_modes_and_leaderboard.png") });
+  await page.click("#btn-crt-eject");
+  await page.waitForTimeout(160);
+
+  await page.evaluate(() => {
+    window.__SV_DIORAMA__.hud.openCrtPlaytest({
+      id: "crt_rhythm_demo",
+      name: "Shrine Matcha Beat",
+      topicId: "dating",
+      typeId: "community",
+      review: { score: 8 },
+      shellId: "sakura",
+      stickerId: "cozy",
+    });
+  });
+  await page.waitForSelector("#crt-demo-modal", { timeout: 5000 });
+  const rhythmBadge = await page.locator("#crt-mode-badge").textContent();
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(140);
+  const rhythmScore = await page.evaluate(() => window.__SV_DIORAMA__.hud.crt.getScore());
+  if (rhythmBadge !== "COZY RHYTHM" || rhythmScore < 10) {
+    throw new Error(`Expected COZY RHYTHM CRT mode with score >= 10, got badge=${rhythmBadge}, score=${rhythmScore}`);
+  }
+  await page.click("#btn-crt-eject");
+  await page.waitForTimeout(160);
+  console.log("CRT_3_GENRE_MODES_PASS:", JSON.stringify({ puzzleBadge, puzzleScore, rhythmBadge, rhythmScore }));
+
+  // =========================================================================
+  // 5e. EARNABLE IN-WORLD STUDIO DECOR & SHIPPED-GAME WALL POSTERS!
+  // =========================================================================
+  await page.evaluate(async () => {
+    const { app, hud } = window.__SV_DIORAMA__;
+    // Seed 3 Field Notes so all 6 Studio Decor items unlock cleanly for visual verification!
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    const notes = new Set(st.discoveredFieldNotes || []);
+    notes.add("fn_studio_boat");
+    notes.add("fn_town_records");
+    notes.add("fn_shrine_koi");
+    st.discoveredFieldNotes = [...notes];
+    localStorage.setItem("sv_kamakura_story_v1", JSON.stringify(st));
+    await app.loadScene("studio", 1);
+    app.setMood("golden", true);
+    app.setSeasonAndWeather("spring", "breeze");
+    app.moveFounderTo(366, 224, true);
+    hud.syncStudioDecor();
+    hud.refreshChrome();
+  });
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="upgrades"]');
+  await page.waitForTimeout(200);
+  const decorBadgeTxt = await page.locator("#decor-placed-badge").textContent();
+  if (!decorBadgeTxt || !decorBadgeTxt.includes("6 / 6")) {
+    throw new Error(`Expected all 6/6 Studio Decor placed, got: ${decorBadgeTxt}`);
+  }
+  // Toggle Wall of Fame Mini Posters OFF and back ON to prove live reactivity!
+  await page.locator('.decor-toggle-btn[data-decor-id="wall_posters"]').click();
+  await page.waitForTimeout(120);
+  const afterOffCount = await page.evaluate(() => window.__SV_DIORAMA__.app.getPlacedStudioDecorIds().length);
+  await page.locator('.decor-toggle-btn[data-decor-id="wall_posters"]').click();
+  await page.waitForTimeout(180);
+  const afterOnCount = await page.evaluate(() => window.__SV_DIORAMA__.app.getPlacedStudioDecorIds().length);
+  if (afterOffCount !== 5 || afterOnCount !== 6) {
+    throw new Error(`Studio Decor live toggle failed: off=${afterOffCount}, on=${afterOnCount}`);
+  }
+  // Close drawer so ALL 6 mounted pixel decor items (posters, garland, bonsai, tram, pennant, Mikan lantern) shine in full view!
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(240);
+  await page.screenshot({ path: resolve(OUT_DIR, "23_studio_decor_wall_posters.png") });
+  console.log("STUDIO_DECOR_6_OF_6_PASS:", decorBadgeTxt);
+
+  // =========================================================================
+  // 5f. 4 SEASONAL FESTIVAL SKIES + PHOTO MODE KAMAKURA POSTCARD EXPORTER!
+  // =========================================================================
+  await page.keyboard.press("p");
+  await page.waitForTimeout(180);
+  // Cycle Festival Sky -> Sakura Night -> Summer Hanabi Fireworks (captured mid-burst!)
+  await page.click("#btn-photo-festival");
+  await page.waitForTimeout(140);
+  await page.click("#btn-photo-festival");
+  await page.waitForTimeout(180);
+  await page.click("#btn-photo-postcard");
+  await page.waitForSelector("#postcard-preview-modal", { timeout: 6000 });
+  await page.waitForTimeout(220);
+  const postcardCheck = await page.evaluate(() => {
+    const modal = document.getElementById("postcard-preview-modal");
+    const img = document.getElementById("postcard-preview-img");
+    const src = img?.getAttribute("src") || "";
+    const dl = document.getElementById("btn-postcard-download")?.getAttribute("download") || "";
+    return {
+      role: modal?.getAttribute("role"),
+      ariaModal: modal?.getAttribute("aria-modal"),
+      srcBytes: src.length,
+      isPng: src.startsWith("data:image/png"),
+      downloadName: dl,
+    };
+  });
+  if (
+    postcardCheck.role !== "dialog" ||
+    postcardCheck.ariaModal !== "true" ||
+    !postcardCheck.isPng ||
+    postcardCheck.srcBytes < 25000 ||
+    !postcardCheck.downloadName.endsWith("-postcard.png")
+  ) {
+    throw new Error(`Kamakura Postcard Exporter check failed: ${JSON.stringify(postcardCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "25_festival_sky_and_postcard.png") });
+  await page.click("#btn-postcard-done");
+  await page.waitForTimeout(140);
+  // Exit Photo Mode & restore clear sky cleanly
+  await page.keyboard.press("p");
+  await page.evaluate(() => window.__SV_DIORAMA__.app.setFestivalAtmosphere("none"));
+  await page.waitForTimeout(160);
+  console.log("FESTIVAL_SKY_AND_POSTCARD_PASS:", JSON.stringify(postcardCheck));
 
   // =========================================================================
   // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
@@ -897,18 +1041,23 @@ try {
   const reloadedJournal = await page.locator("#story-journal-modal").textContent();
   if (
     !reloadedJournal?.includes("Kamakura Year 1 Scrapbook Keepsake") ||
-    !reloadedJournal?.includes("1 / 12 Field Notes") ||
+    !reloadedJournal?.includes("3 / 12 Field Notes") ||
     !reloadedJournal?.includes("Golden Cartridge Trophies") ||
     !reloadedJournal?.includes("Milestones") ||
     !reloadedJournal?.includes("Enoden")
   ) {
     throw new Error(`Reloaded Story Journal missing Year 2 Chronicle/Field Notes/Trophies/Milestones: ${reloadedJournal?.slice(0, 480)}`);
   }
-  const reloadedJamCount = await page.evaluate(
-    () => (JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").jamCartridges || []).length,
-  );
-  if (reloadedJamCount < 1) {
-    throw new Error("Expected minted Pier Game Jam cartridge to persist across reload!");
+  const reloadedMeta = await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    return {
+      jams: (st.jamCartridges || []).length,
+      decor: (st.unlockedDecor || []).length,
+      crtScores: Object.keys(st.crtHighScores || {}).length,
+    };
+  });
+  if (reloadedMeta.jams < 1 || reloadedMeta.decor < 6 || reloadedMeta.crtScores < 2) {
+    throw new Error(`Expected Jam Carts, 6 Studio Decor & Arcade High Scores to persist across reload: ${JSON.stringify(reloadedMeta)}`);
   }
   await page.click("#btn-journal-done");
 
@@ -942,7 +1091,7 @@ try {
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V8_PASS: 0 errors, Custom Carts, Pier Jam, Ren's Jukebox, Career Analytics, Calm Motion & ARIA, 4-Season GPU proof, Playable 16-Bit CRT, Honest Golden Awards, 12 Milestones, Loved Regional Gift, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V9_PASS: 0 errors, Studio Decor & Wall Posters, 3 CRT Genre Modes & Arcade Leaderboard, 4 Festival Skies & Postcard Exporter, Custom Carts, Pier Jam, Ren's Jukebox, Career Analytics, Calm Motion & ARIA, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });

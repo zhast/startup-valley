@@ -285,8 +285,9 @@ export class DioramaApp {
     if (loaded.catHitbox) this.worldLayer.addChild(loaded.catHitbox);
     if (scene === "studio") {
       this.decor.sync(tier, this.lastDecorIds, this.lastDecorPosters);
-      this.decor.layer.zIndex = 120;
-      this.worldLayer.addChild(this.decor.layer);
+      this.decor.wallLayer.zIndex = 120;
+      this.decor.propLayer.zIndex = 235;
+      this.worldLayer.addChild(this.decor.wallLayer, this.decor.propLayer);
     }
     this.worldLayer.addChild(loaded.stationPins);
 
@@ -308,10 +309,7 @@ export class DioramaApp {
     // Spawn scene townsfolk NPCs
     for (const np of loaded.manifest.npcPatrols) {
       const actor = await CharacterActor.load(np.id, np.name, `./sprites/characters/${np.id}.png`, () => {
-        if (this.founder) {
-          actor.faceToward(this.founder.x, this.founder.y);
-          this.founder.faceToward(actor.x, actor.y);
-        }
+        this.faceEachOther(actor);
         actor.triggerBark();
         this.audio.playUiClick();
         this.callbacks.onCharacterClick(np.id);
@@ -345,25 +343,15 @@ export class DioramaApp {
   }
 
   /** Renders subtle glinting golden pixel sparkles for undiscovered Kamakura Field Notes in this diorama. */
-  refreshFieldNotes(discoveredIds: Set<string>): void {
-    if (!this.loaded) return;
-    this.widgets.refreshFieldNotes(this.loaded.manifest.id, discoveredIds);
-  }
-
-  getActiveFieldNoteIds(): string[] {
-    return this.widgets.getActiveFieldNoteIds();
-  }
-
-  private syncDeskBugs(): void {
-    this.widgets.syncDeskBugs(this.currentScene, this.studioTier, this.activeProjectWorking, this.activeBugsCount);
-  }
-
-  getActiveDeskBugCount(): number {
-    return this.widgets.getActiveDeskBugCount();
-  }
-
-  swatFirstDeskBug(): boolean {
-    return this.widgets.swatFirstDeskBug();
+  refreshFieldNotes(discoveredIds: Set<string>): void { if (this.loaded) this.widgets.refreshFieldNotes(this.loaded.manifest.id, discoveredIds); }
+  getActiveFieldNoteIds(): string[] { return this.widgets.getActiveFieldNoteIds(); }
+  private syncDeskBugs(): void { this.widgets.syncDeskBugs(this.currentScene, this.studioTier, this.activeProjectWorking, this.activeBugsCount); }
+  getActiveDeskBugCount(): number { return this.widgets.getActiveDeskBugCount(); }
+  swatFirstDeskBug(): boolean { return this.widgets.swatFirstDeskBug(); }
+  private faceEachOther(actor: CharacterActor): void {
+    if (!this.founder) return;
+    actor.faceToward(this.founder.x, this.founder.y);
+    this.founder.faceToward(actor.x, actor.y);
   }
 
   async syncHiredEmployees(ids: string[]): Promise<void> {
@@ -383,10 +371,7 @@ export class DioramaApp {
       const seat = this.loaded.manifest.seats.find((s) => s.employee === eid) ?? this.loaded.manifest.seats[0];
       const info = EMPLOYEE_SPRITE_META[eid];
       const actor = await CharacterActor.load(eid, info.name, `./sprites/characters/${info.file}`, () => {
-        if (this.founder) {
-          actor.faceToward(this.founder.x, this.founder.y);
-          this.founder.faceToward(actor.x, actor.y);
-        }
+        this.faceEachOther(actor);
         this.audio.playUiClick();
         this.callbacks.onCharacterClick(eid);
       });
@@ -688,10 +673,7 @@ export class DioramaApp {
     for (const g of FESTIVAL_FINALE_GUESTS) {
       if (this.festivalGuests.has(g.id) || this.npcs.has(g.id)) continue;
       const actor = await CharacterActor.load(g.id, g.name, `./sprites/characters/${g.file}`, () => {
-        if (this.founder) {
-          actor.faceToward(this.founder.x, this.founder.y);
-          this.founder.faceToward(actor.x, actor.y);
-        }
+        this.faceEachOther(actor);
         this.audio.playUiClick();
         this.callbacks.onCharacterClick(g.id);
       });
@@ -709,27 +691,20 @@ export class DioramaApp {
   getVisibleCharacterCount(): number {
     return (this.founder ? 1 : 0) + this.employees.size + this.npcs.size + this.festivalGuests.size + (this.visitor ? 1 : 0);
   }
-
-  clearInteractiveSpark(): void {
-    this.widgets.clearSpark();
-  }
+  clearInteractiveSpark(): void { this.widgets.clearSpark(); }
 
   spawnInteractiveMoment(kind: "spark" | "bug"): void {
     if (this.currentScene !== "studio" || !this.loaded) return;
     const actors = [...this.employees.values()];
     const anchor = actors.length > 0 ? actors[Math.floor(Math.random() * actors.length)] : this.founder;
-    if (!anchor) return;
-    this.widgets.spawnMoment(anchor.x, anchor.y, kind);
+    if (anchor) this.widgets.spawnMoment(anchor.x, anchor.y, kind);
   }
 
   async spawnAfternoonVisitor(forceVisitorId?: "aoi" | "kenji" | "mei"): Promise<string | null> {
     if (this.currentScene !== "studio" || !this.loaded || this.visitor) return null;
     const plan = selectAfternoonVisitor(this.currentDay, this.studioTier, forceVisitorId);
     const actor = await CharacterActor.load(plan.id, plan.name, plan.spritePath, () => {
-      if (this.founder) {
-        actor.faceToward(this.founder.x, this.founder.y);
-        this.founder.faceToward(actor.x, actor.y);
-      }
+      this.faceEachOther(actor);
       actor.setMiniCue(null);
       this.audio.playUiClick();
       this.callbacks.onVisitorClick?.(plan.id);
@@ -763,41 +738,26 @@ export class DioramaApp {
   }
 
   burstBugSquash(): void {
-    for (const emp of this.employees.values()) {
-      this.bubbles.spawn(emp.x, emp.y - 40, "code", "Fixed!");
-    }
-    if (this.founder) {
-      this.bubbles.spawn(this.founder.x, this.founder.y - 42, "code", "0 Bugs!");
-    }
+    for (const emp of this.employees.values()) this.bubbles.spawn(emp.x, emp.y - 40, "code", "Fixed!");
+    if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 42, "code", "0 Bugs!");
   }
 
   burstShipCelebration(): void {
     if (!this.loaded) return;
-    // Only spawn SHIPPED! over occupied employee desks + Founder (never empty desks!)
-    for (const emp of this.employees.values()) {
-      this.bubbles.spawn(emp.x, emp.y - 40, "ship");
-    }
-    if (this.founder) {
-      this.bubbles.spawn(this.founder.x, this.founder.y - 42, "hype", "LAUNCHED!");
-    }
+    for (const emp of this.employees.values()) this.bubbles.spawn(emp.x, emp.y - 40, "ship");
+    if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 42, "hype", "LAUNCHED!");
   }
 
   spawnWorkBubblesNow(): void {
-    const byId: Record<string, BubbleKind[]> = {
-      mira:     ["design", "hype"],
-      theo:     ["code", "code", "bug"],
-      creative: ["art", "design"],
-    };
     let idx = 0;
     for (const [eid, emp] of this.employees) {
-      const pool = byId[eid] ?? ["design", "code", "hype"];
-      const kind = this.activeBugsCount > 0 && eid === "theo" && idx % 2 === 1 ? "bug" : pool[(this.bubbleCycle + idx) % pool.length];
+      const kind = computeWorkBubbleKind(eid, this.activeBugsCount, this.activeDayPlan, this.bubbleCycle + idx);
       this.bubbles.spawn(emp.x + ((idx % 2) * 8 - 4), emp.y - 38, kind);
       idx++;
     }
     if (this.founder) {
-      const fPool: BubbleKind[] = this.activeDayPlan === "tech" ? ["code"] : this.activeDayPlan === "hype" ? ["hype"] : ["design", "code", "hype"];
-      this.bubbles.spawn(this.founder.x, this.founder.y - 40, fPool[this.bubbleCycle % fPool.length]);
+      const kind = computeWorkBubbleKind("founder", 0, this.activeDayPlan, this.bubbleCycle);
+      this.bubbles.spawn(this.founder.x, this.founder.y - 40, kind);
     }
     this.bubbleCycle += 1;
   }
@@ -811,8 +771,7 @@ export class DioramaApp {
 
   focusActor(id: string): void {
     const target = id === "founder" ? this.founder : this.employees.get(id) ?? this.npcs.get(id);
-    if (!target) return;
-    this.camera.focusPoint(target.x, target.y, 1.5);
+    if (target) this.camera.focusPoint(target.x, target.y, 1.5);
   }
 
   moveFounderTo(x: number, y: number, instant = false): void {

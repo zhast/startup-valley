@@ -968,10 +968,11 @@ export class AmbientEffects {
           continue;
         }
         const t = fw.age / fw.life;
-        const radius = 3 + Math.pow(t, 0.55) * 22;
-        const alpha = Math.max(0, 1 - Math.pow(t, 1.7));
-        if (t < 0.32) {
-          this.fxGfx.circle(fw.cx, fw.cy, 10 * (1 - t * 2.2)).fill({ color: fw.accent, alpha: 0.35 });
+        const radius = 5 + Math.pow(t, 0.52) * 28;
+        const alpha = Math.max(0, 1 - Math.pow(t, 1.85));
+        if (t < 0.45) {
+          this.fxGfx.circle(fw.cx, fw.cy, 15 * (1 - t * 1.6)).fill({ color: fw.color, alpha: 0.30 });
+          this.fxGfx.circle(fw.cx, fw.cy, 8 * (1 - t * 1.8)).fill({ color: fw.accent, alpha: 0.48 });
         }
         for (let r = 0; r < fw.rays; r++) {
           const ang = (r / fw.rays) * Math.PI * 2;
@@ -980,11 +981,11 @@ export class AmbientEffects {
           this.fxGfx.rect(px, py, 2, 2).fill({ color: fw.color, alpha });
           const tx = Math.round(fw.cx + Math.cos(ang) * radius * 0.65);
           const ty = Math.round(fw.cy + Math.sin(ang) * radius * 0.65 + t * t * 4);
-          this.fxGfx.rect(tx, ty, 1, 1).fill({ color: fw.accent, alpha: alpha * 0.85 });
+          this.fxGfx.rect(tx, ty, 2, 1).fill({ color: fw.accent, alpha: alpha * 0.92 });
         }
-        // Subtle reflected fireworks sparkle on the Kamakura bay water below!
-        this.waterGfx.rect(Math.round(fw.cx - 8), Math.round(fw.cy + 46), 16, 1).fill({ color: fw.color, alpha: alpha * 0.42 });
-        this.waterGfx.rect(Math.round(fw.cx - 4), Math.round(fw.cy + 52), 9, 1).fill({ color: fw.accent, alpha: alpha * 0.32 });
+        // Reflected fireworks shimmer on the Kamakura bay water below!
+        this.waterGfx.rect(Math.round(fw.cx - 10), Math.round(fw.cy + 46), 20, 2).fill({ color: fw.color, alpha: alpha * 0.55 });
+        this.waterGfx.rect(Math.round(fw.cx - 6), Math.round(fw.cy + 52), 12, 1).fill({ color: fw.accent, alpha: alpha * 0.45 });
       }
       return;
     }

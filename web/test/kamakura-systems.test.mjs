@@ -65,12 +65,22 @@ const storyEngineUrl = compileModule("ui/storyEngine.ts", "storyEngine.mjs", {
 const japaneseThemeUrl = compileModule("ui/japaneseTheme.ts", "japaneseTheme.mjs", {
   "./storyEngine": "./storyEngine.mjs",
 });
+const boxArtUrl = compileModule("ui/boxArt.ts", "boxArt.mjs");
+const sceneDirectorUrl = compileModule("engine/sceneDirector.ts", "sceneDirector.mjs", {
+  "../ui/storyEngine": "./storyEngine.mjs",
+});
+const postcardUrl = compileModule("ui/postcard.ts", "postcard.mjs", {
+  "./boxArt": "./boxArt.mjs",
+});
 
 const isoNav = await import(isoNavUrl);
 const audioMod = await import(audioUrl);
 const backupCodec = await import(backupCodecUrl);
 const storyEngine = await import(storyEngineUrl);
 const japaneseTheme = await import(japaneseThemeUrl);
+await import(boxArtUrl);
+const sceneDirector = await import(sceneDirectorUrl);
+const postcardMod = await import(postcardUrl);
 
 // ============================================================================
 // 1. isoNav.ts — Polygon Containment, Clamping & Doorway-Safe Pathfinding
@@ -413,4 +423,167 @@ test("audio: Ren's Coastal Jukebox exposes 6 coastal tracks + Auto, toggles Musi
   assert.equal(a.isMusicEnabled(), false);
   a.setSfxEnabled(false);
   assert.equal(a.isSfxEnabled(), false);
+});
+
+// ============================================================================
+// 6. Studio Decor, 3 CRT Genre Modes, Arcade Leaderboard, Scene Director & Postcard
+// ============================================================================
+test("studioDecor: evaluates unlocks for all 6 pixel decor items accurately", () => {
+  memStorage.clear();
+  assert.equal(storyEngine.STUDIO_DECOR_CATALOG.length, 6);
+  const initial = storyEngine.evaluateStudioDecor({ shippedCount: 0, keepsakeCount: 0, ownedUpgradeIds: [] });
+  assert.equal(initial.unlocked.length, 0);
+
+  storyEngine.markChapterSeen(2);
+  storyEngine.markChapterSeen(6);
+  storyEngine.recordFieldNoteDiscovery("fn_1", "gaming:course");
+  storyEngine.recordFieldNoteDiscovery("fn_2", "fitness:course");
+  storyEngine.recordFieldNoteDiscovery("fn_3", "cooking:course");
+  storyEngine.setNiboshiTreatsOwned(true);
+
+  const all = storyEngine.evaluateStudioDecor({ shippedCount: 2, keepsakeCount: 2, ownedUpgradeIds: ["standing_desk"] });
+  assert.equal(all.unlocked.length, 6);
+  assert.equal(all.placed.length, 6);
+});
+
+test("studioDecor: toggleStudioDecor persists stored/placed state and survives backupCodec round-trip", () => {
+  memStorage.clear();
+  storyEngine.evaluateStudioDecor({ shippedCount: 1, keepsakeCount: 0, ownedUpgradeIds: ["standing_desk"] });
+  const afterOff = storyEngine.toggleStudioDecor("wall_posters");
+  assert.equal(afterOff, false);
+  let res = storyEngine.evaluateStudioDecor({ shippedCount: 1, keepsakeCount: 0, ownedUpgradeIds: ["standing_desk"] });
+  assert.equal(res.placed.includes("wall_posters"), false);
+  assert.equal(res.placed.includes("mikan_lantern"), true);
+
+  const exported = backupCodec.serializeStudioBackup({ studioName: "Decor Bay", state: {}, officeLevel: 2 }, memStorage);
+  const dst = new MemoryStorage();
+  backupCodec.applyStudioBackup(backupCodec.parseAndValidateBackup(exported), dst);
+  const restored = JSON.parse(dst.getItem("sv_kamakura_story_v1"));
+  assert.equal(restored.disabledDecor.includes("wall_posters"), true);
+  assert.equal(restored.unlockedDecor.includes("mikan_lantern"), true);
+
+  const afterOn = storyEngine.toggleStudioDecor("wall_posters");
+  assert.equal(afterOn, true);
+  res = storyEngine.evaluateStudioDecor({ shippedCount: 1, keepsakeCount: 0, ownedUpgradeIds: ["standing_desk"] });
+  assert.equal(res.placed.includes("wall_posters"), true);
+});
+
+test("crtDemo: getCrtGenreMode maps all 6 Genres to ACTION, PUZZLE, or COZY RHYTHM", () => {
+  assert.equal(storyEngine.getCrtGenreMode("course").id, "action");
+  assert.equal(storyEngine.getCrtGenreMode("software").id, "action");
+  assert.equal(storyEngine.getCrtGenreMode("template_pack").id, "puzzle");
+  assert.equal(storyEngine.getCrtGenreMode("coaching").id, "puzzle");
+  assert.equal(storyEngine.getCrtGenreMode("community").id, "rhythm");
+  assert.equal(storyEngine.getCrtGenreMode("newsletter").id, "rhythm");
+  assert.equal(storyEngine.getCrtGenreMode("template_pack").badge, "PUZZLE");
+  assert.equal(storyEngine.getCrtGenreMode("community").badge, "COZY RHYTHM");
+});
+
+test("crtDemo: getArcadeLeaderboard merges shipped & Jam cartridges sorted descending by HI-SCORE", () => {
+  memStorage.clear();
+  storyEngine.recordCrtHighScore("g1", 120);
+  storyEngine.recordCrtHighScore("jam_surf_d5", 340);
+  storyEngine.recordCrtHighScore("g2", 90);
+  const board = storyEngine.getArcadeLeaderboard(
+    [
+      { id: "g1", name: "Cat RPG", topicId: "gaming", typeId: "course", review: { score: 8 } },
+      { id: "g2", name: "Tea Puzzle", topicId: "cooking", typeId: "template_pack", review: { score: 7 } },
+      { id: "g3", name: "Unplayed Sim", topicId: "dating", typeId: "community", review: { score: 6 } },
+    ],
+    [
+      {
+        id: "jam_surf_d5",
+        title: "Mikan Wave Dash DX",
+        topicId: "fitness",
+        typeId: "software",
+        modifierLabel: "Surf Cat",
+        crisisLabel: "FM Track",
+        score: 9,
+        shellId: "enoden",
+        stickerId: "fps60",
+        day: 5,
+      },
+    ],
+  );
+  assert.equal(board.length, 3);
+  assert.equal(board[0].title, "Mikan Wave Dash DX");
+  assert.equal(board[0].hiScore, 340);
+  assert.equal(board[1].hiScore, 120);
+  assert.equal(board[2].modeBadge, "PUZZLE");
+});
+
+test("sceneDirector: walk-off portals match Studio Tier 1, Tier 2, Town, Shrine, and Expo exits", () => {
+  assert.equal(sceneDirector.findActivePortal("studio", 1, 602, 250)?.targetScene, "town");
+  assert.equal(sceneDirector.findActivePortal("studio", 1, 300, 220), null);
+  assert.equal(sceneDirector.findActivePortal("studio", 2, 180, 286)?.targetScene, "town");
+  assert.equal(sceneDirector.findActivePortal("town", 1, 470, 182)?.targetScene, "shrine");
+  assert.equal(sceneDirector.findActivePortal("shrine", 1, 250, 275)?.targetScene, "town");
+  assert.equal(sceneDirector.findActivePortal("expo", 1, 600, 270)?.targetScene, "town");
+});
+
+test("sceneDirector: selectWorldBanter computes collision-avoidance offsets for close speakers", () => {
+  const pos = new Map([
+    ["aoi", { x: 260, y: 210 }],
+    ["mei", { x: 290, y: 222 }],
+  ]);
+  const sel = sceneDirector.selectWorldBanter("town", pos, 0);
+  assert.ok(sel);
+  assert.equal(sel.speakerA, "aoi");
+  assert.equal(sel.speakerB, "mei");
+  assert.ok(sel.offAX < 0 && sel.offBX > 0, "Expected horizontal separation for close speakers");
+  assert.notEqual(sel.offAY, sel.offBY, "Expected vertical stagger for close speakers");
+});
+
+test("sceneDirector: afternoon visitor, desk bugs, work bubbles, and clock phases are deterministic", () => {
+  const v = sceneDirector.selectAfternoonVisitor(4, 2);
+  assert.equal(v.id, "aoi");
+  assert.deepEqual(v.start, [178, 280]);
+  assert.equal(sceneDirector.getDeskBugSpots(1, 5).length, 3);
+  assert.equal(sceneDirector.getDeskBugSpots(2, 0).length, 0);
+  assert.equal(sceneDirector.computeWorkBubbleKind("theo", 0, "even", 1), "code");
+  assert.equal(sceneDirector.computeWorkBubbleKind("mira", 2, "even", 4), "bug");
+  assert.equal(sceneDirector.phaseForMinute(760), "lunch");
+  assert.equal(sceneDirector.moodForMinute(1080), "dusk");
+});
+
+test("sceneDirector: WorldBanterController delivers beat-1 immediately and beat-2 after delay", () => {
+  const barks = [];
+  const makeActor = (id, x, y) => ({
+    x,
+    y,
+    faceToward() {},
+    triggerBark(line) {
+      barks.push(`${id}:${line}`);
+      return line || "";
+    },
+  });
+  const actors = new Map([
+    ["aoi", makeActor("aoi", 260, 210)],
+    ["mei", makeActor("mei", 340, 210)],
+  ]);
+  const ctrl = new sceneDirector.WorldBanterController();
+  const res = ctrl.triggerNow("town", actors, false);
+  assert.ok(res);
+  assert.equal(barks.length, 1);
+  ctrl.update(1.0, "town", actors);
+  assert.equal(barks.length, 1);
+  ctrl.update(1.2, "town", actors);
+  assert.equal(barks.length, 2);
+});
+
+test("postcard: formatPostcardStampMeta formats Studio, Location, Festival Sky tag & safe PNG filename", () => {
+  const meta = postcardMod.formatPostcardStampMeta({
+    studioName: "Shonan Lantern Studio!",
+    season: "summer",
+    year: 2,
+    day: 14,
+    scene: "studio",
+    tier: 2,
+    motto: "Handmade pixel worlds.",
+    festivalAtmosphere: "summer_fireworks",
+  });
+  assert.match(meta.headerLine, /SHONAN LANTERN STUDIO! — TWO-TIER OCEAN LOFT/);
+  assert.match(meta.subLine, /SUMMER · YEAR 2 · DAY 14 · HANABI FIREWORKS/);
+  assert.equal(meta.postmarkLine, "KAMAKURA BAY · Y2");
+  assert.equal(meta.filename, "shonan-lantern-studio-y2-d14-postcard.png");
 });

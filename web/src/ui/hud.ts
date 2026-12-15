@@ -679,7 +679,10 @@ export class StudioHud {
       const isPrototype = target === tycoon.developing;
       this.crt.open({
         id: String(target.id || `${target.topicId}:${target.typeId}`),
-        title: target.name && String(target.id || "").startsWith("jam_") ? target.name : displayProductName(target),
+        title:
+          target.name && (String(target.id || "").startsWith("jam_") || String(target.id || "").startsWith("crt_"))
+            ? target.name
+            : displayProductName(target),
         topicId: String(target.topicId || this.pitch.selectedTopic),
         typeId: String(target.typeId || this.pitch.selectedType),
         score: isPrototype ? null : target.review?.score ?? null,
@@ -772,15 +775,24 @@ export class StudioHud {
       keepsakeCount: getUnlockedKeepsakes().length,
       ownedUpgradeIds: ownedIds,
     });
-    const posters = [...history]
-      .sort((a, b) => Number(b.review?.score ?? 0) - Number(a.review?.score ?? 0))
-      .slice(0, 3)
-      .map((p) => ({
-        productId: String(p.id || ""),
-        topicId: String(p.topicId || "gaming"),
-        title: displayProductName(p),
-        score: Number(p.review?.score ?? 0),
-      }));
+    const jamCarts = loadStoryState().jamCartridges ?? [];
+    const posters = [
+      ...[...history]
+        .sort((a, b) => Number(b.review?.score ?? 0) - Number(a.review?.score ?? 0))
+        .map((p) => ({
+          productId: String(p.id || ""),
+          topicId: String(p.topicId || "gaming"),
+          title: displayProductName(p),
+          score: Number(p.review?.score ?? 0),
+        })),
+      ...jamCarts.map((j) => ({
+        productId: j.id,
+        topicId: j.topicId,
+        title: j.title,
+        shellId: j.shellId,
+        score: j.score,
+      })),
+    ].slice(0, 3);
     this.app.syncStudioDecor(placed, posters);
   }
 

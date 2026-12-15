@@ -215,15 +215,15 @@ def build_gif(frames_dir: Path, out_gif: Path) -> int:
 
 def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     ordered = [
-        ("19_custom_cartridge_designer.png", "01 - Custom Cartridge Shell & Pitch"),
-        ("16_playable_crt_preview.png", "02 - Playable 16-Bit CRT Preview"),
-        ("17_golden_cartridge_awards.png", "03 - Honest Golden Cartridge Awards"),
-        ("22_career_analytics_dashboard.png", "04 - Studio Career Analytics Chart"),
+        ("23_studio_decor_wall_posters.png", "01 - Studio Decor & Shipped Posters"),
+        ("24_crt_genre_modes_and_leaderboard.png", "02 - 16-Bit CRT Puzzle Mode"),
+        ("25_festival_sky_and_postcard.png", "03 - Festival Sky & Postcard Export"),
+        ("22_career_analytics_dashboard.png", "04 - Career Analytics & Arcade Board"),
         ("20_pier_game_jam_event.png", "05 - 48h Pier Game Jam (Year 2)"),
         ("21_rens_coastal_jukebox.png", "06 - Ren's Coastal Jukebox & EQ"),
-        ("14_trophy_hall_rumor_matrix.png", "07 - 12 Milestones & 10x6 Matrix"),
-        ("18_regional_gift_reaction.png", "08 - Loved Regional Gift Reaction"),
-        ("04_kamakura_coastal_lane_banter.png", "09 - Coastal Lane & World Banter"),
+        ("19_custom_cartridge_designer.png", "07 - Custom Cartridge Shell & Pitch"),
+        ("17_golden_cartridge_awards.png", "08 - Honest Golden Cartridge Awards"),
+        ("18_regional_gift_reaction.png", "09 - Loved Regional Gift Reaction"),
         ("07_chapter5_enoshima_finale.png", "10 - 10-Char Ch.5 Lantern Finale"),
         ("10_narrow_800x720_responsive.png", "11 - 800x720 Tablet Zero-Overlap"),
         ("15_mobile_390x844_responsive.png", "12 - 390x844 Mobile Bottom-Sheet"),
@@ -234,7 +234,7 @@ def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     header = 34
     canvas = Image.new("RGB", (cols * tw + (cols + 1) * pad, header + rows * th + (rows + 1) * pad), (28, 22, 18))
     draw = ImageDraw.Draw(canvas)
-    draw.text((14, 10), "Kamakura Seaside Studio (Year 2 Depth) -- Custom Carts, Pier Jam, Ren's Jukebox, Analytics, Calm Motion & 3-Viewport QA", fill=(255, 244, 214))
+    draw.text((14, 10), "Kamakura Seaside Studio (Year 2 Complete) -- Studio Decor Posters, 3 CRT Genres, Arcade Board, Festival Postcards & 3-Viewport QA", fill=(255, 244, 214))
 
     for idx, (fname, label) in enumerate(ordered):
         p = shots_dir / fname

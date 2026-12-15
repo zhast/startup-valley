@@ -35,7 +35,8 @@ function hexToNum(hex: string, fallback: number): number {
  * cleanly clear of `StaticBox` control patches so `StaticBox: 0px` stays bit-exact!
  */
 export class StudioDecorLayer {
-  readonly layer = new Container();
+  readonly wallLayer = new Container();
+  readonly propLayer = new Container();
   private readonly items: Container[] = [];
   private lanternNodes: Array<{ node: Container; glow: Graphics; baseX: number; baseY: number; phase: number }> = [];
   private mikanGlow: Graphics | null = null;
@@ -44,12 +45,15 @@ export class StudioDecorLayer {
   private tier: 1 | 2 = 1;
 
   constructor() {
-    this.layer.sortableChildren = true;
-    this.layer.eventMode = "none";
+    this.wallLayer.sortableChildren = true;
+    this.wallLayer.eventMode = "none";
+    this.propLayer.sortableChildren = true;
+    this.propLayer.eventMode = "none";
   }
 
   clear(): void {
-    this.layer.removeChildren();
+    this.wallLayer.removeChildren();
+    this.propLayer.removeChildren();
     this.items.forEach((c) => c.destroy({ children: true }));
     this.items.length = 0;
     this.lanternNodes = [];
@@ -67,10 +71,16 @@ export class StudioDecorLayer {
     this.rebuild();
   }
 
-  private addItem(node: Container, zIndex: number): void {
+  private addWallItem(node: Container, zIndex: number): void {
     node.zIndex = zIndex;
     this.items.push(node);
-    this.layer.addChild(node);
+    this.wallLayer.addChild(node);
+  }
+
+  private addPropItem(node: Container, zIndex: number): void {
+    node.zIndex = zIndex;
+    this.items.push(node);
+    this.propLayer.addChild(node);
   }
 
   private rebuild(): void {
@@ -112,7 +122,7 @@ export class StudioDecorLayer {
         g.rect(px + 3, py + 12, 6, 1).fill({ color: 0x3b2517 });
       });
       wallNode.addChild(g);
-      this.addItem(wallNode, isT2 ? 64 : 108);
+      this.addWallItem(wallNode, isT2 ? 64 : 108);
     }
 
     // 2. INDOOR PAPER LANTERN GARLAND (draped along main studio timber beam)
@@ -162,7 +172,7 @@ export class StudioDecorLayer {
         garlandRoot.addChild(lNode);
         this.lanternNodes.push({ node: lNode, glow, baseX: lx, baseY: ly, phase: i * 1.15 });
       }
-      this.addItem(garlandRoot, 140);
+      this.addWallItem(garlandRoot, 140);
     }
 
     // 3. SAKURA & SEA-GLASS DESK BONSAI (delicate tabletop pixel bonsai)
@@ -186,12 +196,12 @@ export class StudioDecorLayer {
       g.rect(bx + 1, by - 12, 4, 3).fill({ color: 0xffd2e0 });
       g.rect(bx - 2, by - 7, 4, 2).fill({ color: 0x4e8c4b });
       node.addChild(g);
-      this.addItem(node, isT2 ? 176 : 196);
+      this.addPropItem(node, isT2 ? 176 : 196);
     }
 
     // 4. ENODEN TRAM & MINI GOLDEN TROPHY DISPLAY
     if (set.has("enoden_tram")) {
-      const [ex, ey] = isT2 ? [450, 134] : [538, 162];
+      const [ex, ey] = isT2 ? [450, 134] : [532, 174];
       const node = new Container();
       const g = new Graphics();
       // Wooden display plinth
@@ -209,7 +219,7 @@ export class StudioDecorLayer {
       g.rect(ex + 6, ey - 4, 2, 4).fill({ color: 0xf7c948 });
       g.rect(ex + 5, ey - 5, 4, 2).fill({ color: 0xffe484 });
       node.addChild(g);
-      this.addItem(node, isT2 ? 148 : 172);
+      this.addPropItem(node, isT2 ? 148 : 198);
     }
 
     // 5. KITSUNE FRIENDLY RIVAL PENNANT (crimson & gold coastal banner)
@@ -232,16 +242,16 @@ export class StudioDecorLayer {
       g.rect(kx + 3, ky + 6, 1, 1).rect(kx + 5, ky + 6, 1, 1).fill({ color: 0xa82828 }); // eyes
       g.rect(kx + 4, ky + 8, 1, 1).fill({ color: 0x2b1c12 });
       node.addChild(g);
-      this.addItem(node, isT2 ? 120 : 112);
+      this.addWallItem(node, isT2 ? 120 : 112);
     }
 
     // 6. HEARTH TEA LANTERN FOR MIKAN (warm shoji floor lantern beside Mikan's cushion!)
     if (set.has("mikan_lantern")) {
-      const [mx, my] = isT2 ? [524, 198] : [444, 214];
+      const [mx, my] = isT2 ? [524, 198] : [438, 224];
       const node = new Container();
       const glow = new Graphics();
-      glow.circle(mx + 3, my + 2, 16).fill({ color: 0xffa838, alpha: 0.14 });
-      glow.circle(mx + 3, my + 2, 9).fill({ color: 0xffdc82, alpha: 0.22 });
+      glow.circle(mx + 3, my + 2, 16).fill({ color: 0xffa838, alpha: 0.16 });
+      glow.circle(mx + 3, my + 2, 9).fill({ color: 0xffdc82, alpha: 0.25 });
       this.mikanGlow = glow;
 
       const g = new Graphics();
@@ -255,7 +265,7 @@ export class StudioDecorLayer {
       g.rect(mx + 1, my + 1, 5, 1).fill({ color: 0x5c361e });
       g.rect(mx + 1, my - 5, 5, 1).fill({ color: 0x3b2214 });
       node.addChild(glow, g);
-      this.addItem(node, isT2 ? 208 : 224);
+      this.addPropItem(node, isT2 ? 210 : 230);
     }
   }
 
