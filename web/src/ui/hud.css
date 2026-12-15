@@ -1614,6 +1614,10 @@ html, body {
   overflow-y: auto;
 }
 
+.modal-card.wide .modal-body > * {
+  flex-shrink: 0;
+}
+
 .trophy-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));

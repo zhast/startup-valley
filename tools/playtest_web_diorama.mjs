@@ -35,14 +35,17 @@ const executablePath =
 const REPO = resolve(import.meta.dirname, "..");
 const WEB_DIR = resolve(REPO, "web");
 const OUT_DIR = resolve(REPO, "docs/web-diorama/screenshots");
-const SCRATCH_BASE = "/Users/zhast/.gemini/antigravity/brain/71d77b6b-efb4-4b5a-891f-d7bd5bdb2dc2/scratch/qa_v6";
+const SCRATCH_BASE = "/Users/zhast/.gemini/antigravity/brain/71d77b6b-efb4-4b5a-891f-d7bd5bdb2dc2/scratch/qa_v7";
 const MOTION_DIR = resolve(SCRATCH_BASE, "motion_frames");
+const SEASONS_DIR = resolve(SCRATCH_BASE, "seasons_frames");
 const MOTION_PREVIEW = resolve(REPO, "docs/web-diorama/MOTION_DIFF_PROOF.png");
-const GIF_FRAMES = resolve(SCRATCH_BASE, "gif_frames_80");
+const SEASONS_PREVIEW = resolve(REPO, "docs/web-diorama/SEASONS_PROOF.png");
+const GIF_FRAMES = resolve(SCRATCH_BASE, "gif_frames_90");
 
 rmSync(SCRATCH_BASE, { recursive: true, force: true });
 mkdirSync(OUT_DIR, { recursive: true });
 mkdirSync(MOTION_DIR, { recursive: true });
+mkdirSync(SEASONS_DIR, { recursive: true });
 mkdirSync(GIF_FRAMES, { recursive: true });
 
 async function waitForServer(url, timeoutMs = 15000) {
@@ -192,6 +195,24 @@ try {
     await page.screenshot({ path: resolve(MOTION_DIR, `${ms.slug}_t1.png`) });
   }
 
+  // 1b. GPU 4-SEASON VISUAL TRANSFORMATION PROOF (Spring / Summer / Fall / Winter on Tier 1 Studio!)
+  await page.evaluate(async () => {
+    const { app } = window.__SV_DIORAMA__;
+    await app.loadScene("studio", 1);
+    app.setMood("afternoon", true);
+    app.setZoom(1.0);
+  });
+  for (const sid of ["spring", "summer", "fall", "winter"]) {
+    await page.evaluate((s) => {
+      const { app } = window.__SV_DIORAMA__;
+      app.setSeasonPreview(s);
+      app.setSeasonAndWeather(s, "breeze");
+    }, sid);
+    await page.waitForTimeout(260);
+    await page.screenshot({ path: resolve(SEASONS_DIR, `season_${sid}.png`) });
+  }
+  await page.evaluate(() => window.__SV_DIORAMA__.app.setSeasonPreview(null));
+
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(async () => {
     const hud = document.getElementById("hud-mount");
@@ -228,8 +249,18 @@ try {
   if (!(await page.locator("img#pitch-box-preview.box-art-img").count())) {
     throw new Error("Expected live pixel Box-Art preview in Tactile Chip Pitch!");
   }
+  // Assert #btn-start-dev sits 100% visible above the fold at 1280x720 with ZERO scrolling!
+  const pitchFold = await page.evaluate(() => {
+    const db = document.getElementById("drawer-body");
+    if (db) db.scrollTop = 0;
+    const btn = document.getElementById("btn-start-dev")?.getBoundingClientRect();
+    return btn ? { top: Math.round(btn.top), bottom: Math.round(btn.bottom), vh: window.innerHeight } : null;
+  });
+  if (!pitchFold || pitchFold.bottom > pitchFold.vh) {
+    throw new Error(`#btn-start-dev clipped below fold at 1280x720: ${JSON.stringify(pitchFold)}`);
+  }
   await page.screenshot({ path: resolve(OUT_DIR, "02_studio_boxart_pitch.png") });
-  console.log("TACTILE_CHIP_PITCH_PASS");
+  console.log("TACTILE_CHIP_PITCH_ABOVE_FOLD_PASS:", JSON.stringify(pitchFold));
 
   await page.click("#btn-start-dev");
   await page.waitForTimeout(220);
@@ -298,6 +329,52 @@ try {
   }
   console.log("LAUNCH_FAN_TICKER_PASS:", fanQuoteTxt);
 
+  // =========================================================================
+  // 2b. PLAYABLE 16-BIT RETRO CRT MINI-PREVIEW (Animated Canvas + Space/Click Score!)
+  // =========================================================================
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openCrtPlaytest());
+  await page.waitForSelector("#crt-demo-modal", { timeout: 5000 });
+  await page.waitForTimeout(220);
+  const crtFrame0 = await page.evaluate(() => document.getElementById("crt-demo-canvas").toDataURL());
+  await page.waitForTimeout(350);
+  const crtFrame1 = await page.evaluate(() => document.getElementById("crt-demo-canvas").toDataURL());
+  if (crtFrame0 === crtFrame1) {
+    throw new Error("Expected live animated pixel frames on #crt-demo-canvas!");
+  }
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(160);
+  await page.click("#btn-crt-action");
+  await page.waitForTimeout(180);
+  await page.click("#btn-crt-action");
+  await page.waitForTimeout(180);
+  const crtScores = await page.evaluate(() => ({
+    score: window.__SV_DIORAMA__.hud.crt.getScore(),
+    hiScore: window.__SV_DIORAMA__.hud.crt.getHighScore(),
+    scoreTxt: document.getElementById("crt-score-val")?.textContent || "",
+  }));
+  if (crtScores.score < 30 || crtScores.hiScore < 30) {
+    throw new Error(`Expected playable CRT score >= 30 after Space + clicks, got: ${JSON.stringify(crtScores)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "16_playable_crt_preview.png") });
+  await page.click("#btn-crt-eject");
+  await page.waitForTimeout(180);
+  console.log("PLAYABLE_CRT_PREVIEW_PASS:", JSON.stringify(crtScores));
+
+  // =========================================================================
+  // 2c. ANNUAL KAMAKURA GOLDEN CARTRIDGE AWARDS CEREMONY!
+  // =========================================================================
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openAwardsCeremony());
+  await page.waitForSelector("#awards-ceremony-modal", { timeout: 5000 });
+  await page.waitForTimeout(1150); // wait for drumroll -> Golden Envelope reveal & confetti!
+  const awardRevealed = await page.locator("#awards-winner-reveal.revealed").count();
+  if (awardRevealed < 1) {
+    throw new Error("Expected Golden Cartridge Awards Ceremony winner reveal!");
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "17_golden_cartridge_awards.png") });
+  await page.click("#btn-awards-done");
+  await page.waitForTimeout(220);
+  console.log("GOLDEN_CARTRIDGE_AWARDS_PASS");
+
   // Bespoke 2-Heart Multi-Speaker Cutscene + Walk-Off Portal
   await page.evaluate(() => {
     const map = JSON.parse(localStorage.getItem("sv_kamakura_hearts_v1") || "{}");
@@ -352,14 +429,37 @@ try {
   await page.waitForTimeout(280);
   await page.screenshot({ path: resolve(OUT_DIR, "04_kamakura_coastal_lane_banter.png") });
 
-  // Pick up Dried Niboshi Cat Treats from Aoi's Enoshima Game Shop!
+  // Pick up Dried Niboshi Cat Treats + Claim Regional Gift (Uji Matcha) at Aoi's Game Shop!
   await page.evaluate(() => window.__SV_DIORAMA__.hud.openGameShop());
   await page.waitForSelector("#game-shop-modal", { timeout: 5000 });
+  const giftCardsCount = await page.locator("#gift-stall-grid .gift-stall-card").count();
+  if (giftCardsCount !== 5) throw new Error(`Expected 5 regional gifts at Kamakura Gift Stall, got ${giftCardsCount}`);
+  await page.locator('.btn-claim-gift[data-gift-id="uji_matcha"]').click();
+  await page.waitForTimeout(200);
   await page.click("#btn-get-niboshi");
   await page.waitForTimeout(220);
   const niboshiOk = await page.evaluate(() => Boolean(JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").niboshiTreatsOwned));
   if (!niboshiOk) throw new Error("Expected Niboshi cat treats to persist!");
-  console.log("NIBOSHI_TREATS_PASS");
+  console.log("NIBOSHI_AND_GIFT_STALL_PASS");
+
+  // Stardew-style Regional Gifting -> Loved (♥♥) reaction with Haru in Coastal Lane!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openCharacterDialogue("haru"));
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+  await page.click("#dialogue-text");
+  await page.locator(".dialogue-actions button", { hasText: "Give Gift" }).click();
+  await page.waitForTimeout(180);
+  await page.locator(".dialogue-actions button", { hasText: "First-Flush Uji Matcha" }).click();
+  await page.waitForTimeout(220);
+  await page.click("#dialogue-text");
+  await page.waitForTimeout(180);
+  const giftBanner = await page.locator("#dialogue-chapter-banner").textContent();
+  if (!giftBanner || !giftBanner.includes("LOVED GIFT")) {
+    throw new Error(`Expected LOVED GIFT reaction from Haru for Uji Matcha, got: ${giftBanner}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "18_regional_gift_reaction.png") });
+  await page.locator(".dialogue-actions button").first().click();
+  await page.waitForTimeout(220);
+  console.log("REGIONAL_GIFT_LOVED_PASS:", giftBanner);
 
   // =========================================================================
   // 4. Bamboo Hill Shrine -> Koi + Discover Field Note (`fn_shrine_koi`) -> 💡 Rumor on 10x6 Matrix!
@@ -381,19 +481,45 @@ try {
   await page.screenshot({ path: resolve(OUT_DIR, "05_bamboo_hill_shrine_koi.png") });
   console.log("FIELD_NOTE_RUMOR_PASS:", JSON.stringify(noteRes));
 
-  // Verify `💡` Rumor cell appears right on the 10x6 Combo Discovery Matrix!
+  // Verify `💡` Rumor cell (high-contrast amber) + 10 Matrix Rows + 10 Career Milestones!
   await page.click("#btn-studio");
   await page.click('.drawer-tab[data-tab="projects"]');
   await page.waitForTimeout(180);
   await page.click("#btn-open-trophy-hall");
   await page.waitForSelector("#trophy-hall-modal", { timeout: 5000 });
   await page.waitForTimeout(220);
-  const rumorCells = await page.locator("#combo-matrix-table td.combo-cell-rumor").count();
-  if (rumorCells < 1) throw new Error("Expected at least 1 💡 Rumor cell in the 10x6 Combo Discovery Matrix!");
+  const hallChecks = await page.evaluate(() => {
+    const tbl = document.getElementById("combo-matrix-table");
+    const rect = tbl?.getBoundingClientRect();
+    return {
+      rumorCells: document.querySelectorAll("#combo-matrix-table td.combo-cell-rumor").length,
+      matrixRows: document.querySelectorAll("#combo-matrix-table tbody tr").length,
+      matrixHeight: rect ? Math.round(rect.height) : 0,
+      milestonesTotal: document.querySelectorAll("#career-milestone-grid .milestone-chip").length,
+      milestonesUnlocked: document.querySelectorAll("#career-milestone-grid .milestone-chip.unlocked").length,
+      trophyChips: document.querySelectorAll(".trophy-ribbon-chip").length,
+    };
+  });
+  if (
+    hallChecks.rumorCells < 1 ||
+    hallChecks.matrixRows !== 10 ||
+    hallChecks.matrixHeight < 180 ||
+    hallChecks.milestonesTotal !== 10 ||
+    hallChecks.milestonesUnlocked < 2 ||
+    hallChecks.trophyChips < 1
+  ) {
+    throw new Error(`Hall of Fame checks failed: ${JSON.stringify(hallChecks)}`);
+  }
+  // Scroll trophy hall cleanly to show Milestones + 10x6 Combo Matrix together
+  await page.evaluate(() => {
+    const mb = document.querySelector("#trophy-hall-modal .modal-body");
+    if (mb) mb.scrollTop = mb.scrollHeight;
+  });
+  await page.waitForTimeout(180);
   await page.screenshot({ path: resolve(OUT_DIR, "14_trophy_hall_rumor_matrix.png") });
   await page.click("#btn-trophy-done");
   await page.waitForTimeout(180);
-  console.log("COMBO_MATRIX_RUMOR_CELLS_PASS:", rumorCells);
+  console.log("HALL_OF_FAME_MILESTONES_AND_MATRIX_PASS:", JSON.stringify(hallChecks));
 
   // =========================================================================
   // 5. Chapter 3 -> Chapter 4 (Takeda Crest) -> Full 10-Character Chapter 5 Lantern Finale!
@@ -493,7 +619,7 @@ try {
   await page.waitForTimeout(180);
 
   // =========================================================================
-  // 7. Capture 80 Smooth Animated Walkthrough Frames Across ALL 5 Scenes!
+  // 7. Capture 90 Smooth Animated Walkthrough Frames (4 Seasons + CRT + All 5 Scenes!)
   // =========================================================================
   await page.setViewportSize({ width: 1280, height: 720 });
   let frameIdx = 0;
@@ -505,24 +631,36 @@ try {
     }
   };
 
-  // A (16 frames): Tier 1 Studio — bobbing rowboat, organic surf, swaying pines/maple/bamboo, Mikan hearts!
+  // A (20 frames): Tier 1 Studio — live 4-Season GPU transformation (Spring -> Summer -> Fall -> Winter!)
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("studio", 1);
     app.setOwnedUpgradeIds(["standing_desk", "second_monitor", "ring_light", "checkout_page"]);
+    app.setSeasonPreview("spring");
     app.setSeasonAndWeather("spring", "breeze");
-    app.setMood("morning", true);
+    app.setMood("afternoon", true);
     app.setProjectActive(true, 0, "design");
     app.moveFounderTo(372, 232, true);
     app.moveFounderTo(286, 226, false);
     hud.refreshChrome();
   });
-  await snapFrames(16, async (i) => {
-    if (i === 5) await page.evaluate(() => window.__SV_DIORAMA__.app.petCat());
-    if (i === 10) await page.evaluate(() => window.__SV_DIORAMA__.app.triggerWorldBanterNow(true));
+  await snapFrames(20, async (i) => {
+    if (i === 5) await page.evaluate(() => { const { app } = window.__SV_DIORAMA__; app.setSeasonPreview("summer"); app.setMood("golden", true); });
+    if (i === 10) await page.evaluate(() => { const { app } = window.__SV_DIORAMA__; app.setSeasonPreview("fall"); app.setMood("afternoon", true); });
+    if (i === 15) await page.evaluate(() => { const { app } = window.__SV_DIORAMA__; app.setSeasonPreview("winter"); app.setMood("dusk", true); });
   });
+  await page.evaluate(() => window.__SV_DIORAMA__.app.setSeasonPreview(null));
 
-  // B (16 frames): Kamakura Coastal Lane — bobbing boat, swaying noren/awning/maples & framed banter!
+  // B (10 frames): Playable 16-Bit Retro CRT Mini-Preview in motion!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openCrtPlaytest());
+  await page.waitForSelector("#crt-demo-modal", { timeout: 5000 });
+  await snapFrames(10, async (i) => {
+    if (i === 2 || i === 6) await page.keyboard.press("Space");
+  });
+  await page.click("#btn-crt-eject");
+  await page.waitForTimeout(140);
+
+  // C (15 frames): Kamakura Coastal Lane — bobbing boat, swaying noren/awning/maples & framed banter!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("town");
@@ -532,11 +670,11 @@ try {
     app.moveFounderTo(380, 266, false);
     hud.refreshChrome();
   });
-  await snapFrames(16, async (i) => {
+  await snapFrames(15, async (i) => {
     if (i === 4) await page.evaluate(() => window.__SV_DIORAMA__.app.triggerWorldBanterNow(true));
   });
 
-  // C (16 frames): Bamboo Hill Shrine — 4 swimming pixel koi darting to ripples & swaying bamboo!
+  // D (15 frames): Bamboo Hill Shrine — 4 swimming pixel koi darting to ripples & swaying bamboo!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("shrine");
@@ -546,23 +684,23 @@ try {
     app.moveFounderTo(355, 212, false);
     hud.refreshChrome();
   });
-  await snapFrames(16, async (i) => {
+  await snapFrames(15, async (i) => {
     if (i === 4) await page.evaluate(() => window.__SV_DIORAMA__.app.burstKoiFeed());
   });
 
-  // D (16 frames): Enoshima Lantern Pier — ALL 10 characters, floating sky lanterns & pixel fireworks!
+  // E (15 frames): Enoshima Lantern Pier — ALL 10 characters, floating sky lanterns & pixel fireworks!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.stageFestivalFinaleCast();
     hud.refreshChrome();
   });
-  await snapFrames(16, async (i) => {
+  await snapFrames(15, async (i) => {
     if (i === 6) await page.evaluate(() => window.__SV_DIORAMA__.hud.playChapterCutscene(5, true));
     if (i === 11) await page.click("#btn-dialogue-next");
   });
   await page.evaluate(() => window.__SV_DIORAMA__.hud.dialogue.close());
 
-  // E (16 frames): Tier 2 Ocean Loft — bobbing boat, swaying golden maple, live dev monitors & rain!
+  // F (15 frames): Tier 2 Ocean Loft — bobbing boat, swaying golden maple, live dev monitors & rain!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("studio", 2);
@@ -575,7 +713,7 @@ try {
     app.moveFounderTo(246, 198, false);
     hud.refreshChrome(["mira", "theo", "creative"]);
   });
-  await snapFrames(16, async (i) => {
+  await snapFrames(15, async (i) => {
     if (i === 3 || i === 10) await page.evaluate(() => window.__SV_DIORAMA__.app.spawnWorkBubblesNow());
   });
   console.log(`CAPTURED ${frameIdx} multi-scene animated frames!`);
@@ -596,9 +734,11 @@ try {
   const reloadedJournal = await page.locator("#story-journal-modal").textContent();
   if (
     !reloadedJournal?.includes("Kamakura Year 1 Scrapbook Keepsake") ||
-    !reloadedJournal?.includes("1 / 12 Field Notes")
+    !reloadedJournal?.includes("1 / 12 Field Notes") ||
+    !reloadedJournal?.includes("Golden Cartridge Trophies") ||
+    !reloadedJournal?.includes("Milestones")
   ) {
-    throw new Error(`Reloaded Story Journal missing Scrapbook or Field Notes count: ${reloadedJournal?.slice(0, 350)}`);
+    throw new Error(`Reloaded Story Journal missing Scrapbook/Field Notes/Trophies/Milestones: ${reloadedJournal?.slice(0, 420)}`);
   }
   await page.click("#btn-journal-done");
 
@@ -622,13 +762,17 @@ try {
       MOTION_DIR,
       "--motion-preview",
       MOTION_PREVIEW,
+      "--seasons-dir",
+      SEASONS_DIR,
+      "--seasons-preview",
+      SEASONS_PREVIEW,
       "--gif-frames",
       GIF_FRAMES,
     ],
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V6_PASS: 0 errors, 3 viewports, ALL 4 boats & 5 scenes motion-verified, 10-char finale, Field Notes & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V7_PASS: 0 errors, 4-Season GPU proof, Playable 16-Bit CRT, Golden Awards, 10 Milestones, Loved Regional Gift, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });

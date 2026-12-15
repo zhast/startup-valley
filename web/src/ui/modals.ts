@@ -1294,8 +1294,8 @@ export class StudioModals {
       ? "mira"
       : "haru";
     const quotes: Record<string, string> = {
-      mira: `We built "${gameTitle}" on a sunlit cedar deck with zero crunch and pure heart—this Golden Cartridge belongs to all of Kamakura!`,
-      theo: `Every frame locked at 60fps, every pixel hand-placed by the sea! Thank you to every player who picked up "${gameTitle}"!`,
+      mira: `We built '${gameTitle}' on a sunlit cedar deck with zero crunch and pure heart—this Golden Cartridge belongs to all of Kamakura!`,
+      theo: `Every frame locked at 60fps, every pixel hand-placed by the sea! Thank you to every player who picked up '${gameTitle}'!`,
       creative: `Seeing our box art shine on the Kamakura Town Hall stage feels like a dream—let's keep painting pixel worlds together!`,
       haru: `From a quiet coastal workshop and warm Uji matcha to the Golden Cartridge spotlight—grandfather would be beaming tonight!`,
     };

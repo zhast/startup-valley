@@ -1,37 +1,41 @@
-# Kamakura Seaside Studio — Ship-Ready Living World, Tactile Craft & 5-Chapter Story (`web/`)
+# Kamakura Seaside Studio — 4-Season GPU World, Playable 16-Bit CRT, Golden Awards & Regional Gifting (`web/`)
 
 A pure-offline **PixiJS 8 + HTML/CSS + TypeScript** cozy indie studio tycoon powered by the authoritative `harness/` simulation and OPFS SQLite WASM worker (zero runtime AI/network calls; `harness/` and Godot `game/` 100% intact).
 
-## Highlights
+## Signature Pillars
 
-### 1. Living 2:1 Isometric Pixel Backgrounds, 4 Bobbing Boats & 10-Character Festival Finale
-- **5-Scene Pixel Animation Masks (`tools/build_anim_masks.py`) + GLSL `LivingWorldFilter`**: Exact whole `640×360` virtual-pixel swaying pines/maples/bamboo/noren/awnings/banners, organic dual-frequency non-banded ocean shimmer + shoreline foam crawl, ALL 4 coastal wooden rowboats (`tier1`, `tier2`, `town`, `expo`) bobbing on the tide, 29 hanging paper lanterns swinging gently, and `StaticBox: 0px` distortion on static walls/roofs.
-- **Wildlife, Micro-Life & Wind-Synced Audio**: 4 swimming pixel koi darting to *Feed Koi* ripples, flapping coastal seagulls & swallows with distant morning calls, Mikan sleeping `Zzz`s + *Dried Niboshi Treats*, live scrolling dev monitor code bars, playable **Desk Bug-Swat** beetles, and wind-synced audio swells.
-- **Full 10-Character Chapter 5 Enoshima Lantern Festival Finale**: All 10 characters physically gather on `enoshima-expo` under rising glowing sky lanterns and dual-burst pixel harbor fireworks with synchronized Web Audio pops.
+### 1. GPU-Driven 4-Season Visual World Transformations & Living 2:1 Isometric Scenes
+- **4-Season `LivingWorldFilter` (`uSeason: 0..3`)**: Transforms all 5 dioramas live across **Spring 🌸** (sakura-dusted canopy crowns & jade surf), **Summer ☀** (lush emerald pines, sunlit turquoise bay & warm dusk fireflies), **Fall 🍁** (persimmon/crimson autumn maples & golden surf), and **Winter ❄** (snow/frost-dusted pine crowns, slate-teal winter sea, snow flurries & boosted glowing lanterns) while preserving **`StaticBox: 0px`** static wall integrity!
+- **Pixel-Quantized Living Motion**: Exact whole `640×360` virtual-pixel swaying foliage/cloth, organic non-banded surf & shoreline foam crawl, ALL 4 coastal rowboats bobbing on the tide, 29 swinging paper lanterns, 4 swimming pixel koi, coastal gulls, Mikan micro-life, live dev monitors, playable desk bug-swat, and a live Season Preview Cycler in Photo Mode (`P`) & Chronicle (`J`).
 
-### 2. Tactile *Game Dev Story* Craft Loop & 12 Exploration Field Notes
-- **Visual Theme & Genre Chip Grid**: Emoji emblems + live `🔥 +20% Trend`, `⚠ -10% Rival`, `★ Discovered Great`, and `💡 Field Note Rumor` badges right beside live `48×60` Pixel Box-Art and projected studio build rhythm.
-- **Mid-Build Creative Direction Spark Cards**: Mina, Theo, or Sora pop up mid-build with 2 tactile creative choices wired directly to real `harness` actions (`addFeature`, `fixBugs`, `setDayPlan`, `crunch`, `showPressDemo`).
-- **12 Kamakura Inspiration Field Notes (`✦`)**: Discovering glinting coastal sparkles across all 5 scenes permanently unlocks genuine `great` Theme × Genre **Combo Rumors (`💡`)** from authoritative `tycoon.fits` on both the Pitch Chip Grid and the **10×6 Combo Discovery Matrix**.
-- **Launch Week Sales Bar Curve & Rotating Kamakura Fan Review Ticker**: Tailored fan posts (`@enoshima_retro`, `@shonan_dev`, `@kamakura_carts`) in the bottom-right ticker and Released Games Shelf.
+### 2. Playable 16-Bit Retro CRT Mini-Preview (`web/src/ui/crtDemo.ts`)
+- Pure offline `160×100` nearest-neighbor **Shonan Trinitron CRT** cabinet modal with pixel scanlines, phosphor vignette, game Title Banner, Critic Score seal, persistent `HI-SCORE`, toggleable 8-bit chiptune BGM, and handcrafted theme-specific playable scenes covering **all 10 Themes** (`Space` / Click / Tap 1-button loop).
+- Wired directly into the **Tier 2 CRT Playtest Nook & arcade cabinets**, **Enoshima Pier Expo CRT Booth**, **Released Games Shelf & Hall of Fame**, and **Aoi's Enoshima Game Shop** storefront window.
 
-### 3. 5-Chapter Story Arc, Studio Guide, 3-Viewport Mobile UX & JSON Backup
-- **5-Chapter Kamakura Story Arc + Multi-Speaker Cutscene Stage + Bespoke 2♥ & 4♥ Heart Scenes + Studio Chronicle (`J`) + Walk-Off Portals (`E`) + Collision-Free 2-NPC World Banter**.
-- **Ship-Ready Ergonomics**: `?` Studio Guide & Controls modal, first-minute onboarding pulses, touch-friendly tap-to-walk/interact, **3-viewport zero-overlap responsive layout** (`1280×720`, `800×720`, and `390×844` mobile bottom-sheet drawer), and one-click **Export / Import Studio Backup (`.json`)**.
+### 3. Annual Kamakura Golden Cartridge Awards Ceremony & 10 Career Milestones
+- **Golden Cartridge Awards Night**: Animated stage spotlight with 3 boxed-art nominees (your hit vs Mei's *Kitsune Softworks* vs *Kurogane Corp*), drumroll suspense, Golden Envelope reveal, confetti burst, team acceptance quote, and permanent Golden Trophy ribbons in Hall of Fame & Studio Chronicle.
+- **10 Studio Career Milestones (`X / 10`)**: Progress grid in Hall of Fame with live unlock fanfare & toasts across shipping, 9+ Gold Foil hits, Field Notes, Combo Discovery, Ocean Loft expansion, Found Family roster, Heart Keepsakes, Golden Cartridge Awards, and Chapter 5 Finale.
 
-## Visual & Motion Evidence
+### 4. Stardew-Style Regional Gifting & Above-the-Fold UI Polish
+- **Kamakura Regional Gift Stall & Dialogue Gifting**: Pick up 5 regional gifts (🍵 Uji Matcha, 🕹 Famicom Cart, 🎨 Sea-Glass Swatch, 📼 16-Bit Blank Tape, 🍡 Enoshima Taiyaki) via a free daily Coastal Gift Token at Aoi's stall and gift them directly inside `PortraitDialogueBox` for **Loved (`♥♥` + sparkle burst + bespoke reaction)** vs **Liked (`♥`)** boosts toward 2♥ & 4♥ Heart Cutscenes!
+- **UI Polish**: Pre-Production `#btn-start-dev` sits 100% above the fold at `1280×720` (`bottom: 630px`), and all 10 Theme rows + high-contrast warm amber `💡` Rumor badges render cleanly inside Hall of Fame (`215px` height, zero clipping).
+
+## Visual, Seasonal & Motion Proof
+
+### GPU 4-Season World Transformation Proof (`StaticBox: 0px` Across All 4 Seasons)
+![Kamakura 4-Season GPU World Proof](docs/web-diorama/SEASONS_PROOF.png)
 
 ### Motion Diff Proof Across All 5 Scenes (All 4 Boats + Organic Surf + `StaticBox: 0px`)
 ![Kamakura Living World Motion Diff Proof](docs/web-diorama/MOTION_DIFF_PROOF.png)
 
-### 12-Tile Showcase Contact Sheet (Desktop + Tablet + Mobile 390×844)
+### 12-Tile Showcase Contact Sheet (CRT, Awards, Milestones, Gifting, Finale & 3 Viewports)
 ![Kamakura Seaside Studio 12-Tile Contact Sheet](docs/web-diorama/CONTACT_SHEET.png)
 
-### 80-Frame Multi-Scene Animated Walkthrough
-![Kamakura Seaside Studio 80-Frame Walkthrough](docs/web-diorama/playtest_walkthrough.gif)
+### 90-Frame Animated Walkthrough (4 Seasons + Playable CRT + All 5 Scenes)
+![Kamakura Seaside Studio 90-Frame Walkthrough](docs/web-diorama/playtest_walkthrough.gif)
 
 ## Verification Results
 - `cd web && npm run build && npm test`: **11/11 PASS**
 - `cd web && npm run build:app`: **PASS**
 - `cd harness && npm run build && npm run eval:offline`: **8/8 fixtures PASS**
-- `node tools/playtest_web_diorama.mjs`: **PASS — 0 console/page errors** across `1280×720`, `800×720`, and `390×844`, all 4 boats & 5 scenes motion-verified (`StaticBox: 0px`), 10-character Ch. 5 finale, Field Note → `💡` Matrix Rumor, Mid-Build Spark, Desk Bug-Swat, JSON backup round-trip, and full OPFS reload persistence.
+- `node tools/playtest_web_diorama.mjs`: **PASS — 0 console/page errors** across `1280×720`, `800×720`, and `390×844`; 4-Season GPU proof (`StaticBox: 0px`), 5-scene motion diff (`StaticBox: 0px`), Playable 16-bit CRT score verification, Golden Cartridge Awards Ceremony, 10 Career Milestones, Loved Regional Gift reaction, 10-character Ch. 5 finale, Field Notes → `💡` Matrix Rumors, JSON backup round-trip, and full OPFS SQLite reload persistence!

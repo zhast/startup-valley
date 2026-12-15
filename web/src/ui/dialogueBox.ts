@@ -80,12 +80,13 @@ export class PortraitDialogueBox {
     this.beatIdx = 0;
     this.finalActions = payload.actions;
 
+    const bannerPrefix = payload.chapterBanner && payload.chapterBanner.startsWith("🎁") ? "" : "📖 ";
     const badgeHtml = payload.chapterBanner
-      ? `<span class="badge story-chapter-badge">📖 ${payload.chapterBanner}</span>`
+      ? `<span class="badge story-chapter-badge" id="dialogue-chapter-banner">${bannerPrefix}${payload.chapterBanner}</span>`
       : payload.milestoneLevel
-      ? `<span class="badge amber">★ ${payload.milestoneLevel}-Heart Story Event!</span>`
+      ? `<span class="badge amber" id="dialogue-chapter-banner">★ ${payload.milestoneLevel}-Heart Story Event!</span>`
       : payload.heartGained
-      ? `<span class="badge great">♥ Friendship grew!</span>`
+      ? `<span class="badge great" id="dialogue-chapter-banner">♥ Friendship grew!</span>`
       : `<span></span>`;
 
     this.host.innerHTML = `

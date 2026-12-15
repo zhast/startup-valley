@@ -625,6 +625,7 @@ export class StudioHud {
             variant: "primary" as const,
             onClick: () => {
               markChapterSeen(chapter, Boolean(scene.unlocksKeepsake));
+              this.checkCareerMilestones(false);
               this.dialogue.close();
               if (scene.unlocksKeepsake) {
                 this.app.audio.playBubble("ship");
@@ -947,6 +948,7 @@ export class StudioHud {
       charId,
       chapterBanner: badgeTitle,
       text: res.reactionText,
+      richBeats: [{ speakerId: charId, text: res.reactionText, emote: res.loved ? "♥" : "✨" }],
       hearts: chatRes.record.hearts,
       heartGained: true,
       milestoneLevel: milestone?.level ?? null,

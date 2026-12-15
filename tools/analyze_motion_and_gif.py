@@ -120,6 +120,79 @@ def verify_motion_diffs(motion_dir: Path, preview_out: Path) -> dict:
     return results
 
 
+def verify_seasons_proof(seasons_dir: Path, seasons_out: Path) -> dict:
+    """
+    Verifies GPU 4-season visual transformations on tier1-seaside-studio across
+    Spring / Summer / Fall / Winter:
+      - Asserts clear mean RGB color shifts inside foliage (R>20) & water (G>20) masks
+      - Asserts 0px change inside the static plaster/timber wall control box!
+      - Builds a crisp 2x2 1280x720 SEASONS_PROOF.png visual comparison sheet.
+    """
+    mask = np.array(Image.open(DIORAMAS_DIR / "tier1-seaside-studio" / "anim_mask.png").convert("RGB"), dtype=np.uint8)
+    r_mask = mask[..., 0] > 20
+    g_mask = mask[..., 1] > 20
+    x0, y0, x1, y1 = STATIC_WALL_BOXES["tier1-seaside-studio"]
+
+    seasons = [
+        ("spring", "SPRING - Sakura Crowns & Spring Jade Surf"),
+        ("summer", "SUMMER - Lush Emerald Pines & Sunlit Bay"),
+        ("fall",   "FALL - Persimmon & Crimson Autumn Maples"),
+        ("winter", "WINTER - Frost-Dusted Pines & Slate Sea"),
+    ]
+    arrays = {}
+    tiles = []
+    stats = {}
+
+    for sid, label in seasons:
+        p = seasons_dir / f"season_{sid}.png"
+        im = Image.open(p).convert("RGB")
+        if im.size != (640, 360):
+            im = im.resize((640, 360), Image.Resampling.NEAREST)
+        arr = np.array(im, dtype=np.int16)
+        arrays[sid] = arr
+
+    spring_arr = arrays["spring"]
+    spring_static = spring_arr[y0:y1, x0:x1]
+
+    for sid, label in seasons:
+        arr = arrays[sid]
+        static_diff = int(np.count_nonzero(np.max(np.abs(arr[y0:y1, x0:x1] - spring_static), axis=-1) >= 4))
+        if static_diff > 0:
+            raise RuntimeError(f"4-Season StaticBox integrity FAIL on {sid}: {static_diff}px changed!")
+
+        fol_mean = arr[r_mask].mean(axis=0)
+        wat_mean = arr[g_mask].mean(axis=0)
+        delta_fol = float(np.linalg.norm(fol_mean - spring_arr[r_mask].mean(axis=0)))
+        delta_wat = float(np.linalg.norm(wat_mean - spring_arr[g_mask].mean(axis=0)))
+
+        stats[sid] = {
+            "foliage_rgb": [round(float(v), 1) for v in fol_mean],
+            "water_rgb": [round(float(v), 1) for v in wat_mean],
+            "foliage_shift_vs_spring": round(delta_fol, 2),
+            "water_shift_vs_spring": round(delta_wat, 2),
+            "static_box_px": static_diff,
+        }
+
+        if sid != "spring" and delta_fol < 5.0:
+            raise RuntimeError(f"4-Season foliage transform too weak on {sid}: delta={delta_fol:.2f}")
+        if sid != "spring" and delta_wat < 3.0:
+            raise RuntimeError(f"4-Season water transform too weak on {sid}: delta={delta_wat:.2f}")
+
+        tile = Image.fromarray(arr.astype(np.uint8))
+        draw = ImageDraw.Draw(tile)
+        draw.rectangle([x0, y0, x1, y1], outline=(0, 255, 0), width=1)
+        draw.rectangle([4, 4, 468, 22], fill=(16, 12, 10))
+        draw.text((8, 7), f"{label} | StaticBox:{static_diff}px", fill=(255, 246, 220))
+        tiles.append(tile)
+
+    sheet = Image.new("RGB", (1280, 720), (18, 14, 12))
+    for tile, pos in zip(tiles, [(0, 0), (640, 0), (0, 360), (640, 360)]):
+        sheet.paste(tile, pos)
+    seasons_out.parent.mkdir(parents=True, exist_ok=True)
+    sheet.save(seasons_out, optimize=True)
+    return stats
+
+
 def build_gif(frames_dir: Path, out_gif: Path) -> int:
     frame_paths = sorted(frames_dir.glob("frame_*.png"))
     if not frame_paths:
@@ -143,15 +216,15 @@ def build_gif(frames_dir: Path, out_gif: Path) -> int:
 def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     ordered = [
         ("01_chapter1_opening_shoji.png", "01 - Ch.1 Opening the Shoji"),
-        ("02_studio_boxart_pitch.png", "02 - Tactile Chip Pitch & Box-Art"),
-        ("13_midbuild_creative_spark.png", "03 - Mid-Build Creative Spark"),
-        ("04_kamakura_coastal_lane_banter.png", "04 - Coastal Lane & Framed Banter"),
-        ("05_bamboo_hill_shrine_koi.png", "05 - Shrine Koi & Field Note"),
-        ("14_trophy_hall_rumor_matrix.png", "06 - 10x6 Matrix w/ Field Rumor"),
-        ("06_chapter4_kurogane_buyout.png", "07 - Ch.4 Takeda Buyout Council"),
-        ("07_chapter5_enoshima_finale.png", "08 - 10-Char Ch.5 Lantern Finale"),
-        ("08_story_journal_chronicle.png", "09 - Studio Chronicle & Motto"),
-        ("09_tier2_loft_living_world.png", "10 - Tier 2 Loft & Fan Ticker"),
+        ("02_studio_boxart_pitch.png", "02 - Chip Pitch Above the Fold"),
+        ("16_playable_crt_preview.png", "03 - Playable 16-Bit CRT Preview"),
+        ("17_golden_cartridge_awards.png", "04 - Golden Cartridge Awards"),
+        ("14_trophy_hall_rumor_matrix.png", "05 - Milestones & 10x6 Matrix"),
+        ("18_regional_gift_reaction.png", "06 - Loved Regional Gift Reaction"),
+        ("04_kamakura_coastal_lane_banter.png", "07 - Coastal Lane & World Banter"),
+        ("05_bamboo_hill_shrine_koi.png", "08 - Shrine Koi & Field Note"),
+        ("07_chapter5_enoshima_finale.png", "09 - 10-Char Ch.5 Lantern Finale"),
+        ("08_story_journal_chronicle.png", "10 - Chronicle, Trophies & Seasons"),
         ("10_narrow_800x720_responsive.png", "11 - 800x720 Tablet Zero-Overlap"),
         ("15_mobile_390x844_responsive.png", "12 - 390x844 Mobile Bottom-Sheet"),
     ]
@@ -161,7 +234,7 @@ def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     header = 34
     canvas = Image.new("RGB", (cols * tw + (cols + 1) * pad, header + rows * th + (rows + 1) * pad), (28, 22, 18))
     draw = ImageDraw.Draw(canvas)
-    draw.text((14, 10), "Kamakura Seaside Studio -- Ship-Ready Living World, Tactile Craft, Field Notes & 3-Viewport QA (12-Tile Sheet)", fill=(255, 244, 214))
+    draw.text((14, 10), "Kamakura Seaside Studio -- 4-Season GPU World, Playable 16-Bit CRT, Golden Awards, Regional Gifting & 3-Viewport QA", fill=(255, 244, 214))
 
     for idx, (fname, label) in enumerate(ordered):
         p = shots_dir / fname
@@ -194,11 +267,16 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--motion-dir", type=Path, required=True)
     parser.add_argument("--motion-preview", type=Path, required=True)
+    parser.add_argument("--seasons-dir", type=Path, required=False)
+    parser.add_argument("--seasons-preview", type=Path, required=False)
     parser.add_argument("--gif-frames", type=Path, required=True)
     args = parser.parse_args()
 
     res = verify_motion_diffs(args.motion_dir, args.motion_preview)
     print("MOTION_DIFF_VERIFIED:", json.dumps(res))
+    if args.seasons_dir and args.seasons_preview:
+        sres = verify_seasons_proof(args.seasons_dir, args.seasons_preview)
+        print("SEASONS_PROOF_VERIFIED:", json.dumps(sres))
     n_frames = build_gif(args.gif_frames, DOCS_DIR / "playtest_walkthrough.gif")
     print(f"GIF_BUILT: {n_frames} frames -> {DOCS_DIR / 'playtest_walkthrough.gif'}")
     build_contact_sheet(SHOTS_DIR, DOCS_DIR / "CONTACT_SHEET.png")

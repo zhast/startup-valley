@@ -134,28 +134,29 @@ void main(void) {
             float isFoliage = clamp(max(isGreen, isWarmLeaf * 0.82), 0.0, 1.0);
             if (isFoliage > 0.04) {
                 float lum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
-                float crown = smoothstep(0.28, 0.88, m.r) * smoothstep(0.20, 0.66, lum);
+                float crown = smoothstep(0.16, 0.74, m.r) * smoothstep(0.22, 0.56, lum);
                 if (uSeason < 0.5) {
-                    // SPRING (0): Soft cherry-blossom pink highlights blooming lightly on upper foliage crowns + fresh spring lift
-                    vec3 sakura = vec3(0.98, 0.72, 0.81);
-                    col.rgb = mix(col.rgb, sakura, crown * isFoliage * 0.36);
-                    col.rgb = min(vec3(1.0), col.rgb + vec3(0.012, 0.022, 0.015) * isGreen);
+                    // SPRING (0): Soft cherry-blossom pink highlights blooming on upper foliage crowns + fresh spring lift
+                    vec3 sakura = vec3(0.99, 0.72, 0.83);
+                    col.rgb = mix(col.rgb, sakura, crown * isFoliage * 0.54);
+                    col.rgb = min(vec3(1.0), col.rgb + vec3(0.015, 0.025, 0.018) * isGreen);
                 } else if (uSeason < 1.5) {
                     // SUMMER (1): Rich saturated coastal emerald foliage & sunlit canopies
-                    vec3 emerald = vec3(col.r * 0.86, min(1.0, col.g * 1.13 + 0.02), col.b * 0.86);
-                    col.rgb = mix(col.rgb, emerald, isFoliage * 0.72);
+                    vec3 emerald = vec3(col.r * 0.85, min(1.0, col.g * 1.14 + 0.02), col.b * 0.85);
+                    col.rgb = mix(col.rgb, emerald, isFoliage * 0.76);
                 } else if (uSeason < 2.5) {
                     // FALL (2): Deep warm persimmon / amber / crimson Kamakura maple grading
                     vec3 amberLeaf = vec3(min(1.0, lum * 1.54 + 0.11), lum * 0.76 + 0.03, lum * 0.30);
                     vec3 crimsonCrown = vec3(min(1.0, lum * 1.48 + 0.14), lum * 0.52 + 0.02, lum * 0.26);
                     vec3 fallTarget = mix(amberLeaf, crimsonCrown, crown * 0.62);
-                    col.rgb = mix(col.rgb, fallTarget, isFoliage * (0.64 + crown * 0.22));
+                    col.rgb = mix(col.rgb, fallTarget, isFoliage * (0.66 + crown * 0.22));
                 } else {
-                    // WINTER (3): Cool winter pine & crisp frost-dusted silver-blue canopy crowns
-                    vec3 coolPine = col.rgb * vec3(0.82, 0.91, 1.06);
-                    col.rgb = mix(col.rgb, coolPine, isFoliage * 0.54);
-                    vec3 frost = vec3(0.90, 0.96, 1.00);
-                    col.rgb = mix(col.rgb, frost, crown * isFoliage * 0.52);
+                    // WINTER (3): Cool winter cedar pine & crisp frost-dusted snow canopy crowns
+                    vec3 coolPine = col.rgb * vec3(0.76, 0.88, 1.08);
+                    col.rgb = mix(col.rgb, coolPine, isFoliage * 0.68);
+                    float snowCap = smoothstep(0.14, 0.66, m.r) * smoothstep(0.20, 0.52, lum);
+                    vec3 frost = vec3(0.91, 0.96, 1.00);
+                    col.rgb = mix(col.rgb, frost, snowCap * isFoliage * 0.74);
                 }
             }
         }
@@ -173,7 +174,7 @@ void main(void) {
                 col.rgb = mix(col.rgb, min(vec3(1.0), col.rgb * vec3(1.12, 0.99, 0.86) + vec3(0.035, 0.015, 0.0)), 0.58);
             } else {
                 // WINTER (3): Cool slate-teal winter sea
-                col.rgb = mix(col.rgb, min(vec3(1.0), col.rgb * vec3(0.80, 0.89, 1.05) + vec3(0.0, 0.01, 0.03)), 0.65);
+                col.rgb = mix(col.rgb, min(vec3(1.0), col.rgb * vec3(0.76, 0.86, 1.08) + vec3(0.0, 0.01, 0.04)), 0.72);
             }
         }
     }
