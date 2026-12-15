@@ -52,6 +52,7 @@ export interface StoryState {
   discoveredFieldNotes: string[];
   rumoredCombos: string[]; // "topicId:typeId" keys revealed by Field Notes!
   niboshiTreatsOwned: boolean;
+  crtHighScores: Record<string, number>;
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -85,6 +86,7 @@ function defaultStoryState(): StoryState {
     discoveredFieldNotes: [],
     rumoredCombos: [],
     niboshiTreatsOwned: false,
+    crtHighScores: {},
   };
 }
 
@@ -104,6 +106,7 @@ export function loadStoryState(): StoryState {
       discoveredFieldNotes: Array.isArray(parsed.discoveredFieldNotes) ? parsed.discoveredFieldNotes.map(String) : [],
       rumoredCombos: Array.isArray(parsed.rumoredCombos) ? parsed.rumoredCombos.map(String) : [],
       niboshiTreatsOwned: Boolean(parsed.niboshiTreatsOwned),
+      crtHighScores: parsed.crtHighScores && typeof parsed.crtHighScores === "object" ? parsed.crtHighScores : {},
     };
   } catch {
     return defaultStoryState();
@@ -134,6 +137,21 @@ export function setNiboshiTreatsOwned(owned: boolean): StoryState {
   st.niboshiTreatsOwned = owned;
   saveStoryState(st);
   return st;
+}
+
+export function getCrtHighScore(key: string): number {
+  return Number(loadStoryState().crtHighScores[key] ?? 0);
+}
+
+export function recordCrtHighScore(key: string, score: number): number {
+  const st = loadStoryState();
+  const prev = Number(st.crtHighScores[key] ?? 0);
+  const best = Math.max(prev, Math.floor(score));
+  if (best > prev) {
+    st.crtHighScores[key] = best;
+    saveStoryState(st);
+  }
+  return best;
 }
 
 export function saveStoryState(state: StoryState): void {

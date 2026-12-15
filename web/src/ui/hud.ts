@@ -2,6 +2,7 @@
 import type { DayPhase, DioramaApp } from "../engine/dioramaApp";
 import type { LightingMood, SceneId, SeasonId, WeatherKind } from "../engine/types";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
+import { RetroCrtModal } from "./crtDemo";
 import { PortraitDialogueBox } from "./dialogueBox";
 import {
   buildCharacterDialogue,
@@ -92,6 +93,7 @@ export class StudioHud {
   private readonly worker: OfflineWorkerClient;
   readonly dialogue: PortraitDialogueBox;
   readonly modals: StudioModals;
+  readonly crt: RetroCrtModal;
 
   private state: any = null;
   private drawerOpen = false;
@@ -156,6 +158,9 @@ export class StudioHud {
       this.hudLayerEl.classList.remove("dialogue-open");
     });
     this.modals = new StudioModals(this.hudLayerEl, this.app.audio, (paused) => {
+      this.app.setModalPaused(paused);
+    });
+    this.crt = new RetroCrtModal(this.hudLayerEl, this.app.audio, (paused) => {
       this.app.setModalPaused(paused);
     });
   }
@@ -852,6 +857,34 @@ export class StudioHud {
     );
   }
 
+  openCrtPlaytest(product?: any): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const target = product ?? tycoon.history?.[0] ?? tycoon.developing ?? null;
+    this.toggleDrawer(false);
+    if (target) {
+      const isPrototype = target === tycoon.developing;
+      this.crt.open({
+        id: String(target.id || `${target.topicId}:${target.typeId}`),
+        title: displayProductName(target),
+        topicId: String(target.topicId || this.selectedTopic),
+        typeId: String(target.typeId || this.selectedType),
+        score: isPrototype ? null : target.review?.score ?? null,
+        isSequel: Boolean(target.sequel?.isSequel),
+        isPrototype,
+      });
+    } else {
+      const title = this.customTitle || generateCozyGameTitle(this.selectedTopic, this.selectedType);
+      this.crt.open({
+        id: `proto:${this.selectedTopic}:${this.selectedType}`,
+        title,
+        topicId: this.selectedTopic,
+        typeId: this.selectedType,
+        score: null,
+        isPrototype: true,
+      });
+    }
+  }
+
   openGameShop(): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
     this.modals.showGameShop(
@@ -862,6 +895,7 @@ export class StudioHud {
         this.app.setNiboshiTreatsOwned(true);
         this.toast("🐟 Picked up Dried Niboshi Treats for Mikan! She'll greet you with extra hearts at the studio!");
       },
+      (prod) => this.openCrtPlaytest(prod),
     );
   }
 
@@ -928,9 +962,11 @@ export class StudioHud {
           () => this.worker.bookBooth(),
           "Booked your Enoshima Pixel Expo lantern booth! (+4 Fans)",
         ),
-      (title) => {
+      (prod) => {
+        const title = displayProductName(prod);
         this.app.burstExpoDemo(title);
         this.toast(`🎪 Demoing "${title}" on the Enoshima Pier CRT! Visitors are gathering!`);
+        this.openCrtPlaytest(prod);
       },
     );
   }
@@ -1839,7 +1875,13 @@ export class StudioHud {
     trophyBtn.textContent = `🏆 Studio Hall of Fame & 10×6 Combo Matrix (${discoveredFits.length}/60)`;
     trophyBtn.addEventListener("click", () => {
       this.toggleDrawer(false);
-      this.modals.showTrophyHall(this.studioName, tycoon, this.state?.journey?.company ?? {});
+      this.modals.showTrophyHall(
+        this.studioName,
+        tycoon,
+        this.state?.journey?.company ?? {},
+        undefined,
+        (prod) => this.openCrtPlaytest(prod),
+      );
     });
     body.appendChild(trophyBtn);
 
@@ -2028,7 +2070,17 @@ export class StudioHud {
           }
         }
 
-        // Let player replay the critic review card anytime!
+        // Playable 16-bit Retro CRT preview + Critic Review replay!
+        const crtBtn = document.createElement("button");
+        crtBtn.className = "action-btn amber compact";
+        crtBtn.textContent = "▶ Play on CRT";
+        crtBtn.title = "Boot this cartridge on the 16-bit Kamakura CRT playtest monitor!";
+        crtBtn.addEventListener("click", () => {
+          this.app.audio.playUiClick();
+          this.openCrtPlaytest(prod);
+        });
+        actionsRow.appendChild(crtBtn);
+
         if (prod.review) {
           const revBtn = document.createElement("button");
           revBtn.className = "action-btn soft compact";

@@ -360,7 +360,13 @@ export class StudioModals {
     });
   }
 
-  showTrophyHall(studioName: string, tycoon: any, company: any, onClose?: () => void): void {
+  showTrophyHall(
+    studioName: string,
+    tycoon: any,
+    company: any,
+    onClose?: () => void,
+    onPlayCrt?: (product: any) => void,
+  ): void {
     this.close();
     this.onPauseChange(true);
 
@@ -406,6 +412,7 @@ export class StudioModals {
                   </span>
                   <div class="trophy-item-title">${title}</div>
                   <div class="trophy-item-sub">★ ${sc}/10 · ${fmtMoney(p.salesCents ?? 0)}</div>
+                  ${onPlayCrt ? `<button type="button" class="action-btn compact amber btn-trophy-crt" data-prod-id="${p.id}">▶ Play on CRT</button>` : ""}
                 </div>
               `;
             })
@@ -478,6 +485,17 @@ export class StudioModals {
     };
     this.overlay.querySelector("#btn-trophy-close")!.addEventListener("click", closeFn);
     this.overlay.querySelector("#btn-trophy-done")!.addEventListener("click", closeFn);
+    if (onPlayCrt) {
+      this.overlay.querySelectorAll<HTMLButtonElement>(".btn-trophy-crt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const prod = history.find((p) => String(p.id) === btn.dataset.prodId) ?? history[0];
+          if (prod) {
+            this.close();
+            onPlayCrt(prod);
+          }
+        });
+      });
+    }
   }
 
   showWorldMap(
@@ -586,6 +604,7 @@ export class StudioModals {
     tycoon: any,
     onOpenResearch: () => void,
     onBuyNiboshi?: () => void,
+    onPlayCrt?: (product: any) => void,
   ): void {
     this.close();
     this.onPauseChange(true);
@@ -615,6 +634,7 @@ export class StudioModals {
                   </span>
                   <div class="trophy-item-title">${title}</div>
                   <div class="trophy-item-sub">★ ${sc}/10 · ${fmtMoney(p.salesCents ?? 0)}</div>
+                  ${onPlayCrt ? `<button type="button" class="action-btn compact amber btn-shop-crt" data-prod-id="${p.id}">▶ Play on CRT</button>` : ""}
                 </div>
               `;
             })
@@ -689,6 +709,17 @@ export class StudioModals {
       this.close();
       onOpenResearch();
     });
+    if (onPlayCrt) {
+      this.overlay.querySelectorAll<HTMLButtonElement>(".btn-shop-crt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const prod = history.find((p) => String(p.id) === btn.dataset.prodId) ?? history[0];
+          if (prod) {
+            this.close();
+            onPlayCrt(prod);
+          }
+        });
+      });
+    }
   }
 
   showShrineModal(
@@ -759,7 +790,7 @@ export class StudioModals {
     tycoon: any,
     cashCents: number,
     onBookBooth: () => void,
-    onDemoGame: (title: string) => void,
+    onDemoGame: (product: any) => void,
   ): void {
     this.close();
     this.onPauseChange(true);
@@ -791,7 +822,7 @@ export class StudioModals {
                     <img class="box-art-img" src="${url}" alt="${title}" />
                   </span>
                   <div class="trophy-item-title">${title}</div>
-                  <button class="action-btn compact amber btn-demo-crt" data-title="${title.replace(/"/g, "&quot;")}">Demo on CRT</button>
+                  <button class="action-btn compact amber btn-demo-crt" data-prod-id="${p.id}">▶ Demo & Play on CRT</button>
                 </div>
               `;
             })
@@ -838,9 +869,9 @@ export class StudioModals {
     });
     this.overlay.querySelectorAll<HTMLButtonElement>(".btn-demo-crt").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const title = btn.dataset.title || "Indie Demo";
+        const prod = history.find((p) => String(p.id) === btn.dataset.prodId) ?? history[0];
         this.close();
-        onDemoGame(title);
+        if (prod) onDemoGame(prod);
       });
     });
   }

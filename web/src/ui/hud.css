@@ -2071,4 +2071,164 @@ html, body {
     width: calc(100vw - 16px);
     max-height: 88vh;
   }
+
+  .crt-cabinet {
+    width: calc(100vw - 16px);
+    padding: 10px 12px;
+  }
+}
+
+/* ============================================================
+   16-BIT RETRO CRT PLAYTEST CABINET MODAL
+   ============================================================ */
+.crt-cabinet {
+  width: min(540px, 96vw);
+  background: linear-gradient(165deg, #5d3b24 0%, #3d2415 58%, #2a180d 100%);
+  border: 3px solid #231309;
+  border-radius: 18px;
+  padding: 14px 16px;
+  box-shadow: 0 24px 64px rgba(8, 4, 2, 0.72), inset 0 1px 0 rgba(255, 224, 175, 0.25), inset 0 0 0 2px #7a4f30;
+  color: #faf0dc;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  animation: modalIn 0.2s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+.crt-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.crt-cart-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.crt-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff6e2;
+  letter-spacing: 0.01em;
+}
+
+.crt-sub {
+  font-size: 11.5px;
+  color: #e6cfa8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.crt-bezel {
+  background: linear-gradient(180deg, #272320 0%, #171513 100%);
+  border: 2px solid #120e0c;
+  border-radius: 14px;
+  padding: 10px 10px 7px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+.crt-screen-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #090808;
+  background: #0c0a14;
+  cursor: pointer;
+}
+
+#crt-demo-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.crt-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.20) 3px
+  );
+}
+
+.crt-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.58), inset 0 0 4px rgba(150, 235, 255, 0.14);
+  border-radius: 10px;
+}
+
+.crt-hud-overlay {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff8de;
+  text-shadow: 0 1px 2px #000, 1px 0 0 #000;
+  pointer-events: none;
+  letter-spacing: 0.06em;
+}
+
+.crt-bezel-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  padding: 0 4px;
+}
+
+.crt-brand-plate {
+  font-family: "Courier New", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #c2aa84;
+}
+
+.crt-led-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ef07c;
+  box-shadow: 0 0 6px #4ef07c;
+}
+
+.crt-tagline {
+  font-size: 12px;
+  color: #f0dec0;
+  text-align: center;
+  background: rgba(20, 11, 5, 0.42);
+  border: 1px solid rgba(224, 187, 132, 0.25);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.crt-controls-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.crt-controls-row #btn-crt-action {
+  flex: 1;
 }

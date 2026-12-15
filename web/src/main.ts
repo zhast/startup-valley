@@ -29,6 +29,8 @@ async function boot(): Promise<void> {
         case "story":
           if (st.id === "seaside-deck") {
             hud.openCharacterDialogue("haru");
+          } else if (st.id === "playtest-lounge") {
+            hud.openCrtPlaytest();
           } else {
             hud.openDrawer(st.action);
           }
@@ -74,7 +76,7 @@ async function boot(): Promise<void> {
       if (up.id === "studio_cat") {
         hud.toast("Mikan the studio cat purrs happily in the Kamakura sun! ♥");
       } else if (up.id === "retro_arcade" || up.id === "deck_arcade") {
-        hud.openDrawer("projects");
+        hud.openCrtPlaytest();
       } else {
         hud.openDrawer("upgrades");
       }

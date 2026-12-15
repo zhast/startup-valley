@@ -26,6 +26,8 @@ export class StudioAudio {
   private weather: WeatherKind = "breeze";
   private raining = false;
   private lastGullAt = 0;
+  private crtLoopTimer: number | null = null;
+  private crtStep = 0;
 
   constructor() {
     try {
@@ -397,5 +399,87 @@ export class StudioAudio {
     const base = 440 * Math.pow(1.18, Math.min(4, comboIndex));
     this.softTone(base, now, 0.065, 0.085, "square");
     this.softTone(base * 1.45, now + 0.04, 0.10, 0.07, "triangle");
+  }
+
+  /** Crisp 8-bit retro jump / action bleep for the playable CRT preview! */
+  playRetroJump(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "square";
+    osc.frequency.setValueAtTime(260, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.11);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.065, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(now);
+    osc.stop(now + 0.15);
+  }
+
+  /** Bright 8-bit coin / combo chime for the playable CRT preview! */
+  playRetroCoin(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.softTone(987.77, now, 0.055, 0.065, "square");
+    this.softTone(1318.51, now + 0.055, 0.16, 0.065, "square");
+  }
+
+  /** Lightweight synthesized 8-bit chiptune loop tailored to the game's Theme while playing on the CRT! */
+  startCrtChiptune(topicId: string): void {
+    this.stopCrtChiptune();
+    this.unlock();
+    const melodies: Record<string, number[]> = {
+      gaming:         [523.25, 659.25, 783.99, 659.25, 587.33, 739.99, 880.0, 783.99],
+      fitness:        [587.33, 739.99, 880.0, 987.77, 880.0, 739.99, 659.25, 739.99],
+      cooking:        [523.25, 587.33, 659.25, 783.99, 659.25, 587.33, 523.25, 440.0],
+      trading:        [659.25, 783.99, 987.77, 1046.5, 987.77, 783.99, 659.25, 587.33],
+      crypto:         [440.0, 523.25, 659.25, 523.25, 493.88, 659.25, 783.99, 659.25],
+      study_notes:    [523.25, 659.25, 587.33, 783.99, 659.25, 523.25, 493.88, 587.33],
+      reselling:      [493.88, 587.33, 739.99, 587.33, 659.25, 783.99, 880.0, 739.99],
+      sneakers:       [392.0, 523.25, 587.33, 659.25, 783.99, 659.25, 523.25, 587.33],
+      dating:         [587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
+      sports_betting: [392.0, 440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 329.63],
+    };
+    const notes = melodies[topicId] ?? melodies.gaming;
+    this.crtStep = 0;
+    this.crtLoopTimer = window.setInterval(() => {
+      if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
+      const now = this.ctx.currentTime;
+      const note = notes[this.crtStep % notes.length];
+      this.softTone(note, now, 0.14, 0.032, "square");
+      if (this.crtStep % 2 === 0) {
+        this.softTone(note * 0.5, now, 0.18, 0.03, "triangle");
+      }
+      this.crtStep++;
+    }, 210);
+  }
+
+  stopCrtChiptune(): void {
+    if (this.crtLoopTimer !== null) {
+      window.clearInterval(this.crtLoopTimer);
+      this.crtLoopTimer = null;
+    }
+  }
+
+  /** Warm celebratory fanfare for Career Milestones & Golden Cartridge Awards! */
+  playMilestoneFanfare(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
+    notes.forEach((f, i) => {
+      this.softTone(f, now + i * 0.075, 0.34, 0.085, i === notes.length - 1 ? "triangle" : "sine");
+    });
+  }
+
+  /** Soft snare-style suspense roll for Golden Cartridge Awards Ceremony! */
+  playAwardDrumroll(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    for (let i = 0; i < 10; i++) {
+      this.softTone(165 + i * 14, now + i * 0.07, 0.05, 0.04 + i * 0.004, "triangle");
+    }
   }
 }
