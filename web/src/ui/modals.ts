@@ -64,6 +64,10 @@ export class StudioModals {
     parent.appendChild(this.overlay);
   }
 
+  isOpen(): boolean {
+    return this.overlay.classList.contains("open");
+  }
+
   close(): void {
     for (const t of this.timers) window.clearTimeout(t);
     this.timers = [];

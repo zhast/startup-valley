@@ -6,6 +6,15 @@
  * 100% cohesive Kamakura coastal game-studio copy across the entire web UI.
  */
 
+import {
+  BESPOKE_HEART_SCENES,
+  TAKEDA_CREST_PORTRAIT,
+  clearStoryState,
+  getStoryFlags,
+  loadStoryState,
+  type CutsceneBeat,
+} from "./storyEngine";
+
 export interface LabelSpec {
   name: string;
   blurb?: string;
@@ -78,6 +87,7 @@ export const STAFF_THEME: Record<string, { name: string; role: string; portrait:
   aoi:      { name: "Aoi",     role: "Enoshima Game Shopkeeper",   portrait: "./sprites/portraits/aoi.png",     pitch: 465 },
   kenji:    { name: "Kenji",   role: "Famitsu Indie Critic",       portrait: "./sprites/portraits/kenji.png",   pitch: 265 },
   mei:      { name: "Mei",     role: "Kitsune Softworks Lead",     portrait: "./sprites/portraits/mei.png",     pitch: 495 },
+  takeda:   { name: "Director Takeda", role: "Kurogane Corp · Sealed Letter", portrait: TAKEDA_CREST_PORTRAIT, pitch: 195 },
 };
 
 export const RIVAL_THEME: Record<string, string> = {
@@ -209,11 +219,21 @@ export function localizeReviewers(
   reviewers: Array<{ name: string; score: number; blurb: string }>,
   seedNum = 0,
 ): Array<{ name: string; score: number; blurb: string }> {
+  const flags = getStoryFlags();
   return reviewers.slice(0, 3).map((r, idx) => {
     const s = Number(r.score ?? 7);
     const band = s >= 9 ? "great" : s >= 7 ? "good" : s >= 5 ? "mid" : "low";
     const pool = CRITIC_QUOTES[band][idx % 3];
-    const blurb = pool[(seedNum + idx) % pool.length];
+    let blurb = pool[(seedNum + idx) % pool.length];
+    if (idx === 0 && s >= 7 && flags.kuroganeDecision === "stay_independent") {
+      blurb = "Proudly unbought and fiercely handcrafted—Kamakura's independent spirit shines in every frame!";
+    } else if (idx === 0 && s >= 7 && flags.kuroganeDecision === "indie_distribution") {
+      blurb = "Global boxed polish with zero corporate compromise—this Indie-First studio sets the gold standard!";
+    } else if (idx === 1 && s >= 7 && flags.rivalryPact === "coop_showcase") {
+      blurb = "Born from Kamakura's Co-Op Indie Showcase wave—warm community craft from start to finish!";
+    } else if (idx === 1 && s >= 7 && flags.rivalryPact === "friendly_challenge") {
+      blurb = "The Kitsune Softworks coastal rivalry clearly sharpened every single mechanic in this release!";
+    }
     return {
       name: CRITIC_OUTLETS[idx % CRITIC_OUTLETS.length],
       score: s,
@@ -334,6 +354,7 @@ export function clearStudioLocalMeta(): void {
     window.localStorage.removeItem(HEARTS_STORAGE_KEY);
     window.localStorage.removeItem(MAIL_READ_KEY);
     window.localStorage.removeItem(HEART_EVENTS_KEY);
+    clearStoryState();
   } catch {
     // ignore
   }
@@ -493,9 +514,13 @@ const HEART_MILESTONES: Record<string, Record<2 | 4, { text: string; giftToast: 
   },
 };
 
-export function consumeHeartMilestone(charId: string, hearts: number): { level: 2 | 4; beats: string[]; text: string; giftToast: string } | null {
+export function consumeHeartMilestone(
+  charId: string,
+  hearts: number,
+): { level: 2 | 4; title: string; beats: string[]; richBeats: CutsceneBeat[]; text: string; giftToast: string } | null {
+  const bespoke = BESPOKE_HEART_SCENES[charId];
   const milestones = HEART_MILESTONES[charId];
-  if (!milestones) return null;
+  if (!bespoke && !milestones) return null;
   const seen = readSeenHeartEvents();
   for (const level of [2, 4] as const) {
     const key = `${charId}:${level}`;
@@ -506,16 +531,47 @@ export function consumeHeartMilestone(charId: string, hearts: number): { level: 
       } catch {
         // ignore
       }
-      const raw = milestones[level];
-      const opener =
-        level === 2
-          ? `${staffName(charId)} pauses and looks out over the shimmering Kamakura tide…`
-          : `${staffName(charId)} smiles warmly, holding out a tiny wrapped keepsake…`;
-      const closer = `(${raw.giftToast.replace(/^♥\s*/, "")} Added to your Studio Hall of Fame!)`;
-      return { level, beats: [opener, raw.text, closer], text: raw.text, giftToast: raw.giftToast };
+      if (bespoke?.[level]) {
+        const scene = bespoke[level];
+        return {
+          level,
+          title: scene.title,
+          beats: scene.beats.map((b) => b.text),
+          richBeats: scene.beats,
+          text: scene.beats[0]?.text ?? "",
+          giftToast: scene.giftToast,
+        };
+      }
+      const raw = milestones![level];
+      const fallbackBeats: CutsceneBeat[] = [
+        { speakerId: charId, emote: "♥", text: raw.text },
+      ];
+      return {
+        level,
+        title: `${staffName(charId)} ${level}-Heart Story`,
+        beats: [raw.text],
+        richBeats: fallbackBeats,
+        text: raw.text,
+        giftToast: raw.giftToast,
+      };
     }
   }
   return null;
+}
+
+export function getUnlockedHeartScenes(): Array<{ charId: string; level: 2 | 4; title: string; richBeats: CutsceneBeat[] }> {
+  const seen = readSeenHeartEvents();
+  const out: Array<{ charId: string; level: 2 | 4; title: string; richBeats: CutsceneBeat[] }> = [];
+  for (const key of Object.keys(seen)) {
+    if (!seen[key]) continue;
+    const [charId, lvlStr] = key.split(":");
+    const level = Number(lvlStr) as 2 | 4;
+    const scene = BESPOKE_HEART_SCENES[charId]?.[level];
+    if (scene) {
+      out.push({ charId, level, title: scene.title, richBeats: scene.beats });
+    }
+  }
+  return out;
 }
 
 export function getUnlockedKeepsakes(): string[] {
@@ -540,9 +596,13 @@ export function getUnlockedKeepsakes(): string[] {
     "mei:2": "Mei's Kitsune Pixel Sticker",
     "mei:4": "Kamakura Friendly Rival Banner",
   };
-  return Object.keys(seen)
+  const list = Object.keys(seen)
     .filter((k) => seen[k] && labels[k])
     .map((k) => labels[k]);
+  if (loadStoryState().scrapbookUnlocked) {
+    list.unshift("📖 Kamakura Year 1 Scrapbook Keepsake");
+  }
+  return list;
 }
 
 // ---------------------------------------------------------------------------
@@ -671,6 +731,33 @@ export function buildCharacterDialogue(charId: string, ctx: DialogueContext): st
   const seasonBank = CHAR_SEASON_LINES[charId]?.[ctx.season] ?? CHAR_SEASON_LINES[charId]?.spring ?? [];
   for (const s of seasonBank) lines.push(s);
 
+  // Persistent story-flag callbacks so NPCs actively remember your decisions!
+  const flags = getStoryFlags();
+  if (flags.rivalryPact === "friendly_challenge") {
+    if (charId === "mei") lines.unshift("Our Kamakura Indie Challenge is officially ON—loser buys hot taiyaki on Enoshima Pier!");
+    if (charId === "kenji") lines.unshift("Readers are hooked on your friendly coastal rivalry with Kitsune Softworks!");
+  } else if (flags.rivalryPact === "coop_showcase") {
+    if (charId === "mei") lines.unshift("Still amazed you pitched a Co-Op Indie Showcase instead of a turf war—Kamakura devs are buzzing!");
+    if (charId === "aoi") lines.unshift("Ever since you and Mei teamed up for the Co-Op Showcase, indie fans line up down the lane!");
+  }
+  if (flags.kuroganeDecision === "stay_independent") {
+    if (charId === "mira") lines.unshift("Turning down Director Takeda's Tokyo buyout still gives me chills—we're 100% Kamakura indie forever!");
+    if (charId === "haru") lines.unshift("Saying no to Kurogane Corp kept this cedar veranda honest. Next pot of matcha's on me!");
+    if (charId === "kenji") lines.unshift("My editorial on your studio turning down Kurogane Corp was our most-read column all year!");
+  } else if (flags.kuroganeDecision === "indie_distribution") {
+    if (charId === "theo") lines.unshift("Making Kurogane sign OUR indie-first distribution rider without giving up a single pixel of creative control—pure genius.");
+    if (charId === "aoi") lines.unshift("Players overseas are ordering your boxed cartridges now, and our Kamakura shop still gets signed first prints!");
+  }
+  if (flags.visitor_kenji === "show_preview" && charId === "kenji") {
+    lines.push("Still grateful you let me snap that early monitor preview—subscribers keep emailing about your pixel lighting!");
+  }
+  if (flags.visitor_aoi === "window_display" && charId === "aoi") {
+    lines.push("Your collector's window display beside my CRT is the most photographed corner on Kamakura Lane!");
+  }
+  if (flags.visitor_mei === "swap_playtest" && charId === "mei") {
+    lines.push("That 10-minute veranda playtest swap shaved half a second off our jump latency—owe you one!");
+  }
+
   if (lines.length === 0) {
     lines.push(`${staffName(charId)} smiles out over the Kamakura surf, energized for today's studio session.`);
   }
@@ -719,6 +806,49 @@ export function buildMorningMail(
   const lastShip = history[0] ?? null;
   const cal = tycoon?.calendar;
   const rival = tycoon?.rival;
+  const flags = getStoryFlags();
+
+  // Priority 0: Persistent Story Flag Follow-Up Mail!
+  if (flags.kuroganeDecision === "stay_independent" && day % 5 === 0) {
+    return {
+      day,
+      from: "Kenji · Famitsu Indie",
+      role: "Headline Clipping",
+      subject: `"${studioName}" Says No to Kurogane Buyout!`,
+      body: `The Tokyo trade papers are buzzing! Turning down Director Takeda to stay proudly independent in Kamakura inspired three new coastal hobby teams to start building pixel prototypes this week.`,
+      tag: "★ Story Echo",
+    };
+  }
+  if (flags.kuroganeDecision === "indie_distribution" && day % 5 === 0) {
+    return {
+      day,
+      from: "Kaito · Coastal Courier",
+      role: "Overseas Dispatch",
+      subject: "Indie-First Distribution Boxes Reaching New Shores!",
+      body: `Director Takeda's freight office respected every single line of your Indie-First Pact—zero creative interference, and players from Kyoto to Hokkaido are unboxing ${studioName} cartridges!`,
+      tag: "📜 Story Echo",
+    };
+  }
+  if (flags.rivalryPact === "coop_showcase" && day % 4 === 3) {
+    return {
+      day,
+      from: "Mei · Kitsune Softworks",
+      role: "Co-Op Flyer",
+      subject: "Kamakura Co-Op Indie Showcase Banner Is Up!",
+      body: `Hey ${studioName}! Hung our joint Co-Op Showcase poster right outside Enoshima Game Shop. Drop by the coastal lane or pier whenever you want to compare pixel palettes!`,
+      tag: "🤝 Story Echo",
+    };
+  }
+  if (flags.rivalryPact === "friendly_challenge" && day % 4 === 3) {
+    return {
+      day,
+      from: "Mei · Kitsune Softworks",
+      role: "Rival Postcard",
+      subject: "Scoreboard Check — Kamakura Indie Challenge!",
+      body: `Hope your devkits are humming, ${studioName}! Kitsune Softworks is tuning our next boss phase—whoever hits the next 8+ review score first gets free hot taiyaki on Enoshima Pier!`,
+      tag: "🔥 Story Echo",
+    };
+  }
 
   // Priority 1: Fresh fan mail the day after shipping a game!
   if (lastShip && Number(lastShip.releasedDay) === day - 1) {
@@ -794,9 +924,10 @@ export function buildMorningMail(
 // ---------------------------------------------------------------------------
 export interface VisitorDilemma {
   visitorId: "aoi" | "kenji" | "mei";
+  flagKey: string;
   prompt: string;
-  choiceA: { label: string; reply: string; toast: string };
-  choiceB: { label: string; reply: string; toast: string };
+  choiceA: { label: string; flagValue: string; summary: string; reply: string; toast: string };
+  choiceB: { label: string; flagValue: string; summary: string; reply: string; toast: string };
 }
 
 export function buildVisitorDilemma(
@@ -808,14 +939,19 @@ export function buildVisitorDilemma(
   if (visitorId === "kenji") {
     return {
       visitorId,
+      flagKey: "visitor_kenji",
       prompt: `Afternoon, ${studioName}! I'm filing a Kamakura Indie spotlight for Famitsu Indie. Mind if I snap a quick photo of ${buildRef} running on the monitor?`,
       choiceA: {
         label: "Show Early Build 📸",
+        flagValue: "show_preview",
+        summary: "Invited Kenji to photograph an early devkit build for Famitsu Indie's coastal spotlight.",
         reply: "Whoa—that pixel shading pops even in a work-in-progress! Readers are going to love this preview.",
         toast: "Kenji snapped an exclusive preview! (+♥ Friendship with Kenji)",
       },
       choiceB: {
         label: "Keep It Secret 🤫",
+        flagValue: "keep_secret",
+        summary: "Kept your work-in-progress under wraps for a surprise launch-day reveal with Kenji.",
         reply: "Respect! Nothing beats a surprise launch-day reveal. Save me a review code when it's polished!",
         toast: "Kept the mystery intact—Kenji respects your studio's craft! (+♥)",
       },
@@ -824,14 +960,19 @@ export function buildVisitorDilemma(
   if (visitorId === "mei") {
     return {
       visitorId,
+      flagKey: "visitor_mei",
       prompt: `Hey neighbor! Kitsune Softworks hit a tricky level-pacing knot—want to swap 10 minutes of playtest feedback on ${buildRef} over Haru's matcha?`,
       choiceA: {
         label: "Swap Playtest Notes 🎮",
+        flagValue: "swap_playtest",
+        summary: "Swapped candid veranda playtest notes with Mei from Kitsune Softworks.",
         reply: "Ha! Your eye for game feel is sharp—I just spotted two ways to make our jump curve snappier too!",
         toast: "Friendly rival playtest session boosted studio inspiration! (+♥ with Mei)",
       },
       choiceB: {
         label: "Cheer Her On & Polish ✨",
+        flagValue: "stay_focused",
+        summary: "Cheered Mei on and kept your studio focused on polishing today's build.",
         reply: "Fair enough—stay locked in! Catch you down at Enoshima Pier when both our builds ship!",
         toast: "Stayed focused on today's sprint! (+♥ with Mei)",
       },
@@ -839,14 +980,19 @@ export function buildVisitorDilemma(
   }
   return {
     visitorId: "aoi",
+    flagKey: "visitor_aoi",
     prompt: `Hi ${studioName}! I brought fresh kraft cartridge sleeves up from the Enoshima Game Shop—want to design a collector's window display for ${buildRef}?`,
     choiceA: {
       label: "Approve Window Display 🪟",
+      flagValue: "window_display",
+      summary: "Designed a spotlight cartridge window display with Aoi at Enoshima Game Shop.",
       reply: "Yay! I'll put your pixel box art right under the warm spotlight beside the CRT!",
       toast: "Aoi reserved the prime storefront window spot for your studio! (+♥ with Aoi)",
     },
     choiceB: {
       label: "Brew Matcha Together 🍵",
+      flagValue: "veranda_matcha",
+      summary: "Paused the afternoon rush to share fresh Uji matcha with Aoi on the cedar veranda.",
       reply: "Best part of Kamakura Lane—never too busy for a warm cup of Uji matcha by the sea!",
       toast: "Shared afternoon matcha on the veranda with Aoi! (+♥ with Aoi)",
     },

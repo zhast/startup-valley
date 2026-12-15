@@ -1,5 +1,6 @@
 import type { StudioAudio } from "../engine/audio";
 import { STAFF_THEME, staffName, staffPortrait, staffRole } from "./japaneseTheme";
+import type { CutsceneBeat } from "./storyEngine";
 
 export interface DialogueAction {
   label: string;
@@ -11,28 +12,36 @@ export interface DialoguePayload {
   charId: string;
   text: string;
   beats?: string[];
+  richBeats?: CutsceneBeat[];
+  chapterBanner?: string;
   hearts: number;
+  getHearts?: (charId: string) => number;
   heartGained?: boolean;
   milestoneLevel?: 2 | 4 | null;
+  onBeatStart?: (beat: CutsceneBeat) => void;
   actions: DialogueAction[];
 }
 
 /**
- * Stardew Valley–inspired bottom-screen pixel portrait dialogue box with
- * typewriter reveal, character voice blips, friendship hearts, and quick actions.
+ * Stardew Valley–inspired Multi-Speaker Cutscene Stage & Pixel Portrait Dialogue Box:
+ * supports dynamic multi-character beat sequences (portrait, name, role, pitch,
+ * friendship hearts, bouncing emote badge, and optional world camera focus / emotes).
  */
 export class PortraitDialogueBox {
   private readonly host: HTMLElement;
   private readonly audio: StudioAudio;
   private fullText = "";
-  private beats: string[] = [];
+  private richBeats: CutsceneBeat[] = [];
   private beatIdx = 0;
   private finalActions: DialogueAction[] = [];
   private shownChars = 0;
   private timer: number | null = null;
   private pitch = 380;
-  private isOpen = false;
+  private opened = false;
   private onCloseCb?: () => void;
+  private onBeatStartCb?: (beat: CutsceneBeat) => void;
+  private getHeartsFn?: (charId: string) => number;
+  private defaultHearts = 0;
 
   constructor(parent: HTMLElement, audio: StudioAudio, onClose?: () => void) {
     this.audio = audio;
@@ -43,32 +52,52 @@ export class PortraitDialogueBox {
     parent.appendChild(this.host);
 
     window.addEventListener("keydown", (e) => {
-      if (this.isOpen && e.key === "Escape") {
+      if (this.opened && e.key === "Escape") {
         this.close();
       }
     });
   }
 
+  isOpen(): boolean {
+    return this.opened;
+  }
+
   open(payload: DialoguePayload): void {
     this.stopTyping();
-    this.isOpen = true;
-    this.beats = payload.beats && payload.beats.length > 0 ? payload.beats : [payload.text];
+    this.opened = true;
+    this.defaultHearts = payload.hearts;
+    this.getHeartsFn = payload.getHearts;
+    this.onBeatStartCb = payload.onBeatStart;
+
+    if (payload.richBeats && payload.richBeats.length > 0) {
+      this.richBeats = payload.richBeats;
+    } else if (payload.beats && payload.beats.length > 0) {
+      this.richBeats = payload.beats.map((t) => ({ speakerId: payload.charId, text: t }));
+    } else {
+      this.richBeats = [{ speakerId: payload.charId, text: payload.text }];
+    }
+
     this.beatIdx = 0;
     this.finalActions = payload.actions;
-    this.pitch = STAFF_THEME[payload.charId]?.pitch ?? 380;
 
-    const heartsStr = "♥".repeat(payload.hearts) + "♡".repeat(Math.max(0, 5 - payload.hearts));
-    const name = staffName(payload.charId);
-    const role = staffRole(payload.charId);
-    const portrait = staffPortrait(payload.charId);
+    const badgeHtml = payload.chapterBanner
+      ? `<span class="badge story-chapter-badge">📖 ${payload.chapterBanner}</span>`
+      : payload.milestoneLevel
+      ? `<span class="badge amber">★ ${payload.milestoneLevel}-Heart Story Event!</span>`
+      : payload.heartGained
+      ? `<span class="badge great">♥ Friendship grew!</span>`
+      : `<span></span>`;
 
     this.host.innerHTML = `
       <div class="dialogue-box">
         <div class="dialogue-portrait-col">
-          <div class="dialogue-portrait-frame"><img src="${portrait}" alt="${name}" /></div>
-          <div class="dialogue-char-name">${name}</div>
-          <div class="dialogue-char-role">${role}</div>
-          <div class="hearts-row" title="Friendship Hearts">${heartsStr}</div>
+          <div class="dialogue-portrait-wrap">
+            <div class="dialogue-portrait-frame" id="dialogue-portrait-frame"><img id="dialogue-portrait-img" src="" alt="" /></div>
+            <div class="dialogue-emote-badge" id="dialogue-emote" style="display:none"></div>
+          </div>
+          <div class="dialogue-char-name" id="dialogue-char-name"></div>
+          <div class="dialogue-char-role" id="dialogue-char-role"></div>
+          <div class="hearts-row" id="dialogue-hearts" title="Friendship Hearts"></div>
         </div>
         <div class="dialogue-main">
           <div class="dialogue-top-row">
@@ -76,13 +105,7 @@ export class PortraitDialogueBox {
             <button class="drawer-close" id="dialogue-close" style="color:#57331e" aria-label="Close">×</button>
           </div>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap">
-            ${
-              payload.milestoneLevel
-                ? `<span class="badge amber">★ ${payload.milestoneLevel}-Heart Story Event!</span>`
-                : payload.heartGained
-                ? `<span class="badge great">♥ Friendship grew!</span>`
-                : `<span></span>`
-            }
+            ${badgeHtml}
             <div class="dialogue-actions" id="dialogue-actions"></div>
           </div>
         </div>
@@ -107,22 +130,75 @@ export class PortraitDialogueBox {
     this.startCurrentBeat();
   }
 
+  private renderSpeakerForBeat(beat: CutsceneBeat): void {
+    const imgEl = this.host.querySelector<HTMLImageElement>("#dialogue-portrait-img");
+    const frameEl = this.host.querySelector<HTMLElement>("#dialogue-portrait-frame");
+    const nameEl = this.host.querySelector<HTMLElement>("#dialogue-char-name");
+    const roleEl = this.host.querySelector<HTMLElement>("#dialogue-char-role");
+    const heartsEl = this.host.querySelector<HTMLElement>("#dialogue-hearts");
+    const emoteEl = this.host.querySelector<HTMLElement>("#dialogue-emote");
+
+    const charId = beat.speakerId;
+    const name = beat.speakerName ?? staffName(charId);
+    const role = beat.speakerRole ?? staffRole(charId);
+    const portrait = staffPortrait(charId);
+    this.pitch = STAFF_THEME[charId]?.pitch ?? 380;
+
+    if (imgEl) {
+      imgEl.src = portrait;
+      imgEl.alt = name;
+    }
+    if (frameEl) {
+      frameEl.classList.toggle("portrait-crest", charId === "takeda");
+    }
+    if (nameEl) nameEl.textContent = name;
+    if (roleEl) roleEl.textContent = role;
+
+    if (heartsEl) {
+      if (charId === "founder" || charId === "takeda") {
+        heartsEl.textContent = charId === "takeda" ? "✦ SEALED ✦" : "★ CAPTAIN";
+        heartsEl.style.color = charId === "takeda" ? "#9c2626" : "#8a5a18";
+      } else {
+        const hCount = this.getHeartsFn ? this.getHeartsFn(charId) : this.defaultHearts;
+        heartsEl.textContent = "♥".repeat(hCount) + "♡".repeat(Math.max(0, 5 - hCount));
+        heartsEl.style.color = "";
+      }
+    }
+
+    if (emoteEl) {
+      if (beat.emote) {
+        emoteEl.textContent = beat.emote;
+        emoteEl.style.display = "flex";
+        emoteEl.classList.remove("pop");
+        void emoteEl.offsetWidth;
+        emoteEl.classList.add("pop");
+      } else {
+        emoteEl.style.display = "none";
+      }
+    }
+  }
+
   private startCurrentBeat(): void {
     this.stopTyping();
     const textEl = this.host.querySelector<HTMLElement>("#dialogue-text");
     const actionsEl = this.host.querySelector<HTMLElement>("#dialogue-actions");
     if (!textEl || !actionsEl) return;
 
-    this.fullText = this.beats[this.beatIdx] ?? "";
+    const beat = this.richBeats[this.beatIdx] ?? { speakerId: "founder", text: "" };
+    this.renderSpeakerForBeat(beat);
+    this.onBeatStartCb?.(beat);
+
+    this.fullText = beat.text;
     this.shownChars = 0;
     textEl.textContent = "";
     actionsEl.innerHTML = "";
 
-    const isLastBeat = this.beatIdx >= this.beats.length - 1;
+    const isLastBeat = this.beatIdx >= this.richBeats.length - 1;
     if (!isLastBeat) {
       const nextBtn = document.createElement("button");
       nextBtn.className = "action-btn compact amber";
-      nextBtn.textContent = `Next (${this.beatIdx + 1}/${this.beats.length}) ▸`;
+      nextBtn.id = "btn-dialogue-next";
+      nextBtn.textContent = `Next (${this.beatIdx + 1}/${this.richBeats.length}) ▸`;
       nextBtn.addEventListener("click", () => {
         this.audio.playUiClick();
         this.beatIdx += 1;
@@ -156,9 +232,9 @@ export class PortraitDialogueBox {
   }
 
   close(): void {
-    if (!this.isOpen) return;
+    if (!this.opened) return;
     this.stopTyping();
-    this.isOpen = false;
+    this.opened = false;
     this.host.classList.remove("open");
     this.onCloseCb?.();
   }

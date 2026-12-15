@@ -34,6 +34,16 @@ import {
   type MorningMailItem,
 } from "./japaneseTheme";
 import { StudioModals } from "./modals";
+import {
+  buildChapterScene,
+  evaluatePendingChapter,
+  loadStoryState,
+  markChapterSeen,
+  recordStoryFlag,
+  type ChapterNum,
+  type CutsceneBeat,
+  type StoryRuntimeContext,
+} from "./storyEngine";
 import type { OfflineWorkerClient } from "./workerClient";
 
 export type DrawerTab = "projects" | "team" | "upgrades" | "story";
@@ -450,9 +460,160 @@ export class StudioHud {
       this.modals.showWelcomeCard(this.studioName, (chosen) => {
         this.studioName = saveStudioName(chosen);
         this.drawerTitleEl.textContent = this.studioName;
-        this.toast(`Welcome to ${this.studioName}! Recruit Mina or explore the seaside deck.`);
+        this.toast(`Welcome to ${this.studioName}! Opening the shoji doors…`);
+        // Trigger Chapter 1 Opening the Shoji right after naming the studio!
+        window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
       });
+    } else if (!this.modals.isOpen() && !this.dialogue.isOpen()) {
+      this.maybeTriggerStoryChapter();
     }
+  }
+
+  getStoryRuntimeContext(): StoryRuntimeContext {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const clock = this.state?.clock ?? { day: 1 };
+    const hiredIds: string[] = (this.state?.employees ?? []).map((e: any) => e.id);
+    return {
+      studioName: this.studioName,
+      day: Number(clock.day ?? 1),
+      hiredIds,
+      history: tycoon?.history ?? [],
+      officeLevel: this.app.getTier(),
+      weather: this.app.getWeather(),
+      mood: this.app.getMood(),
+      season: tycoon?.calendar?.season ?? "spring",
+    };
+  }
+
+  maybeTriggerStoryChapter(): void {
+    if (!this.state || this.modals.isOpen() || this.dialogue.isOpen()) return;
+    const ctx = this.getStoryRuntimeContext();
+    const st = loadStoryState();
+    const nextCh = evaluatePendingChapter(ctx, st);
+    if (nextCh !== null) {
+      void this.playChapterCutscene(nextCh, false);
+    }
+  }
+
+  async playChapterCutscene(chapter: ChapterNum, isReplay = false): Promise<void> {
+    if (!this.state) return;
+    const ctx = this.getStoryRuntimeContext();
+    const st = loadStoryState();
+    const scene = buildChapterScene(chapter, ctx, st.storyFlags);
+
+    // Chapter 5 stages the festival celebration directly on Enoshima Lantern Pier Expo!
+    if (scene.stageScene && this.app.getScene() !== scene.stageScene) {
+      await this.travelToScene(scene.stageScene);
+    }
+    if (chapter === 5) {
+      this.app.setMood("dusk", true);
+      this.app.burstFestivalCelebration();
+    }
+
+    const onBeat = (beat: CutsceneBeat) => {
+      if (beat.emote) this.app.spawnEmoteAt(beat.speakerId, beat.emote);
+    };
+
+    const actions = scene.choices
+      ? scene.choices.map((choice) => ({
+          label: choice.label,
+          variant: choice.variant ?? ("amber" as const),
+          onClick: () => {
+            recordStoryFlag(choice.flagKey, choice.flagValue, choice.label, choice.journalSummary, ctx.day);
+            markChapterSeen(chapter, Boolean(scene.unlocksKeepsake));
+            this.app.audio.playCoin();
+            this.refreshChrome();
+            const day = Number(this.state?.clock?.day ?? 1);
+            this.refreshMorningMail(day, this.state?.journey?.tycoon ?? {}, this.app.getWeather());
+            this.dialogue.open({
+              charId: choice.followUpBeats[0]?.speakerId ?? "founder",
+              text: choice.followUpBeats[0]?.text ?? "",
+              richBeats: choice.followUpBeats,
+              chapterBanner: scene.title,
+              hearts: 0,
+              getHearts: (id) => getFriendship(id).hearts,
+              onBeatStart: onBeat,
+              actions: [
+                {
+                  label: isReplay ? "Close Replay" : "Onward! ▸",
+                  variant: "primary",
+                  onClick: () => {
+                    this.dialogue.close();
+                    this.toast(choice.toast);
+                    this.refreshChrome();
+                  },
+                },
+              ],
+            });
+          },
+        }))
+      : [
+          {
+            label:
+              chapter === 1
+                ? "Open the Shoji! ☀"
+                : chapter === 3
+                ? "Dream of the Ocean Loft ✨"
+                : chapter === 5
+                ? "Keep Year 1 Scrapbook 📖"
+                : "Continue ▸",
+            variant: "primary" as const,
+            onClick: () => {
+              markChapterSeen(chapter, Boolean(scene.unlocksKeepsake));
+              this.dialogue.close();
+              if (scene.unlocksKeepsake) {
+                this.app.audio.playBubble("ship");
+                this.toast(`📖 Unlocked ${scene.unlocksKeepsake}! Endless Kamakura play continues!`);
+              } else {
+                this.toast(`📖 ${scene.title} recorded in your Studio Chronicle!`);
+              }
+              this.refreshChrome();
+            },
+          },
+        ];
+
+    if (!isReplay && !scene.choices) {
+      // Mark non-choice chapters seen immediately so closing with Esc never loops or blocks sandbox play
+      markChapterSeen(chapter, Boolean(scene.unlocksKeepsake));
+    }
+
+    this.toggleDrawer(false);
+    this.toastEl.classList.remove("visible");
+    this.hudLayerEl.classList.add("dialogue-open");
+    this.dialogue.open({
+      charId: scene.beats[0]?.speakerId ?? "haru",
+      text: scene.beats[0]?.text ?? "",
+      richBeats: scene.beats,
+      chapterBanner: scene.title,
+      hearts: 0,
+      getHearts: (id) => getFriendship(id).hearts,
+      onBeatStart: onBeat,
+      actions,
+    });
+  }
+
+  replayHeartCutscene(charId: string, level: 2 | 4, title: string, richBeats: CutsceneBeat[]): void {
+    this.toggleDrawer(false);
+    this.hudLayerEl.classList.add("dialogue-open");
+    this.dialogue.open({
+      charId,
+      text: richBeats[0]?.text ?? "",
+      richBeats,
+      chapterBanner: `${staffName(charId)} · ${level}♥ ${title}`,
+      hearts: getFriendship(charId).hearts,
+      getHearts: (id) => getFriendship(id).hearts,
+      milestoneLevel: level,
+      onBeatStart: (beat) => {
+        if (beat.emote) this.app.spawnEmoteAt(beat.speakerId, beat.emote);
+      },
+      actions: [
+        {
+          label: "Close Memory ♥",
+          variant: "primary",
+          onClick: () => this.dialogue.close(),
+        },
+      ],
+    });
   }
 
   private refreshMorningMail(day: number, tycoon: any, weather: WeatherKind): void {
@@ -577,9 +738,14 @@ export class StudioHud {
       charId,
       text,
       beats: milestone?.beats,
+      richBeats: milestone?.richBeats,
       hearts: record.hearts,
+      getHearts: (id) => getFriendship(id).hearts,
       heartGained,
       milestoneLevel: milestone?.level ?? null,
+      onBeatStart: (beat) => {
+        if (beat.emote) this.app.spawnEmoteAt(beat.speakerId, beat.emote);
+      },
       actions,
     });
   }
@@ -667,13 +833,14 @@ export class StudioHud {
     const dilemma = buildVisitorDilemma(visitorId, this.studioName, dev ? displayProductName(dev) : null);
     const rec = getFriendship(visitorId);
 
-    const resolveChoice = (reply: string, toastMsg: string) => {
+    const resolveChoice = (choice: { label: string; flagValue: string; summary: string; reply: string; toast: string }) => {
+      recordStoryFlag(dilemma.flagKey, choice.flagValue, choice.label, choice.summary, day);
       const gained = recordFriendlyChat(visitorId, day + 5000, 1);
       this.app.spawnHeartAt(visitorId);
       this.app.audio.playCoin();
       this.dialogue.open({
         charId: visitorId,
-        text: reply,
+        text: choice.reply,
         hearts: gained.record.hearts,
         heartGained: gained.heartGained,
         actions: [
@@ -682,7 +849,7 @@ export class StudioHud {
             variant: "primary",
             onClick: () => {
               this.dialogue.close();
-              this.toast(toastMsg);
+              this.toast(choice.toast);
             },
           },
         ],
@@ -699,12 +866,12 @@ export class StudioHud {
         {
           label: dilemma.choiceA.label,
           variant: "amber",
-          onClick: () => resolveChoice(dilemma.choiceA.reply, dilemma.choiceA.toast),
+          onClick: () => resolveChoice(dilemma.choiceA),
         },
         {
           label: dilemma.choiceB.label,
           variant: "soft",
-          onClick: () => resolveChoice(dilemma.choiceB.reply, dilemma.choiceB.toast),
+          onClick: () => resolveChoice(dilemma.choiceB),
         },
       ],
     });
@@ -2034,6 +2201,7 @@ export class StudioHud {
       if (shipped) {
         this.modals.showReviewCeremony(shipped, () => {
           this.toast(`Shipped "${displayProductName(shipped)}" in Early Access!`);
+          window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
         });
       }
     } catch (e: any) {
@@ -2053,9 +2221,11 @@ export class StudioHud {
       if (shipped) {
         this.modals.showReviewCeremony(shipped, () => {
           this.toast(`"${displayProductName(shipped)}" is now selling! Check the Games Shelf for patches & sequels.`);
+          window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
         });
       } else {
         this.toast("Game shipped! Launch sales are rolling in!");
+        window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
       }
     } catch (e: any) {
       this.toast(sanitizeText(e.message || "Release failed"));
@@ -2106,6 +2276,7 @@ export class StudioHud {
         },
         () => {
           this.toast(`Day ${nextDay} begins at ${this.studioName}.`);
+          window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
         },
       );
     } catch (e: any) {

@@ -582,6 +582,28 @@ export class DioramaApp {
     this.bubbles.spawn(actor.x, actor.y - 42, "heart", "♥");
   }
 
+  spawnEmoteAt(charId: string, emote: string): void {
+    const actor =
+      charId === "founder"
+        ? this.founder
+        : this.employees.get(charId) ??
+          this.npcs.get(charId) ??
+          (this.visitor?.id === charId ? this.visitor : null);
+    if (!actor) return;
+    const kind: BubbleKind = emote === "♥" ? "heart" : emote === "!" ? "hype" : emote === "♪" ? "art" : "design";
+    this.bubbles.spawn(actor.x, actor.y - 44, kind, emote, true);
+  }
+
+  burstFestivalCelebration(): void {
+    this.audio.playBubble("ship");
+    for (const npc of this.npcs.values()) {
+      this.bubbles.spawn(npc.x, npc.y - 42, "heart", "★ Festival!", true);
+    }
+    if (this.founder) {
+      this.bubbles.spawn(this.founder.x, this.founder.y - 44, "hype", "Kamakura Year 1! ✨", true);
+    }
+  }
+
   clearInteractiveSpark(): void {
     if (this.activeSparkNode) {
       this.interactiveFxLayer.removeChild(this.activeSparkNode);
