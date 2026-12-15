@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import type { AmbientSpec, LightingMood, SeasonId, WeatherKind } from "./types";
+import type { AmbientSpec, CatSpotSpec, LightingMood, SceneId, SeasonId, WeatherKind } from "./types";
 
 interface Petal {
   x: number;
@@ -23,6 +23,7 @@ interface SteamPuff {
   age: number;
   life: number;
   drift: number;
+  size: number;
 }
 
 interface WaterGlint {
@@ -31,6 +32,59 @@ interface WaterGlint {
   len: number;
   phase: number;
   speed: number;
+}
+
+interface PixelKoi {
+  basin: "left" | "right";
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  angle: number;
+  speed: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  bodyColor: number;
+  spotColor: number;
+  tailPhase: number;
+}
+
+interface PondRipple {
+  x: number;
+  y: number;
+  age: number;
+  life: number;
+}
+
+interface CoastalBird {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  flapPhase: number;
+  shadowOffsetY: number;
+  kind: "gull" | "swallow";
+  active: boolean;
+  cooldown: number;
+}
+
+interface CloudShadow {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  speed: number;
+}
+
+interface CatHeart {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  age: number;
+  life: number;
 }
 
 const MOOD_OVERLAY: Record<LightingMood, { color: number; alpha: number; lanternBoost: number }> = {
@@ -47,6 +101,8 @@ const SEASON_PARTICLES: Record<SeasonId, number[]> = {
   winter: [0xf4f8fc, 0xdcebf7, 0xffffff, 0xcfe2f2], // Gentle coastal snow flurries
 };
 
+const CODE_COLORS = [0x7ce8ff, 0xf6c96c, 0x9cf0a6, 0xf59bb4, 0xfff3d6];
+
 export class AmbientEffects {
   readonly waterLayer = new Container();
   readonly fxLayer = new Container();
@@ -58,7 +114,20 @@ export class AmbientEffects {
   private petals: Petal[] = [];
   private raindrops: RainDrop[] = [];
   private puffs: SteamPuff[] = [];
+  private koi: PixelKoi[] = [];
+  private pondRipples: PondRipple[] = [];
+  private koiFeedTarget: { x: number; y: number; timer: number } | null = null;
+  private birds: CoastalBird[] = [];
+  private cloudShadows: CloudShadow[] = [];
+  private catHearts: CatHeart[] = [];
+
   private spec: AmbientSpec | null = null;
+  private sceneId: SceneId = "studio";
+  private studioTier: 1 | 2 = 1;
+  private catSpot: CatSpotSpec | null = null;
+  private catVisible = false;
+  private projectActive = false;
+
   private elapsed = 0;
   private mood: LightingMood = "morning";
   private season: SeasonId = "spring";
@@ -71,10 +140,24 @@ export class AmbientEffects {
     this.fxLayer.addChild(this.fxGfx);
   }
 
-  configure(spec: AmbientSpec, width: number, height: number): void {
+  configure(
+    spec: AmbientSpec,
+    width: number,
+    height: number,
+    sceneId: SceneId = "studio",
+    studioTier: 1 | 2 = 1,
+    catSpot: CatSpotSpec | null = null,
+  ): void {
     this.spec = spec;
     this.width = width;
     this.height = height;
+    this.sceneId = sceneId;
+    this.studioTier = studioTier;
+    this.catSpot = catSpot;
+    this.catVisible = Boolean(catSpot && !catSpot.requiresUpgrade);
+    this.catHearts = [];
+    this.pondRipples = [];
+    this.koiFeedTarget = null;
 
     this.glints = [];
     for (const z of spec.waterZones) {
@@ -102,20 +185,93 @@ export class AmbientEffects {
       });
     }
 
+    // Warmer multi-puff rising steam (5 staggered pixel puffs per kettle / coffee / taiyaki emitter)
     this.puffs = [];
     for (const s of spec.steam) {
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 5; i++) {
         this.puffs.push({
           originX: s.x,
           originY: s.y,
-          age: i * 0.9,
-          life: 2.7,
-          drift: (i - 1) * 1.6,
+          age: i * 0.56,
+          life: 2.8,
+          drift: (i - 2) * 1.15,
+          size: i % 2 === 0 ? 2 : 1,
         });
       }
     }
 
+    // 4 distinct calico/gold/crimson pixel koi inside Bamboo Hill Shrine pond
+    this.koi = [];
+    if (sceneId === "shrine") {
+      this.koi = [
+        {
+          basin: "left", cx: 432, cy: 254, rx: 32, ry: 14, angle: 0.2, speed: 0.72,
+          x: 464, y: 254, vx: 0, vy: 1, bodyColor: 0xf46835, spotColor: 0xfff6e8, tailPhase: 0,
+        },
+        {
+          basin: "left", cx: 438, cy: 250, rx: 24, ry: 11, angle: 2.4, speed: -0.64,
+          x: 420, y: 258, vx: 1, vy: 0, bodyColor: 0xf7c948, spotColor: 0xd94826, tailPhase: 1.7,
+        },
+        {
+          basin: "left", cx: 428, cy: 258, rx: 28, ry: 12, angle: 4.5, speed: 0.56,
+          x: 422, y: 246, vx: 1, vy: 0, bodyColor: 0xfff4e0, spotColor: 0xd6392c, tailPhase: 3.1,
+        },
+        {
+          basin: "right", cx: 548, cy: 202, rx: 20, ry: 9, angle: 1.1, speed: 0.78,
+          x: 556, y: 210, vx: -1, vy: 0, bodyColor: 0xf0a630, spotColor: 0xfff8eb, tailPhase: 4.4,
+        },
+      ];
+    }
+
+    // Occasional coastal seagulls & harbor swallows gliding across the bay
+    this.birds = [
+      { x: 40, y: 34, vx: 21, vy: 4.5, flapPhase: 0, shadowOffsetY: 24, kind: "gull", active: true, cooldown: 0 },
+      { x: -30, y: 66, vx: 26, vy: -3.2, flapPhase: 2.1, shadowOffsetY: 20, kind: "swallow", active: false, cooldown: 5.5 },
+    ];
+
+    // Soft coastal cloud shadows drifting across ocean & beach
+    this.cloudShadows = [
+      { x: -40, y: 22, w: 96, h: 34, speed: 5.5 },
+      { x: 180, y: 74, w: 78, h: 28, speed: 4.2 },
+    ];
+
     this.redrawMoodOverlay();
+  }
+
+  setCatVisible(visible: boolean): void {
+    this.catVisible = visible;
+  }
+
+  setProjectActive(active: boolean): void {
+    this.projectActive = active;
+  }
+
+  triggerCatHeartBurst(): void {
+    if (!this.catSpot) return;
+    const cx = this.catSpot.x + this.catSpot.w * 0.5;
+    const cy = this.catSpot.y + 4;
+    for (let i = 0; i < 6; i++) {
+      this.catHearts.push({
+        x: cx + (i - 2.5) * 4,
+        y: cy - (i % 2) * 3,
+        vx: (i - 2.5) * 5.2,
+        vy: -14 - (i % 3) * 4,
+        age: 0,
+        life: 1.25 + (i % 2) * 0.25,
+      });
+    }
+  }
+
+  triggerKoiFeeding(targetX = 434, targetY = 250): void {
+    this.koiFeedTarget = { x: targetX, y: targetY, timer: 4.6 };
+    for (let i = 0; i < 3; i++) {
+      this.pondRipples.push({
+        x: targetX + (i - 1) * 7,
+        y: targetY + (i % 2) * 4 - 2,
+        age: i * 0.22,
+        life: 1.45,
+      });
+    }
   }
 
   private rebuildParticles(): void {
@@ -172,18 +328,303 @@ export class AmbientEffects {
     this.moodOverlay.clear();
     this.moodOverlay.rect(0, 0, this.width, this.height).fill({ color: cfg.color, alpha: cfg.alpha });
     if (this.weather === "rain") {
-      // Soft cool coastal rain veil
       this.moodOverlay.rect(0, 0, this.width, this.height).fill({ color: 0x22384c, alpha: 0.14 });
     }
   }
 
-  update(dt: number): void {
+  private drawPixelHeart(gfx: Graphics, cx: number, cy: number, color: number, alpha: number): void {
+    const x = Math.round(cx);
+    const y = Math.round(cy);
+    gfx
+      .rect(x - 2, y - 1, 2, 1)
+      .rect(x + 1, y - 1, 2, 1)
+      .rect(x - 2, y, 5, 1)
+      .rect(x - 1, y + 1, 3, 1)
+      .rect(x, y + 2, 1, 1)
+      .fill({ color, alpha });
+  }
+
+  private drawPixelZ(gfx: Graphics, x: number, y: number, small: boolean, alpha: number): void {
+    const rx = Math.round(x);
+    const ry = Math.round(y);
+    if (small) {
+      gfx
+        .rect(rx, ry, 3, 1)
+        .rect(rx + 1, ry + 1, 1, 1)
+        .rect(rx, ry + 2, 3, 1)
+        .fill({ color: 0xfff8eb, alpha });
+    } else {
+      gfx
+        .rect(rx, ry, 4, 1)
+        .rect(rx + 2, ry + 1, 1, 1)
+        .rect(rx + 1, ry + 2, 1, 1)
+        .rect(rx, ry + 3, 4, 1)
+        .fill({ color: 0xfff4d6, alpha });
+    }
+  }
+
+  private drawKoiAndRipples(dt: number): void {
+    if (this.koiFeedTarget) {
+      this.koiFeedTarget.timer -= dt;
+      if (this.koiFeedTarget.timer <= 0) this.koiFeedTarget = null;
+    }
+
+    // Concentric pixel pond ripples
+    for (let i = this.pondRipples.length - 1; i >= 0; i--) {
+      const rp = this.pondRipples[i];
+      rp.age += dt;
+      if (rp.age >= rp.life) {
+        this.pondRipples.splice(i, 1);
+        continue;
+      }
+      const t = rp.age / rp.life;
+      const radX = Math.round(2 + t * 11);
+      const radY = Math.max(1, Math.round(radX * 0.5));
+      const a = (1 - t) * 0.55;
+      const rx = Math.round(rp.x);
+      const ry = Math.round(rp.y);
+      this.waterGfx
+        .rect(rx - radX, ry, 2, 1)
+        .rect(rx + radX - 2, ry, 2, 1)
+        .rect(rx - Math.round(radX * 0.5), ry - radY, radX, 1)
+        .rect(rx - Math.round(radX * 0.5), ry + radY, radX, 1)
+        .fill({ color: 0xeaf8fc, alpha: a });
+    }
+
+    // 4 swimming pixel koi turning naturally with velocity
+    for (const k of this.koi) {
+      const prevX = k.x;
+      const prevY = k.y;
+      const feedingHere = this.koiFeedTarget && k.basin === "left";
+      if (feedingHere && this.koiFeedTarget) {
+        const dx = this.koiFeedTarget.x - k.x;
+        const dy = this.koiFeedTarget.y - k.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 6) {
+          k.x += (dx / dist) * 24 * dt;
+          k.y += (dy / dist) * 14 * dt;
+        } else {
+          k.angle += dt * 3.4;
+          k.x = this.koiFeedTarget.x + Math.cos(k.angle) * 6;
+          k.y = this.koiFeedTarget.y + Math.sin(k.angle) * 3.5;
+        }
+      } else {
+        k.angle += k.speed * dt;
+        // Smooth figure-8 / elliptical pond glide
+        const targetX = k.cx + Math.cos(k.angle) * k.rx;
+        const targetY = k.cy + Math.sin(k.angle * (k.basin === "left" ? 1.5 : 1.0)) * k.ry;
+        k.x += (targetX - k.x) * Math.min(1, dt * 3.2);
+        k.y += (targetY - k.y) * Math.min(1, dt * 3.2);
+      }
+
+      const dvx = k.x - prevX;
+      const dvy = k.y - prevY;
+      if (Math.hypot(dvx, dvy) > 0.01) {
+        k.vx = dvx;
+        k.vy = dvy;
+      }
+
+      const dir = Math.atan2(k.vy, k.vx);
+      const fx = Math.round(Math.cos(dir));
+      const fy = Math.round(Math.sin(dir));
+      const px = Math.round(k.x);
+      const py = Math.round(k.y);
+      const wag = Math.round(Math.sin(this.elapsed * (feedingHere ? 14 : 7.5) + k.tailPhase));
+
+      // Subtle underwater shadow 2px beneath koi
+      this.waterGfx.rect(px - 2, py + 2, 5, 2).fill({ color: 0x0e2c33, alpha: 0.30 });
+      // Koi head + torso + spotted saddle (1px nearest-neighbor primitives)
+      this.waterGfx.rect(px + fx * 2 - 1, py + fy - 1, 2, 2).fill({ color: k.bodyColor, alpha: 0.94 });
+      this.waterGfx.rect(px - 1, py - 1, 3, 2).fill({ color: k.bodyColor, alpha: 0.95 });
+      this.waterGfx.rect(px, py - 1, 2, 1).fill({ color: k.spotColor, alpha: 0.96 });
+      // Swishing tail fin behind velocity vector
+      const tx = px - fx * 3 + (fy !== 0 ? wag : 0);
+      const ty = py - fy * 2 + (fy === 0 ? wag : 0);
+      this.waterGfx.rect(tx, ty, 2, 1).fill({ color: k.spotColor, alpha: 0.85 });
+    }
+  }
+
+  private drawCloudShadowsAndSunbeams(dt: number): void {
+    // Soft coastal cloud shadows drifting across ocean/beach on sunny & breezy days
+    if (this.weather !== "rain" && this.mood !== "dusk") {
+      const shadowAlpha = this.mood === "golden" ? 0.055 : 0.065;
+      for (const c of this.cloudShadows) {
+        c.x += c.speed * dt;
+        if (c.x > this.width + 60) c.x = -c.w - 30;
+        const rx = Math.round(c.x);
+        const ry = Math.round(c.y);
+        // Pixel-stepped soft diagonal cloud shadow confined to top/left coastal strip
+        if (rx < 280) {
+          this.waterGfx.rect(rx + 8, ry, c.w - 16, c.h).fill({ color: 0x162d3c, alpha: shadowAlpha });
+          this.waterGfx.rect(rx, ry + 6, c.w, c.h - 12).fill({ color: 0x162d3c, alpha: shadowAlpha * 0.75 });
+        }
+      }
+    }
+
+    // Golden-hour diagonal warm sunbeams through open shoji doors on studio scenes
+    if (this.sceneId === "studio" && this.mood === "golden" && this.weather !== "rain") {
+      const pulse = 0.075 + Math.sin(this.elapsed * 0.85) * 0.015;
+      const sx = this.studioTier === 2 ? 256 : 318;
+      const sy = this.studioTier === 2 ? 174 : 186;
+      this.fxGfx
+        .poly([sx, sy, sx + 56, sy - 26, sx + 128, sy + 28, sx + 64, sy + 56])
+        .fill({ color: 0xffd27a, alpha: pulse });
+      this.fxGfx
+        .poly([sx + 16, sy + 6, sx + 52, sy - 10, sx + 106, sy + 30, sx + 68, sy + 44])
+        .fill({ color: 0xfff0be, alpha: pulse * 0.75 });
+    }
+  }
+
+  private drawCoastalBirds(dt: number, windGust: number): void {
+    const allowBirds = this.weather !== "rain" && (this.mood === "morning" || this.mood === "afternoon" || this.mood === "golden");
+    for (const b of this.birds) {
+      if (!b.active) {
+        if (!allowBirds) continue;
+        b.cooldown -= dt;
+        if (b.cooldown <= 0) {
+          b.active = true;
+          b.x = -16;
+          b.y = b.kind === "gull" ? 20 + ((this.elapsed * 19) % 58) : 44 + ((this.elapsed * 29) % 64);
+          b.vx = b.kind === "gull" ? 19 + windGust * 6 : 27 + windGust * 8;
+          b.vy = b.kind === "gull" ? 2.5 : -2.2;
+        }
+        continue;
+      }
+
+      b.x += (b.vx + windGust * 4) * dt;
+      b.y += (b.vy + Math.sin(this.elapsed * 1.6 + b.flapPhase) * 2.5) * dt;
+      b.flapPhase += dt * (b.kind === "gull" ? 5.2 : 8.5);
+
+      if (b.x > this.width + 24 || b.y < -12 || b.y > 165) {
+        b.active = false;
+        b.cooldown = b.kind === "gull" ? 8.5 : 11.5;
+        continue;
+      }
+
+      const bx = Math.round(b.x);
+      const by = Math.round(b.y);
+      const wingsUp = Math.sin(b.flapPhase) > 0;
+      const bodyCol = b.kind === "gull" ? 0xfff8f0 : 0x3b4d63;
+      const tipCol = b.kind === "gull" ? 0x6b7c8c : 0xeef4f8;
+
+      // Tiny soft ground/water shadow below bird
+      this.fxGfx.rect(bx - 1, by + b.shadowOffsetY, 4, 1).fill({ color: 0x162630, alpha: 0.22 });
+
+      // Crisp 2-frame flapping pixel bird
+      if (wingsUp) {
+        this.fxGfx
+          .rect(bx - 3, by - 1, 2, 1)
+          .rect(bx - 1, by, 3, 1)
+          .rect(bx + 2, by - 1, 2, 1)
+          .fill({ color: bodyCol, alpha: 0.95 });
+        this.fxGfx.rect(bx - 3, by - 2, 1, 1).rect(bx + 3, by - 2, 1, 1).fill({ color: tipCol, alpha: 0.9 });
+      } else {
+        this.fxGfx
+          .rect(bx - 3, by + 1, 2, 1)
+          .rect(bx - 1, by, 3, 1)
+          .rect(bx + 2, by + 1, 2, 1)
+          .fill({ color: bodyCol, alpha: 0.95 });
+        this.fxGfx.rect(bx, by, 1, 1).fill({ color: tipCol, alpha: 0.9 });
+      }
+    }
+  }
+
+  private drawMonitors(lanternStrength: number): void {
+    if (!this.spec) return;
+    for (let i = 0; i < this.spec.monitors.length; i++) {
+      const m = this.spec.monitors[i];
+      const mx = Math.round(m.x);
+      const my = Math.round(m.y);
+      const mw = Math.max(8, Math.round(m.w));
+      const mh = Math.max(6, Math.round(m.h));
+
+      if (this.sceneId === "studio" && this.projectActive) {
+        // Live dev monitor activity: scrolling syntax-colored pixel code bars, palette blocks & blinking cursor!
+        const innerX = mx + 2;
+        const innerY = my + 2;
+        const innerW = Math.max(4, mw - 4);
+        const innerH = Math.max(4, mh - 4);
+        // Subtle screen glow halo
+        this.fxGfx.rect(mx, my, mw, mh).fill({ color: 0x7ce8ff, alpha: 0.08 * lanternStrength });
+
+        const scrollRow = Math.floor(this.elapsed * 3.8 + i * 2);
+        const rows = Math.min(4, Math.floor(innerH / 2));
+        for (let r = 0; r < rows; r++) {
+          const lineSeed = (scrollRow + r + i * 3) % 7;
+          const lineLen = Math.max(3, Math.min(innerW - 2, Math.floor(innerW * (0.35 + ((lineSeed * 19) % 55) / 100))));
+          const col = CODE_COLORS[(scrollRow + r + i) % CODE_COLORS.length];
+          this.fxGfx.rect(innerX, innerY + r * 2, lineLen, 1).fill({ color: col, alpha: 0.62 });
+        }
+
+        // Tiny 2x2 pixel art color-palette swatch on right edge of monitor
+        const palCol = CODE_COLORS[(Math.floor(this.elapsed * 1.5) + i) % CODE_COLORS.length];
+        this.fxGfx.rect(innerX + innerW - 3, innerY, 2, 2).fill({ color: palCol, alpha: 0.72 });
+
+        // Blinking 1px terminal cursor
+        if (Math.floor(this.elapsed * 4.2 + i) % 2 === 0) {
+          this.fxGfx.rect(innerX + 2, innerY + rows * 2, 2, 1).fill({ color: 0xffffff, alpha: 0.85 });
+        }
+      } else {
+        // Gentle ambient CRT / idle screen shimmer
+        const flick = 0.05 + (Math.sin(this.elapsed * 4.4 + i * 2.1) * 0.5 + 0.5) * 0.06;
+        this.fxGfx.rect(mx, my, mw, mh).fill({ color: 0x8be9fd, alpha: flick * lanternStrength });
+        // Crisp 1px CRT scanbar drifting slowly on arcade/shop/expo monitors
+        const scanY = my + (Math.floor(this.elapsed * 6 + i * 5) % mh);
+        this.fxGfx.rect(mx + 1, scanY, Math.max(2, mw - 2), 1).fill({ color: 0xe6fbff, alpha: 0.16 });
+      }
+    }
+  }
+
+  private drawStudioCatMicroLife(dt: number): void {
+    // Update & render floating pixel hearts burst when Mikan is petted
+    for (let i = this.catHearts.length - 1; i >= 0; i--) {
+      const h = this.catHearts[i];
+      h.age += dt;
+      if (h.age >= h.life) {
+        this.catHearts.splice(i, 1);
+        continue;
+      }
+      h.x += h.vx * dt;
+      h.y += h.vy * dt;
+      h.vx *= 0.94;
+      const a = Math.sin((1 - h.age / h.life) * Math.PI * 0.85);
+      this.drawPixelHeart(this.fxGfx, h.x, h.y, 0xe85d75, Math.min(0.95, a));
+    }
+
+    if (this.sceneId !== "studio" || !this.catSpot || !this.catVisible) return;
+
+    const cx = Math.round(this.catSpot.x + this.catSpot.w * 0.5);
+    const cy = Math.round(this.catSpot.y + 4);
+
+    // Gentle rhythmic sleeping pixel Zzz rising softly from Mikan while resting
+    for (let i = 0; i < 2; i++) {
+      const cycle = (this.elapsed * 0.42 + i * 0.5) % 1.0;
+      const zx = cx + 6 + Math.round(Math.sin(cycle * Math.PI * 2) * 2.2) + i * 3;
+      const zy = cy - 4 - Math.round(cycle * 13);
+      const alpha = Math.sin(cycle * Math.PI) * 0.78;
+      if (alpha > 0.12) {
+        this.drawPixelZ(this.fxGfx, zx, zy, i === 0, alpha);
+      }
+    }
+
+    // Subtle periodic ginger tail-flick cue every ~3.4s
+    const tailCycle = this.elapsed % 3.4;
+    if (tailCycle < 0.55) {
+      const flick = Math.round(Math.sin((tailCycle / 0.55) * Math.PI) * 2);
+      const tx = cx + 8;
+      const ty = cy + 8 - flick;
+      this.fxGfx.rect(tx, ty, 3, 1).fill({ color: 0xe38f3d, alpha: 0.9 });
+      this.fxGfx.rect(tx + 2, ty - 1, 1, 1).fill({ color: 0xf7cf86, alpha: 0.85 });
+    }
+  }
+
+  update(dt: number, windGust = 0.25): void {
     if (!this.spec) return;
     this.elapsed += dt;
     const cfg = MOOD_OVERLAY[this.mood];
     const rainBoost = this.weather === "rain" ? 1.35 : 1.0;
 
-    // 1. Crisp horizontal pixel ocean water shimmers + rain ripples
+    // 1. Water layer: crisp pixel ocean shimmers + cloud shadows + Bamboo Hill swimming pixel koi
     this.waterGfx.clear();
     for (const g of this.glints) {
       const wave = Math.sin(this.elapsed * g.speed + g.phase);
@@ -197,8 +638,10 @@ export class AmbientEffects {
         this.waterGfx.rect(Math.round(g.x) - 1, Math.round(g.y) - 1, 3, 1).fill({ color: 0xd6ecfa, alpha: 0.35 });
       }
     }
+    this.drawKoiAndRipples(dt);
+    this.drawCloudShadowsAndSunbeams(dt);
 
-    // 2. Soft multi-stop feathered radial lantern glows + monitor glow + coffee steam + seasonal petals / rain
+    // 2. FX layer: radial lantern glows + live monitors + multi-puff steam + Mikan micro-life + coastal birds + wind-synced petals/rain
     this.fxGfx.clear();
     const lanternStrength = cfg.lanternBoost * rainBoost;
     const bloomStops: Array<[number, number, number]> = [
@@ -220,27 +663,28 @@ export class AmbientEffects {
       }
     }
 
-    for (let i = 0; i < this.spec.monitors.length; i++) {
-      const m = this.spec.monitors[i];
-      const flick = 0.05 + (Math.sin(this.elapsed * 5.2 + i * 2.1) * 0.5 + 0.5) * 0.07;
-      this.fxGfx.rect(m.x, m.y, m.w, m.h).fill({ color: 0x8be9fd, alpha: flick * lanternStrength });
-    }
+    this.drawMonitors(lanternStrength);
+    this.drawStudioCatMicroLife(dt);
 
+    // Warmer multi-puff rising steam synced subtly with sea breeze
     for (const p of this.puffs) {
       p.age = (p.age + dt) % p.life;
       const t = p.age / p.life;
-      const sx = Math.round(p.originX + Math.sin(t * 5.5 + p.drift) * 2.2);
-      const sy = Math.round(p.originY - t * 14);
-      const a = Math.sin(t * Math.PI) * 0.44;
+      const breezePush = windGust * t * 4.5;
+      const sx = Math.round(p.originX + Math.sin(t * 5.2 + p.drift) * 2.4 + breezePush);
+      const sy = Math.round(p.originY - t * 16);
+      const a = Math.sin(t * Math.PI) * 0.48;
       if (a > 0.05) {
-        this.fxGfx.rect(sx, sy, 2, 1).fill({ color: 0xf7f1e3, alpha: a });
-        this.fxGfx.rect(sx + 1, sy - 1, 2, 1).fill({ color: 0xf7f1e3, alpha: a * 0.7 });
+        this.fxGfx.rect(sx, sy, p.size + 1, 1).fill({ color: 0xfbf4e4, alpha: a });
+        this.fxGfx.rect(sx + 1, sy - 1, p.size + 1, 1).fill({ color: 0xfff8ec, alpha: a * 0.72 });
       }
     }
 
+    this.drawCoastalBirds(dt, windGust);
+
     if (this.weather === "rain") {
       for (const r of this.raindrops) {
-        r.x -= r.speed * 0.28 * dt;
+        r.x -= r.speed * (0.28 + windGust * 0.12) * dt;
         r.y += r.speed * dt;
         if (r.y > this.height + 8 || r.x < -8) {
           r.x = (r.x + this.width + 64) % (this.width + 40);
@@ -251,9 +695,10 @@ export class AmbientEffects {
         this.fxGfx.moveTo(rx, ry).lineTo(rx - 2, ry + r.len).stroke({ color: 0xd4eaf7, width: 1, alpha: 0.46 });
       }
     } else {
+      const gustAccel = 1.0 + windGust * 1.15;
       for (const pt of this.petals) {
-        pt.x += (pt.vx + Math.sin(this.elapsed * 1.9 + pt.phase) * 4) * dt;
-        pt.y += pt.vy * dt;
+        pt.x += (pt.vx * gustAccel + Math.sin(this.elapsed * 1.9 + pt.phase) * 4) * dt;
+        pt.y += (pt.vy + windGust * 1.8) * dt;
         if (pt.x < -20 || pt.y > this.height + 20) {
           pt.x = this.width * 0.25 + ((pt.phase * 97 + this.elapsed * 13) % (this.width * 0.8));
           pt.y = -6;

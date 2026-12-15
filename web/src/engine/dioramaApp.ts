@@ -261,7 +261,14 @@ export class DioramaApp {
     if (loaded.catHitbox) this.worldLayer.addChild(loaded.catHitbox);
     this.worldLayer.addChild(loaded.stationPins);
 
-    this.ambient.configure(loaded.manifest.ambient, loaded.manifest.width, loaded.manifest.height);
+    this.ambient.configure(
+      loaded.manifest.ambient,
+      loaded.manifest.width,
+      loaded.manifest.height,
+      scene,
+      loaded.manifest.tier,
+      loaded.manifest.catSpot ?? null,
+    );
 
     // Spawn Founder
     this.founder = await CharacterActor.load("founder", "Founder", "./sprites/characters/founder.png");
@@ -356,8 +363,9 @@ export class DioramaApp {
       sp.visible = this.ownedUpgradeIds.has(requiredKey) || this.ownedUpgradeIds.has(u.id);
     }
     if (this.loaded.catHitbox && this.loaded.manifest.catSpot) {
-      this.loaded.catHitbox.visible =
-        !this.loaded.manifest.catSpot.requiresUpgrade || this.ownedUpgradeIds.has("standing_desk");
+      const catVis = !this.loaded.manifest.catSpot.requiresUpgrade || this.ownedUpgradeIds.has("standing_desk");
+      this.loaded.catHitbox.visible = catVis;
+      this.ambient.setCatVisible(catVis);
     }
   }
 
@@ -372,6 +380,7 @@ export class DioramaApp {
     this.activeProjectWorking = active;
     this.activeBugsCount = bugsCount;
     this.activeDayPlan = dayPlan || "even";
+    this.ambient.setProjectActive(active);
     this.applyEmployeeCues();
 
     // Seat Founder at studio workstation when a build begins (user can still move freely!)
@@ -480,7 +489,10 @@ export class DioramaApp {
     }
     if (!this.manualMoodOverride) {
       const m = moodForMinute(this.minuteOfDay);
-      if (m !== this.ambient.getMood()) this.ambient.setMood(m, VIRTUAL_W, VIRTUAL_H);
+      if (m !== this.ambient.getMood()) {
+        this.ambient.setMood(m, VIRTUAL_W, VIRTUAL_H);
+        this.audio.setAmbientContext(m, this.ambient.getWeather());
+      }
     }
     const rounded = Math.floor(this.minuteOfDay);
     this.lastReportedMinute = rounded;
@@ -519,6 +531,7 @@ export class DioramaApp {
     this.ambient.setSeason(season);
     this.ambient.setWeather(weather);
     this.audio.setRaining(weather === "rain");
+    this.audio.setAmbientContext(this.ambient.getMood(), weather);
   }
 
   getWeather(): WeatherKind {
@@ -538,6 +551,7 @@ export class DioramaApp {
     const cx = cs ? cs.x + cs.w * 0.5 : 476;
     const cy = cs ? cs.y + 4 : 216;
     this.audio.playPurr();
+    this.ambient.triggerCatHeartBurst();
     this.bubbles.spawn(cx, cy, "heart", "♥ Purr!", true);
     return true;
   }
@@ -652,6 +666,7 @@ export class DioramaApp {
 
   burstKoiFeed(): void {
     this.audio.playKoiPlop();
+    this.ambient.triggerKoiFeeding(434, 250);
     this.bubbles.spawn(418, 240, "heart", "Koi ♥", true);
     this.bubbles.spawn(438, 248, "design", "Splash!", true);
   }
@@ -710,6 +725,7 @@ export class DioramaApp {
   setMood(mood: LightingMood, isManual = true): void {
     if (isManual) this.manualMoodOverride = true;
     this.ambient.setMood(mood, VIRTUAL_W, VIRTUAL_H);
+    this.audio.setAmbientContext(mood, this.ambient.getWeather());
     this.callbacks.onClockTick?.(Math.floor(this.minuteOfDay), this.ambient.getMood(), this.currentPhase);
   }
 
@@ -781,6 +797,7 @@ export class DioramaApp {
         const autoMood = moodForMinute(this.minuteOfDay);
         if (autoMood !== this.ambient.getMood()) {
           this.ambient.setMood(autoMood, VIRTUAL_W, VIRTUAL_H);
+          this.audio.setAmbientContext(autoMood, this.ambient.getWeather());
         }
       }
 
@@ -888,8 +905,9 @@ export class DioramaApp {
     this.worldAnimTime += dt;
     this.windGust = computeWindGust(this.worldAnimTime, this.ambient.getWeather());
     this.loaded.livingFilter?.setAnimationState(this.worldAnimTime, this.windGust, this.ambient.getWeather());
+    this.audio.setWindGust(this.windGust);
 
-    this.ambient.update(dt);
+    this.ambient.update(dt, this.windGust);
     this.bubbles.update(dt);
 
     // 4. Smooth camera follow + mouse-drag pan + clamping inside the 640x360 diorama bounds
