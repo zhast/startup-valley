@@ -445,18 +445,19 @@ export class AmbientEffects {
   }
 
   private drawCloudShadowsAndSunbeams(dt: number): void {
-    // Soft coastal cloud shadows drifting across ocean/beach on sunny & breezy days
+    // Soft coastal cloud shadows drifting gently over the bay water (organic stepped pixel oval, never a hard box on sand)
     if (this.weather !== "rain" && this.mood !== "dusk") {
-      const shadowAlpha = this.mood === "golden" ? 0.055 : 0.065;
+      const shadowAlpha = this.mood === "golden" ? 0.032 : 0.038;
       for (const c of this.cloudShadows) {
         c.x += c.speed * dt;
-        if (c.x > this.width + 60) c.x = -c.w - 30;
+        if (c.x > 250) c.x = -c.w - 30;
         const rx = Math.round(c.x);
         const ry = Math.round(c.y);
-        // Pixel-stepped soft diagonal cloud shadow confined to top/left coastal strip
-        if (rx < 280) {
-          this.waterGfx.rect(rx + 8, ry, c.w - 16, c.h).fill({ color: 0x162d3c, alpha: shadowAlpha });
-          this.waterGfx.rect(rx, ry + 6, c.w, c.h - 12).fill({ color: 0x162d3c, alpha: shadowAlpha * 0.75 });
+        if (rx < 170 && ry < 64) {
+          this.waterGfx.rect(rx + 18, ry, c.w - 36, 4).fill({ color: 0x102836, alpha: shadowAlpha * 0.7 });
+          this.waterGfx.rect(rx + 10, ry + 4, c.w - 20, 6).fill({ color: 0x102836, alpha: shadowAlpha });
+          this.waterGfx.rect(rx + 4, ry + 10, c.w - 8, 8).fill({ color: 0x102836, alpha: shadowAlpha });
+          this.waterGfx.rect(rx + 14, ry + 18, c.w - 28, 5).fill({ color: 0x102836, alpha: shadowAlpha * 0.7 });
         }
       }
     }
@@ -551,18 +552,18 @@ export class AmbientEffects {
         const rows = Math.min(4, Math.floor(innerH / 2));
         for (let r = 0; r < rows; r++) {
           const lineSeed = (scrollRow + r + i * 3) % 7;
-          const lineLen = Math.max(3, Math.min(innerW - 2, Math.floor(innerW * (0.35 + ((lineSeed * 19) % 55) / 100))));
+          const lineLen = Math.max(3, Math.min(innerW - 2, Math.floor(innerW * (0.32 + ((lineSeed * 19) % 52) / 100))));
           const col = CODE_COLORS[(scrollRow + r + i) % CODE_COLORS.length];
-          this.fxGfx.rect(innerX, innerY + r * 2, lineLen, 1).fill({ color: col, alpha: 0.62 });
+          this.fxGfx.rect(innerX, innerY + r * 2, lineLen, 1).fill({ color: col, alpha: 0.48 });
         }
 
         // Tiny 2x2 pixel art color-palette swatch on right edge of monitor
         const palCol = CODE_COLORS[(Math.floor(this.elapsed * 1.5) + i) % CODE_COLORS.length];
-        this.fxGfx.rect(innerX + innerW - 3, innerY, 2, 2).fill({ color: palCol, alpha: 0.72 });
+        this.fxGfx.rect(innerX + innerW - 3, innerY, 2, 2).fill({ color: palCol, alpha: 0.56 });
 
         // Blinking 1px terminal cursor
         if (Math.floor(this.elapsed * 4.2 + i) % 2 === 0) {
-          this.fxGfx.rect(innerX + 2, innerY + rows * 2, 2, 1).fill({ color: 0xffffff, alpha: 0.85 });
+          this.fxGfx.rect(innerX + 2, innerY + rows * 2, 2, 1).fill({ color: 0xffffff, alpha: 0.72 });
         }
       } else {
         // Gentle ambient CRT / idle screen shimmer

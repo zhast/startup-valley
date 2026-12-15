@@ -274,38 +274,38 @@ export function getActiveChapterProgress(ctx: StoryRuntimeContext, state: StoryS
 } {
   const seen = new Set(state.seenChapters);
   const shipped = ctx.history.length;
-  if (!seen.has(2)) {
+  if (seen.has(5) || state.scrapbookUnlocked) {
     return {
-      chapter: 1,
-      title: "Ch. 1 · Opening the Shoji",
-      shortGoal: ctx.hiredIds.length === 0 ? "Recruit Mina to revive the cedar workshop" : shipped === 0 ? "Ship Game #1 to save the pier lot" : "Meet Mei on the veranda",
+      chapter: 5,
+      title: "Ch. 5 · Kamakura Legend",
+      shortGoal: state.scrapbookUnlocked ? "Endless Play · Chase 10/10 Gold Cartridges!" : "Celebrate at Enoshima Lantern Expo",
     };
   }
-  if (!seen.has(3)) {
-    return {
-      chapter: 2,
-      title: "Ch. 2 · Coastal Rivalry",
-      shortGoal: shipped < 2 ? "Grow your catalog & ship Game #2" : "Gather on the veranda",
-    };
-  }
-  if (!seen.has(4)) {
-    return {
-      chapter: 3,
-      title: "Ch. 3 · Rainy Breakthrough",
-      shortGoal: ctx.officeLevel < 2 && shipped < 3 ? "Expand to Ocean Loft or ship Game #3" : "Open the sealed Tokyo letter",
-    };
-  }
-  if (!seen.has(5)) {
+  if (seen.has(4)) {
     return {
       chapter: 4,
       title: "Ch. 4 · Kurogane Offer",
       shortGoal: "Ship an 8+ Hit for the Enoshima Lantern Finale",
     };
   }
+  if (seen.has(3)) {
+    return {
+      chapter: 3,
+      title: "Ch. 3 · Rainy Breakthrough",
+      shortGoal: ctx.officeLevel < 2 && shipped < 3 ? "Expand to Ocean Loft or ship Game #3" : "Open the sealed Tokyo letter",
+    };
+  }
+  if (seen.has(2)) {
+    return {
+      chapter: 2,
+      title: "Ch. 2 · Coastal Rivalry",
+      shortGoal: shipped < 2 ? "Grow your catalog & ship Game #2" : "Gather on the veranda",
+    };
+  }
   return {
-    chapter: 5,
-    title: "Ch. 5 · Kamakura Legend",
-    shortGoal: state.scrapbookUnlocked ? "Endless Play · Chase 10/10 Gold Cartridges!" : "Celebrate at Enoshima Lantern Expo",
+    chapter: 1,
+    title: "Ch. 1 · Opening the Shoji",
+    shortGoal: ctx.hiredIds.length === 0 ? "Recruit Mina to revive the cedar workshop" : shipped === 0 ? "Ship Game #1 to save the pier lot" : "Meet Mei on the veranda",
   };
 }
 
@@ -903,7 +903,7 @@ export const WORLD_BANTER_EXCHANGES: WorldBanterPair[] = [
     speakerA: "haru",
     speakerB: "ren",
     lineA: "Haru: Fresh Uji matcha, Ren?",
-    lineB: "Ren: Right after I nail this bassline ♪",
+    lineB: "Ren: Right after I nail this bassline!",
   },
   {
     scene: "studio",
@@ -932,8 +932,8 @@ export const WORLD_BANTER_EXCHANGES: WorldBanterPair[] = [
     scene: "shrine",
     speakerA: "kenji",
     speakerB: "ren",
-    lineA: "Kenji: Quietest spot in Kamakura…",
-    lineB: "Ren: Best place to hear bamboo wind ♪",
+    lineA: "Kenji: Quietest spot in Kamakura...",
+    lineB: "Ren: Best place to hear bamboo wind!",
   },
   {
     scene: "shrine",

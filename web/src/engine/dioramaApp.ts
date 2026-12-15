@@ -324,8 +324,13 @@ export class DioramaApp {
       this.barkLayer.addChild(actor.barkBox);
     }
 
-    this.camX = this.founder.x;
-    this.camY = this.founder.y;
+    const halfW = (VIRTUAL_W / 2) / this.zoomCurrent;
+    const halfH = (VIRTUAL_H / 2) / this.zoomCurrent;
+    this.camX = Math.max(halfW, Math.min(VIRTUAL_W - halfW, this.founder.x));
+    this.camY = Math.max(halfH, Math.min(VIRTUAL_H - halfH, this.founder.y - 16));
+    this.cameraRoot.scale.set(this.zoomCurrent);
+    this.cameraRoot.x = Math.round(VIRTUAL_W / 2 - this.camX * this.zoomCurrent);
+    this.cameraRoot.y = Math.round(VIRTUAL_H / 2 - this.camY * this.zoomCurrent);
 
     if (scene === "studio") {
       await this.syncHiredEmployees([...this.hiredIds]);
