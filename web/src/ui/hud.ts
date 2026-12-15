@@ -134,8 +134,10 @@ export class StudioHud {
   private zoomBtn!: HTMLButtonElement;
   private moodBtn!: HTMLButtonElement;
   private audioBtn!: HTMLButtonElement;
+  private guideBtn!: HTMLButtonElement;
   private mailBtn!: HTMLButtonElement;
   private mapBtn!: HTMLButtonElement;
+  private studioBtn!: HTMLButtonElement;
   private endDayBtn!: HTMLButtonElement;
   private avatarDockEl!: HTMLElement;
   private tickerEl!: HTMLElement;
@@ -176,6 +178,7 @@ export class StudioHud {
             <button class="hud-btn" id="btn-zoom" title="Toggle camera zoom (Z)">1× View</button>
             <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
             <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${this.app.audio.isMuted() ? "🔇" : "🔊"}</button>
+            <button class="hud-btn" id="btn-guide" title="Studio Guide & Controls (?)">?</button>
             <button class="hud-btn" id="btn-mail" title="Read Morning Studio Mail" style="display:none">✉ Mail</button>
             <button class="hud-btn" id="btn-map" title="Kamakura World Map (M)">🗺 Map</button>
             <button class="hud-btn primary" id="btn-end-day">End Day</button>
@@ -212,8 +215,10 @@ export class StudioHud {
     this.zoomBtn = this.root.querySelector("#btn-zoom")!;
     this.moodBtn = this.root.querySelector("#btn-mood")!;
     this.audioBtn = this.root.querySelector("#btn-audio")!;
+    this.guideBtn = this.root.querySelector("#btn-guide")!;
     this.mailBtn = this.root.querySelector("#btn-mail")!;
     this.mapBtn = this.root.querySelector("#btn-map")!;
+    this.studioBtn = this.root.querySelector("#btn-studio")!;
     this.endDayBtn = this.root.querySelector("#btn-end-day")!;
     this.avatarDockEl = this.root.querySelector("#avatar-dock")!;
     this.tickerEl = this.root.querySelector("#launch-ticker")!;
@@ -249,6 +254,10 @@ export class StudioHud {
       const muted = this.app.audio.toggleMute();
       this.audioBtn.textContent = muted ? "🔇" : "🔊";
       if (!muted) this.app.audio.playUiClick();
+    });
+
+    this.guideBtn.addEventListener("click", () => {
+      this.modals.showStudioGuide();
     });
 
     this.mailBtn.addEventListener("click", () => {
@@ -311,6 +320,8 @@ export class StudioHud {
         this.openWorldMap();
       } else if (k === "j") {
         this.openStoryJournal();
+      } else if (e.key === "?" || k === "h") {
+        this.modals.showStudioGuide();
       } else if (k === "1") {
         this.openDrawer("projects");
       } else if (k === "2") {
@@ -1183,6 +1194,9 @@ export class StudioHud {
     this.chapterPillBtn.textContent = `📖 Ch. ${chapProg.chapter}`;
     this.chapterPillBtn.title = `${chapProg.title} — Click to open Kamakura Studio Chronicle (J)`;
 
+    const needsFirstRecruit = hiredIds.length === 0;
+    this.studioBtn.classList.toggle("onboard-pulse", needsFirstRecruit && !this.drawerOpen);
+
     let goal = `${chapProg.shortGoal} · Explore the veranda or open Studio!`;
     if (hiredIds.length === 0) {
       goal = "Open Studio → Team to recruit Mina & save the cedar pier!";
@@ -1748,7 +1762,7 @@ export class StudioHud {
       });
 
       const startBtn = document.createElement("button");
-      startBtn.className = "action-btn";
+      startBtn.className = shippedHistory.length === 0 ? "action-btn onboard-pulse" : "action-btn";
       startBtn.id = "btn-start-dev";
       startBtn.textContent = "Start Development";
       startBtn.addEventListener("click", async () => {
@@ -2154,7 +2168,7 @@ export class StudioHud {
           </div>
         `;
         const btn = document.createElement("button");
-        btn.className = "action-btn";
+        btn.className = c.id === "mira" && (this.state?.employees?.length ?? 0) === 0 ? "action-btn onboard-pulse" : "action-btn";
         const shippedCount = (tycoon.history ?? []).length;
         const lockReason =
           c.id === "theo"
@@ -2459,6 +2473,52 @@ export class StudioHud {
         pCard.appendChild(lb);
       }
 
+      // One-Click Studio Backup Export & Import (.json)
+      const backupRow = document.createElement("div");
+      backupRow.className = "btn-grid-2";
+      const exportBtn = document.createElement("button");
+      exportBtn.className = "action-btn soft";
+      exportBtn.id = "btn-export-backup";
+      exportBtn.textContent = "💾 Export Backup (.json)";
+      exportBtn.addEventListener("click", () => {
+        this.app.audio.playUiClick();
+        const json = this.exportStudioBackupJson();
+        const blob = new Blob([json], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `${this.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "kamakura-studio"}-backup.json`;
+        a.click();
+        window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+        this.toast("💾 Exported Kamakura Studio Chronicle & metadata backup (.json)!");
+      });
+
+      const importBtn = document.createElement("button");
+      importBtn.className = "action-btn soft";
+      importBtn.id = "btn-import-backup";
+      importBtn.textContent = "📂 Import Backup (.json)";
+      const fileInp = document.createElement("input");
+      fileInp.type = "file";
+      fileInp.accept = "application/json,.json";
+      fileInp.style.display = "none";
+      fileInp.addEventListener("change", async () => {
+        const f = fileInp.files?.[0];
+        if (!f) return;
+        try {
+          const text = await f.text();
+          this.importStudioBackupJson(text);
+        } catch (err: any) {
+          this.toast(`Could not import backup: ${err?.message || "Invalid file"}`);
+        }
+        fileInp.value = "";
+      });
+      importBtn.addEventListener("click", () => {
+        this.app.audio.playUiClick();
+        fileInp.click();
+      });
+      backupRow.append(exportBtn, importBtn, fileInp);
+      pCard.appendChild(backupRow);
+
       // Subtle Start New Studio reset control
       const resetBtn = document.createElement("button");
       resetBtn.className = "action-btn soft";
@@ -2488,6 +2548,64 @@ export class StudioHud {
       pCard.appendChild(resetBtn);
       body.appendChild(pCard);
     }
+  }
+
+  exportStudioBackupJson(): string {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const company = this.state?.journey?.company ?? {};
+    const clock = this.state?.clock ?? { day: 1 };
+    const readJson = (k: string) => {
+      try {
+        const raw = window.localStorage.getItem(k);
+        return raw ? JSON.parse(raw) : null;
+      } catch {
+        return null;
+      }
+    };
+    const payload = {
+      schema: "kamakura-studio-backup-v1",
+      exportedAt: new Date().toISOString(),
+      studioName: this.studioName,
+      studioSummary: {
+        day: Number(clock.day ?? 1),
+        cashCents: Number(company.cashCents ?? 0),
+        fans: Number(company.reputation ?? 0),
+        shippedGames: (tycoon.history ?? []).length,
+        officeLevel: this.app.getTier(),
+      },
+      localMeta: {
+        storyState: readJson("sv_kamakura_story_v1"),
+        hearts: readJson("sv_kamakura_hearts_v1"),
+        heartEvents: readJson("sv_kamakura_heart_events_v1"),
+        gameTitles: readJson("sv_kamakura_game_titles_v1"),
+        emaWish: window.localStorage.getItem("sv_kamakura_ema_wish_v1") || "",
+      },
+    };
+    return JSON.stringify(payload, null, 2);
+  }
+
+  importStudioBackupJson(rawJson: string): void {
+    const parsed = JSON.parse(rawJson);
+    if (!parsed || parsed.schema !== "kamakura-studio-backup-v1") {
+      throw new Error("Unrecognized Kamakura studio backup format.");
+    }
+    if (typeof parsed.studioName === "string" && parsed.studioName.trim()) {
+      this.studioName = saveStudioName(parsed.studioName);
+      this.drawerTitleEl.textContent = this.studioName;
+    }
+    const meta = parsed.localMeta ?? {};
+    if (meta.storyState) window.localStorage.setItem("sv_kamakura_story_v1", JSON.stringify(meta.storyState));
+    if (meta.hearts) window.localStorage.setItem("sv_kamakura_hearts_v1", JSON.stringify(meta.hearts));
+    if (meta.heartEvents) window.localStorage.setItem("sv_kamakura_heart_events_v1", JSON.stringify(meta.heartEvents));
+    if (meta.gameTitles) window.localStorage.setItem("sv_kamakura_game_titles_v1", JSON.stringify(meta.gameTitles));
+    if (typeof meta.emaWish === "string") window.localStorage.setItem("sv_kamakura_ema_wish_v1", meta.emaWish);
+
+    this.app.refreshFieldNotes(getDiscoveredFieldNotes());
+    this.app.setNiboshiTreatsOwned(loadStoryState().niboshiTreatsOwned);
+    this.refreshChrome();
+    if (this.drawerOpen) this.renderDrawer();
+    this.app.audio.playCoin();
+    this.toast(`📂 Restored Chronicle & Studio backup for "${this.studioName}"!`);
   }
 
   private async runAction(fn: () => Promise<any>, successMsg: string, after?: () => void): Promise<void> {

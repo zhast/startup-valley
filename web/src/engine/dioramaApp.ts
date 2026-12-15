@@ -156,9 +156,10 @@ export class DioramaApp {
     canvas.style.height = "100%";
     canvas.style.objectFit = "cover";
     canvas.style.display = "block";
+    canvas.style.touchAction = "none";
     mount.appendChild(canvas);
 
-    // Smooth mouse-drag camera pan across full diorama (drag > 6px pans; click walks!)
+    // Smooth mouse/touch camera pan across full diorama (touch tap < 12px walks/interacts cleanly!)
     canvas.addEventListener("pointerdown", (e) => {
       if (this.modalPaused) return;
       this.draggingPan = true;
@@ -170,7 +171,8 @@ export class DioramaApp {
       if (!this.draggingPan || this.modalPaused) return;
       const dx = e.clientX - this.dragStartX;
       const dy = e.clientY - this.dragStartY;
-      if (!this.dragMoved && Math.hypot(dx, dy) > 6) this.dragMoved = true;
+      const dragThreshold = e.pointerType === "touch" ? 12 : 6;
+      if (!this.dragMoved && Math.hypot(dx, dy) > dragThreshold) this.dragMoved = true;
       if (this.dragMoved) {
         const rect = canvas.getBoundingClientRect();
         const scaleX = VIRTUAL_W / Math.max(1, rect.width);

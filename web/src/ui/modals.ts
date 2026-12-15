@@ -998,4 +998,73 @@ export class StudioModals {
       });
     });
   }
+
+  /**
+   * Zero-Friction Studio Guide & Controls Modal (? shortcut):
+   * Clean keyboard/touch controls grid + 3-bullet "How to Hit 10/10" guide!
+   */
+  showStudioGuide(): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const shortcuts: Array<[string, string]> = [
+      ["WASD / Tap", "Walk Founder across the diorama"],
+      ["Click / Tap", "Talk to neighbors, stations, sparkles & bugs"],
+      ["Space", "Pause or resume the coastal day clock"],
+      ["M", "Open Kamakura World Map (4 coastal scenes)"],
+      ["J", "Open Kamakura Studio Chronicle (Chapters 1–5)"],
+      ["1 – 4", "Open Projects, Team, Studio, or Board tab"],
+      ["Z", "Toggle 1× Overview / 1.5× Cozy Close-Up"],
+      ["P", "Photo Mode (clean hud-free postcard shot)"],
+      ["E", "Use glowing walk-off scene exit portal"],
+      ["?", "Open this Studio Guide & Controls card"],
+    ];
+
+    this.overlay.innerHTML = `
+      <div class="modal-card wide" id="studio-guide-modal">
+        <div class="modal-header">
+          <div>
+            <h3>? Kamakura Studio Guide & Controls</h3>
+            <div style="font-size:11.5px;opacity:0.88;margin-top:2px">100% Offline · Auto-Saved in OPFS SQLite · Cozy Pixel Studio Tycoon</div>
+          </div>
+          <button class="drawer-close" id="btn-guide-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="section-label">★ How to Hit a 10/10 Gold-Foil Cartridge</div>
+          <div class="guide-tip-list">
+            <div class="guide-tip-item">
+              <strong>1. Sketch Kamakura Field Notes (✦)</strong> — Click glinting sparkles across all 5 coastal scenes to unlock genuine <strong>💡 Great Combo Rumors</strong> on your Pitch Grid & 10×6 Discovery Matrix.
+            </div>
+            <div class="guide-tip-item">
+              <strong>2. Ride Seasonal Trends & Sparks</strong> — Pick <strong>🔥 +20% Trend</strong> themes, dodge <strong>⚠ -10% Rival</strong> clashes, and answer Mid-Build Creative Direction Spark cards!
+            </div>
+            <div class="guide-tip-item">
+              <strong>3. Ship Clean with Zero Bugs</strong> — Swat jittering desk bugs (🐞) or arm <em>Squash Bugs</em> before launch; balanced Design, Code & Hype earns Gold Foil 9–10/10 reviews!
+            </div>
+          </div>
+
+          <div class="section-label">⌨ Controls & Shortcuts (Desktop & Touch)</div>
+          <div class="guide-shortcut-grid">
+            ${shortcuts
+              .map(
+                ([k, desc]) =>
+                  `<div class="guide-shortcut-row"><kbd>${k}</kbd><span>${desc}</span></div>`,
+              )
+              .join("")}
+          </div>
+
+          <button class="action-btn" id="btn-guide-done">Got It — Back to Kamakura!</button>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    const closeFn = () => {
+      this.audio.playUiClick();
+      this.close();
+    };
+    this.overlay.querySelector("#btn-guide-close")!.addEventListener("click", closeFn);
+    this.overlay.querySelector("#btn-guide-done")!.addEventListener("click", closeFn);
+  }
 }
