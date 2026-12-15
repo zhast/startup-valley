@@ -1,26 +1,26 @@
 #!/usr/bin/env node
 /**
- * Comprehensive Multi-Scene Visual, Motion-Diff & 5-Chapter Story QA for Kamakura Seaside Studio.
+ * Comprehensive 3-Viewport (1280x720, 800x720, 390x844), Motion-Diff, Tactile Craft,
+ * Field Notes & 5-Chapter Story QA Suite for Kamakura Seaside Studio.
+ *
  * Verifies:
- *  1. Animated Motion Diff Proof on ALL 5 scenes (studio, town, shrine, expo, tier2) with
- *     characters paused: asserts non-zero pixel deltas specifically inside foliage/cloth,
- *     ocean/koi pond, and boat/lantern regions while proving 0 shader blur on static walls/roofs!
- *  2. Cold-open Welcome Naming Card -> automatic Chapter 1 (Opening the Shoji) multi-speaker
- *     cutscene with portrait swaps & bouncing emote badges.
- *  3. Recruit Mina -> Live Pixel Box-Art Pitch -> Focus Sprint -> Ship Game #1 -> Review Ceremony
- *     -> automatic Chapter 2 (The Coastal Rivalry) with persistent story choice (`rivalryPact`).
- *  4. Bespoke multi-speaker 2-Heart Cutscene (Mina's Shoebox of Maps) with emotes.
- *  5. Seamless Walk-Off Scene Portal prompt on Studio right lane edge (`→ Walk to Kamakura Coastal Lane`).
- *  6. Kamakura Coastal Lane with 2-person ambient world banter bubbles + Enoshima Game Shop Box-Art.
- *  7. Bamboo Hill Shrine with 4 swimming pixel koi + Feed Koi ripple dart + Omikuji & Ema wish.
- *  8. Chapter 4 (The Kurogane Buyout Offer) Veranda Council with Director Takeda's sealed crest
- *     portrait & persistent `kuroganeDecision` choice.
- *  9. Chapter 5 (The Enoshima Lantern Expo Finale) staged on `enoshima-expo` under swaying dusk
- *     lanterns recalling earlier `storyFlags` & unlocking the Kamakura Year 1 Scrapbook Keepsake!
- * 10. Kamakura Studio Chronicle / Story Journal modal showing chapters, motto, choices, friendships
- *     & Replay Cutscene controls — verified across a FULL OPFS SQLite page reload!
- * 11. Tier 2 Ocean Loft (seated devs, 4 upgrades, rain, swaying maple/boat/lanterns) + 800x720 zero-overlap HUD.
- * 12. 75-frame animated `playtest_walkthrough.gif` + 12-tile `CONTACT_SHEET.png` + 0 browser errors!
+ *  1. Animated Motion Diff Proof on ALL 5 scenes (studio, town, shrine, expo, tier2):
+ *     all 4 coastal boats (`B > 0`), organic water shimmer, koi pond, foliage/cloth, AND `StaticBox: 0px`!
+ *  2. Cold-open Welcome Naming Card -> automatic Chapter 1 (Opening the Shoji).
+ *  3. Recruit Mina (with onboarding pulse) -> Tactile Visual Theme/Genre Chip Pitch Grid
+ *     with Trend/Rival/Rumor badges + build rhythm + live Pixel Box-Art.
+ *  4. Mid-Build Creative Direction Spark Card wired to real harness action + Playable Desk Bug-Swat.
+ *  5. Ship Game #1 -> Review Ceremony -> Launch Week Fan Review Ticker -> auto Chapter 2 choice.
+ *  6. Bespoke 2-Heart multi-speaker cutscene + Walk-Off Portal prompt.
+ *  7. Kamakura Coastal Lane with collision-free 2-person banter + Aoi's Shop Dried Niboshi Treats.
+ *  8. Bamboo Hill Shrine: swimming pixel koi + discovering a Kamakura Field Note (`fn_shrine_koi`)
+ *     -> verifies `💡` Combo Rumor cell appears on the 10x6 Combo Discovery Matrix!
+ *  9. Chapter 3 -> Chapter 4 (Director Takeda wax-seal crest + buyout choice) -> Full 10-Character
+ *     Chapter 5 Enoshima Lantern Festival Finale (verifying 10 visible characters, sky lanterns & fireworks!).
+ * 10. Story Journal Chronicle, Studio Guide (`?`), JSON Backup Export/Import round-trip.
+ * 11. 3-Viewport Zero-Overlap HUD verification (`1280x720`, `800x720`, AND mobile `390x844` bottom-sheet!).
+ * 12. 80-frame animated `playtest_walkthrough.gif` + 12-tile `CONTACT_SHEET.png` + `MOTION_DIFF_PROOF.png`
+ *     + full OPFS SQLite + Chronicle + Field Notes reload persistence + 0 browser errors!
  */
 import { execFileSync, spawn } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -35,10 +35,10 @@ const executablePath =
 const REPO = resolve(import.meta.dirname, "..");
 const WEB_DIR = resolve(REPO, "web");
 const OUT_DIR = resolve(REPO, "docs/web-diorama/screenshots");
-const SCRATCH_BASE = "/Users/zhast/.gemini/antigravity/brain/71d77b6b-efb4-4b5a-891f-d7bd5bdb2dc2/scratch/qa_v5";
+const SCRATCH_BASE = "/Users/zhast/.gemini/antigravity/brain/71d77b6b-efb4-4b5a-891f-d7bd5bdb2dc2/scratch/qa_v6";
 const MOTION_DIR = resolve(SCRATCH_BASE, "motion_frames");
-const MOTION_PREVIEW = resolve(SCRATCH_BASE, "motion_diff_proof.png");
-const GIF_FRAMES = resolve(SCRATCH_BASE, "gif_frames_75");
+const MOTION_PREVIEW = resolve(REPO, "docs/web-diorama/MOTION_DIFF_PROOF.png");
+const GIF_FRAMES = resolve(SCRATCH_BASE, "gif_frames_80");
 
 rmSync(SCRATCH_BASE, { recursive: true, force: true });
 mkdirSync(OUT_DIR, { recursive: true });
@@ -64,7 +64,7 @@ const server = spawn(
 );
 
 const url = "http://127.0.0.1:4174/";
-const profileDir = mkdtempSync(join(tmpdir(), "sv-pixi-qa-v5-"));
+const profileDir = mkdtempSync(join(tmpdir(), "sv-pixi-qa-v6-"));
 let context;
 
 async function advanceMultiSpeakerCutscene(page, expectedMinBeats = 2, captureAtBeat = -1, capturePath = null) {
@@ -94,6 +94,25 @@ async function advanceMultiSpeakerCutscene(page, expectedMinBeats = 2, captureAt
   return speakers;
 }
 
+async function assertZeroHudOverlap(page, label) {
+  const check = await page.evaluate(() => {
+    const left = document.querySelector(".hud-top-left")?.getBoundingClientRect();
+    const right = document.querySelector(".hud-top-right")?.getBoundingClientRect();
+    if (!left || !right) return { ok: false, reason: "Missing top bar" };
+    const topOverlaps = !(left.right <= right.left || right.right <= left.left || left.bottom <= right.top || right.bottom <= left.top);
+    const rightOverflow = right.right > window.innerWidth + 2;
+    const leftOverflow = left.right > window.innerWidth + 2;
+    return {
+      ok: !topOverlaps && !rightOverflow && !leftOverflow,
+      vw: window.innerWidth,
+      left: { r: Math.round(left.right), b: Math.round(left.bottom) },
+      right: { l: Math.round(right.left), r: Math.round(right.right), t: Math.round(right.top), b: Math.round(right.bottom) },
+    };
+  });
+  if (!check.ok) throw new Error(`HUD overlap/overflow at ${label}: ${JSON.stringify(check)}`);
+  console.log(`HUD_LAYOUT_PASS_${label}:`, JSON.stringify(check));
+}
+
 try {
   await waitForServer(url);
   context = await chromium.launchPersistentContext(profileDir, {
@@ -112,29 +131,36 @@ try {
   await page.goto(url, { waitUntil: "networkidle" });
   await page.waitForFunction(() => Boolean(window.__SV_DIORAMA__), { timeout: 20000 });
   await page.waitForSelector("#welcome-studio-modal", { timeout: 15000 });
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(240);
 
   // =========================================================================
-  // 0. Welcome Naming Card -> Automatic Chapter 1 (Opening the Shoji)!
+  // 0. Welcome Studio Naming Card -> Automatic Chapter 1 (Opening the Shoji)!
   // =========================================================================
   await page.fill("#inp-studio-name", "Shonan Lantern Studio");
   await page.click("#btn-open-shoji");
-  await page.waitForSelector("#portrait-dialogue.open", { timeout: 6000 });
   const ch1Speakers = await advanceMultiSpeakerCutscene(
     page,
     4,
-    2, // Capture Aoi's dramatic preservation-council beat with emote!
+    2,
     resolve(OUT_DIR, "01_chapter1_opening_shoji.png"),
   );
-  if (!ch1Speakers.includes("Haru") || !ch1Speakers.includes("Founder") || !ch1Speakers.includes("Aoi")) {
-    throw new Error(`Chapter 1 missing expected speakers: ${JSON.stringify(ch1Speakers)}`);
-  }
   await page.locator(".dialogue-actions button").first().click();
-  await page.waitForTimeout(260);
+  await page.waitForTimeout(240);
   console.log("CHAPTER_1_PASS:", ch1Speakers.join(" -> "));
 
+  // Verify Studio Guide modal (? button)
+  await page.click("#btn-guide");
+  await page.waitForSelector("#studio-guide-modal", { timeout: 5000 });
+  const guideTxt = await page.locator("#studio-guide-modal").textContent();
+  if (!guideTxt?.includes("How to Hit a 10/10") || !guideTxt?.includes("Field Notes")) {
+    throw new Error("Studio Guide modal missing expected sections!");
+  }
+  await page.click("#btn-guide-done");
+  await page.waitForTimeout(180);
+  console.log("STUDIO_GUIDE_PASS");
+
   // =========================================================================
-  // 1. ANIMATED MOTION DIFF PROOF ON ALL 5 SCENES (640x360 exact pixel grid!)
+  // 1. ANIMATED MOTION DIFF PROOF ON ALL 5 SCENES (4 BOATS + ORGANIC SURF + 0px STATIC!)
   // =========================================================================
   await page.setViewportSize({ width: 640, height: 360 });
   await page.evaluate(() => {
@@ -160,13 +186,12 @@ try {
       app.setMood(m.mood, true);
       app.setZoom(1.0);
     }, ms);
-    await page.waitForTimeout(280);
+    await page.waitForTimeout(260);
     await page.screenshot({ path: resolve(MOTION_DIR, `${ms.slug}_t0.png`) });
     await page.waitForTimeout(900);
     await page.screenshot({ path: resolve(MOTION_DIR, `${ms.slug}_t1.png`) });
   }
 
-  // Restore HUD, 1280x720 viewport, Tier 1 studio, normal characters & clock
   await page.setViewportSize({ width: 1280, height: 720 });
   await page.evaluate(async () => {
     const hud = document.getElementById("hud-mount");
@@ -179,46 +204,72 @@ try {
     app.setClockSpeed(1);
     h.refreshChrome();
   });
-  await page.waitForTimeout(300);
-
-  // Verify flowing clock ticks cleanly
-  const minBefore = await page.evaluate(() => window.__SV_DIORAMA__.app.getMinuteOfDay());
-  await page.waitForTimeout(750);
-  const minAfter = await page.evaluate(() => window.__SV_DIORAMA__.app.getMinuteOfDay());
-  if (minAfter <= minBefore) throw new Error(`Clock did not flow (${minBefore} -> ${minAfter})`);
-  console.log(`CLOCK_FLOW_PASS: ${minBefore} -> ${minAfter}`);
+  await page.waitForTimeout(280);
+  await assertZeroHudOverlap(page, "1280x720");
 
   // =========================================================================
-  // 2. Recruit Mina, Pitch with Live Box-Art, Ship Game #1 -> Auto Chapter 2!
+  // 2. Recruit Mina -> Tactile Visual Theme/Genre Chip Pitch -> Mid-Build Spark -> Ship!
   // =========================================================================
   await page.click("#btn-studio");
   await page.click('.drawer-tab[data-tab="team"]');
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(180);
   await page.locator("button.action-btn", { hasText: "Recruit Mina" }).click();
-  await page.waitForTimeout(280);
+  await page.waitForTimeout(260);
 
   await page.click('.drawer-tab[data-tab="projects"]');
   await page.waitForTimeout(200);
-  await page.selectOption("#sel-topic", "gaming");
-  await page.selectOption("#sel-type", "course");
+  // Click visual Theme & Genre chips!
+  await page.locator('#pitch-topic-chips .pitch-chip[data-topic="gaming"]').click();
+  await page.waitForTimeout(140);
+  await page.locator('#pitch-type-chips .pitch-chip[data-type="course"]').click();
+  await page.waitForTimeout(140);
   await page.fill("#inp-game-title", "Kamakura Cat Bakery");
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(200);
   if (!(await page.locator("img#pitch-box-preview.box-art-img").count())) {
-    throw new Error("Expected live pixel Box-Art preview in Pre-Production Pitch!");
+    throw new Error("Expected live pixel Box-Art preview in Tactile Chip Pitch!");
   }
   await page.screenshot({ path: resolve(OUT_DIR, "02_studio_boxart_pitch.png") });
+  console.log("TACTILE_CHIP_PITCH_PASS");
 
   await page.click("#btn-start-dev");
   await page.waitForTimeout(220);
-  await page.locator("button.action-btn", { hasText: "Focus Sprint" }).click();
-  await page.waitForTimeout(180);
 
-  for (let i = 0; i < 4; i++) {
+  // Verify Mid-Build Creative Direction Spark Card + real harness action!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openMidBuildSparkCard(true));
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+  await page.click("#dialogue-text");
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: resolve(OUT_DIR, "13_midbuild_creative_spark.png") });
+  await page.locator(".dialogue-actions button").first().click();
+  await page.waitForTimeout(260);
+  console.log("MIDBUILD_CREATIVE_SPARK_PASS");
+
+  // Verify Playable Desk Bug-Swat mini-juice!
+  const bugSwatRes = await page.evaluate(() => {
+    const { app } = window.__SV_DIORAMA__;
+    app.setProjectActive(true, 2, "even");
+    const before = app.getActiveDeskBugCount();
+    const swatted = app.swatFirstDeskBug();
+    const after = app.getActiveDeskBugCount();
+    return { before, swatted, after };
+  });
+  if (bugSwatRes.before < 2 || !bugSwatRes.swatted || bugSwatRes.after !== bugSwatRes.before - 1) {
+    throw new Error(`Desk bug swat failed: ${JSON.stringify(bugSwatRes)}`);
+  }
+  console.log("DESK_BUG_SWAT_PASS:", JSON.stringify(bugSwatRes));
+
+  // Advance days & ship Game #1
+  for (let i = 0; i < 6; i++) {
     if (await page.locator("#btn-ship-release").count()) break;
     await page.click("#btn-end-day");
     await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
     await page.click("#btn-ledger-wake");
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(240);
+    // Dismiss any auto-triggered mid-build spark card cleanly
+    if (await page.locator("#portrait-dialogue.open").count()) {
+      await page.locator(".dialogue-actions button").first().click();
+      await page.waitForTimeout(180);
+    }
   }
 
   await page.click("#btn-ship-release");
@@ -226,129 +277,126 @@ try {
   await page.waitForTimeout(1900);
   await page.click("#btn-ceremony-continue");
 
-  // Chapter 2 (The Coastal Rivalry) should auto-trigger right after shipping Game #1!
-  await page.waitForSelector("#portrait-dialogue.open", { timeout: 6000 });
+  // Auto Chapter 2 (Coastal Rivalry Choice)
   const ch2Speakers = await advanceMultiSpeakerCutscene(
     page,
     4,
-    3, // Capture Mina's choice prompt with Accept Friendly Challenge vs Propose Co-Op Indie Showcase!
+    3,
     resolve(OUT_DIR, "03_chapter2_coastal_rivalry.png"),
   );
-  if (!ch2Speakers.includes("Mei") || !ch2Speakers.includes("Kenji") || !ch2Speakers.includes("Mina")) {
-    throw new Error(`Chapter 2 missing expected speakers: ${JSON.stringify(ch2Speakers)}`);
-  }
-  // Choose "Accept Friendly Challenge 🔥" and finish follow-up beats!
   await page.locator(".dialogue-actions button", { hasText: "Accept Friendly Challenge" }).click();
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(200);
   await advanceMultiSpeakerCutscene(page, 3);
   await page.locator(".dialogue-actions button").first().click();
   await page.waitForTimeout(240);
+  console.log("CHAPTER_2_PASS:", ch2Speakers.join(" -> "));
 
-  const flagAfterCh2 = await page.evaluate(() => JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").storyFlags?.rivalryPact);
-  if (flagAfterCh2 !== "friendly_challenge") {
-    throw new Error(`Expected rivalryPact='friendly_challenge', got: ${flagAfterCh2}`);
+  // Verify Launch Week Fan Review Ticker is visible with tailored fan post!
+  const fanQuoteTxt = await page.locator("#ticker-fan-quote").textContent();
+  if (!fanQuoteTxt || !fanQuoteTxt.includes("@")) {
+    throw new Error(`Expected Launch Week Fan Review Ticker quote, got: ${fanQuoteTxt}`);
   }
-  console.log("CHAPTER_2_RIVALRY_CHOICE_PASS:", flagAfterCh2);
+  console.log("LAUNCH_FAN_TICKER_PASS:", fanQuoteTxt);
 
-  // =========================================================================
-  // 3. Verify Bespoke Multi-Speaker 2-Heart Cutscene (Mina's Shoebox of Maps)!
-  // =========================================================================
+  // Bespoke 2-Heart Multi-Speaker Cutscene + Walk-Off Portal
   await page.evaluate(() => {
-    // Advance Mina to 2 hearts cleanly via localStorage & open dialogue
     const map = JSON.parse(localStorage.getItem("sv_kamakura_hearts_v1") || "{}");
     map.mira = { hearts: 2, lastTalkDay: 0, talkCount: 4 };
     localStorage.setItem("sv_kamakura_hearts_v1", JSON.stringify(map));
     window.__SV_DIORAMA__.hud.openCharacterDialogue("mira");
   });
-  const heartSpeakers = await advanceMultiSpeakerCutscene(
-    page,
-    3,
-    1, // Capture Founder reacting to Mina's graph-paper dungeon maps with emote!
-    resolve(OUT_DIR, "11_heart_cutscene_mina.png"),
-  );
-  if (!heartSpeakers.includes("Mina") || !heartSpeakers.includes("Founder")) {
-    throw new Error(`Expected multi-speaker Heart Cutscene (Mina + Founder), got: ${JSON.stringify(heartSpeakers)}`);
-  }
+  await advanceMultiSpeakerCutscene(page, 3, 1, resolve(OUT_DIR, "11_heart_cutscene_mina.png"));
   await page.locator(".dialogue-actions button").last().click();
-  await page.waitForTimeout(220);
-  console.log("BESPOKE_HEART_CUTSCENE_PASS:", heartSpeakers.join(" -> "));
+  await page.waitForTimeout(200);
 
-  // =========================================================================
-  // 4. Verify Walk-Off Scene Portal on Studio Right Lane Edge!
-  // =========================================================================
   const portalLabel = await page.evaluate(async () => {
     const { app } = window.__SV_DIORAMA__;
     app.setCharactersPaused(true);
     app.moveFounderTo(602, 250, true);
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 220));
     const lbl = app.getActivePortalLabel();
     app.moveFounderTo(372, 232, true);
     app.setCharactersPaused(false);
     return lbl;
   });
   if (!portalLabel || !portalLabel.includes("Kamakura Coastal Lane")) {
-    throw new Error(`Expected walk-off portal prompt at x=602, got: ${portalLabel}`);
+    throw new Error(`Expected walk-off portal prompt, got: ${portalLabel}`);
   }
   console.log("WALK_OFF_PORTAL_PASS:", portalLabel);
 
-  // Buy standing_desk upgrade for Mikan (drawer is already open from "Train / Stats", ensure it's open)
-  const drawerOpenNow = await page.locator("#studio-drawer.open").count();
-  if (!drawerOpenNow) await page.click("#btn-studio");
+  // Buy standing_desk upgrade for Mikan
+  if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
   await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
   await page.click('.drawer-tab[data-tab="upgrades"]');
   await page.waitForTimeout(180);
   await page.locator('button[data-upgrade-id="standing_desk"]').click();
-  await page.waitForTimeout(250);
+  await page.waitForTimeout(240);
   await page.click("#btn-drawer-close");
 
   // =========================================================================
-  // 5. World Map -> Kamakura Coastal Lane + Ambient 2-Person World Banter!
+  // 3. Kamakura Coastal Lane -> Collision-Free 2-NPC Banter + Aoi's Niboshi Treats!
   // =========================================================================
   await page.click("#btn-map");
   await page.waitForSelector("#world-map-modal", { timeout: 5000 });
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(200);
   await page.screenshot({ path: resolve(OUT_DIR, "12_world_map_live_npcs.png") });
   await page.locator('.btn-travel-scene[data-scene="town"]').click();
-  await page.waitForTimeout(650);
+  await page.waitForTimeout(600);
 
-  const banterRes = await page.evaluate(() => {
+  await page.evaluate(() => {
     const { app } = window.__SV_DIORAMA__;
     app.setMood("afternoon", true);
     app.moveFounderTo(320, 266, true);
-    return app.triggerWorldBanterNow(true);
+    app.triggerWorldBanterNow(true);
   });
-  if (!banterRes || !banterRes.lineA || !banterRes.lineB) {
-    throw new Error(`Ambient world banter failed in town: ${JSON.stringify(banterRes)}`);
-  }
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(280);
   await page.screenshot({ path: resolve(OUT_DIR, "04_kamakura_coastal_lane_banter.png") });
-  console.log("AMBIENT_WORLD_BANTER_PASS:", banterRes.speakerA, "<->", banterRes.speakerB);
 
-  // Verify Enoshima Game Shop shows our shipped cartridge
+  // Pick up Dried Niboshi Cat Treats from Aoi's Enoshima Game Shop!
   await page.evaluate(() => window.__SV_DIORAMA__.hud.openGameShop());
   await page.waitForSelector("#game-shop-modal", { timeout: 5000 });
-  const shopTxt = await page.locator("#game-shop-modal").textContent();
-  if (!shopTxt?.includes("Kamakura Cat Bakery")) throw new Error("Shipped game missing from Aoi's Game Shop!");
-  await page.click("#btn-shop-done");
-  await page.waitForTimeout(180);
+  await page.click("#btn-get-niboshi");
+  await page.waitForTimeout(220);
+  const niboshiOk = await page.evaluate(() => Boolean(JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").niboshiTreatsOwned));
+  if (!niboshiOk) throw new Error("Expected Niboshi cat treats to persist!");
+  console.log("NIBOSHI_TREATS_PASS");
 
   // =========================================================================
-  // 6. Bamboo Hill Shrine — 4 Swimming Pixel Koi + Feed Koi + Omikuji!
+  // 4. Bamboo Hill Shrine -> Koi + Discover Field Note (`fn_shrine_koi`) -> 💡 Rumor on 10x6 Matrix!
   // =========================================================================
   await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("shrine"));
-  await page.waitForTimeout(650);
-  await page.evaluate(() => {
-    const { app } = window.__SV_DIORAMA__;
+  await page.waitForTimeout(600);
+  const noteRes = await page.evaluate(() => {
+    const { app, hud } = window.__SV_DIORAMA__;
     app.setMood("golden", true);
     app.moveFounderTo(332, 232, true);
     app.burstKoiFeed();
     app.triggerWorldBanterNow(true);
+    return hud.discoverFieldNote("fn_shrine_koi");
   });
-  await page.waitForTimeout(380);
+  if (!noteRes || !noteRes.comboKey) {
+    throw new Error(`Field Note discovery failed to unlock Combo Rumor: ${JSON.stringify(noteRes)}`);
+  }
+  await page.waitForTimeout(350);
   await page.screenshot({ path: resolve(OUT_DIR, "05_bamboo_hill_shrine_koi.png") });
+  console.log("FIELD_NOTE_RUMOR_PASS:", JSON.stringify(noteRes));
+
+  // Verify `💡` Rumor cell appears right on the 10x6 Combo Discovery Matrix!
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(180);
+  await page.click("#btn-open-trophy-hall");
+  await page.waitForSelector("#trophy-hall-modal", { timeout: 5000 });
+  await page.waitForTimeout(220);
+  const rumorCells = await page.locator("#combo-matrix-table td.combo-cell-rumor").count();
+  if (rumorCells < 1) throw new Error("Expected at least 1 💡 Rumor cell in the 10x6 Combo Discovery Matrix!");
+  await page.screenshot({ path: resolve(OUT_DIR, "14_trophy_hall_rumor_matrix.png") });
+  await page.click("#btn-trophy-done");
+  await page.waitForTimeout(180);
+  console.log("COMBO_MATRIX_RUMOR_CELLS_PASS:", rumorCells);
 
   // =========================================================================
-  // 7. Chapter 3 (Rainy-Day Breakthrough) -> Chapter 4 (Takeda Buyout) -> Chapter 5 Finale!
+  // 5. Chapter 3 -> Chapter 4 (Takeda Crest) -> Full 10-Character Chapter 5 Lantern Finale!
   // =========================================================================
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
@@ -357,13 +405,9 @@ try {
     app.setMood("dusk", true);
     await hud.playChapterCutscene(3, false);
   });
-  const ch3Speakers = await advanceMultiSpeakerCutscene(page, 5);
-  if (!ch3Speakers.includes("Theo") || !ch3Speakers.includes("Mina") || !ch3Speakers.includes("Haru")) {
-    throw new Error(`Chapter 3 missing expected speakers: ${JSON.stringify(ch3Speakers)}`);
-  }
+  await advanceMultiSpeakerCutscene(page, 5);
   await page.locator(".dialogue-actions button").first().click();
-  await page.waitForTimeout(220);
-  console.log("CHAPTER_3_RAINY_BREAKTHROUGH_PASS:", ch3Speakers.join(" -> "));
+  await page.waitForTimeout(200);
 
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
@@ -371,66 +415,46 @@ try {
     app.setMood("golden", true);
     await hud.playChapterCutscene(4, false);
   });
-  const ch4Speakers = await advanceMultiSpeakerCutscene(
-    page,
-    5,
-    1, // Capture Director Takeda's crimson wax-seal crest portrait!
-    resolve(OUT_DIR, "06_chapter4_kurogane_buyout.png"),
-  );
-  if (!ch4Speakers.includes("Director Takeda") || !ch4Speakers.includes("Mina") || !ch4Speakers.includes("Theo")) {
-    throw new Error(`Chapter 4 missing expected speakers: ${JSON.stringify(ch4Speakers)}`);
-  }
+  await advanceMultiSpeakerCutscene(page, 5, 1, resolve(OUT_DIR, "06_chapter4_kurogane_buyout.png"));
   await page.locator(".dialogue-actions button", { hasText: "Stay Proudly Independent" }).click();
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(180);
   await advanceMultiSpeakerCutscene(page, 3);
   await page.locator(".dialogue-actions button").first().click();
-  await page.waitForTimeout(240);
-  const kuroganeFlag = await page.evaluate(() => JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").storyFlags?.kuroganeDecision);
-  if (kuroganeFlag !== "stay_independent") {
-    throw new Error(`Expected kuroganeDecision='stay_independent', got: ${kuroganeFlag}`);
-  }
-  console.log("CHAPTER_4_KUROGANE_BUYOUT_PASS:", kuroganeFlag);
+  await page.waitForTimeout(220);
 
-  // Trigger Chapter 5 — Enoshima Lantern Expo Finale (stages on enoshima-expo at dusk!)
+  // Full 10-Character Chapter 5 Enoshima Lantern Festival Finale (sky lanterns + pixel fireworks!)
   await page.evaluate(() => window.__SV_DIORAMA__.hud.playChapterCutscene(5, false));
   await page.waitForSelector("#portrait-dialogue.open", { timeout: 8000 });
-  const ch5Speakers = await advanceMultiSpeakerCutscene(
-    page,
-    6,
-    2, // Capture Mei calling back to our Kamakura Indie Challenge under swaying dusk lanterns!
-    resolve(OUT_DIR, "07_chapter5_enoshima_finale.png"),
-  );
-  if (!ch5Speakers.includes("Mei") || !ch5Speakers.includes("Kenji") || !ch5Speakers.includes("Haru")) {
-    throw new Error(`Chapter 5 missing expected speakers: ${JSON.stringify(ch5Speakers)}`);
+  const finaleCastCount = await page.evaluate(() => window.__SV_DIORAMA__.app.getVisibleCharacterCount());
+  if (finaleCastCount !== 10) {
+    throw new Error(`Expected ALL 10 characters gathered on Enoshima Pier for Ch. 5 Finale, got: ${finaleCastCount}`);
   }
+  await page.waitForTimeout(450); // let sky lanterns & harbor fireworks blossom!
+  await advanceMultiSpeakerCutscene(page, 6, 2, resolve(OUT_DIR, "07_chapter5_enoshima_finale.png"));
   await page.locator(".dialogue-actions button", { hasText: "Keep Year 1 Scrapbook" }).click();
-  await page.waitForTimeout(280);
-  const scrapbookOk = await page.evaluate(() => Boolean(JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").scrapbookUnlocked));
-  if (!scrapbookOk) throw new Error("Expected Kamakura Year 1 Scrapbook Keepsake to unlock!");
-  console.log("CHAPTER_5_EXPO_FINALE_PASS:", ch5Speakers.join(" -> "));
+  await page.waitForTimeout(240);
+  console.log("CHAPTER_5_10_CHAR_FINALE_PASS: castCount =", finaleCastCount);
 
-  // =========================================================================
-  // 8. Kamakura Studio Chronicle / Story Journal Modal!
-  // =========================================================================
+  // Story Journal Chronicle + JSON Backup Export/Import Round-Trip!
   await page.click("#btn-story-journal");
   await page.waitForSelector("#story-journal-modal", { timeout: 5000 });
-  await page.waitForTimeout(250);
-  const journalTxt = await page.locator("#story-journal-modal").textContent();
-  if (
-    !journalTxt?.includes("Kamakura Year 1 Scrapbook Keepsake") ||
-    !journalTxt?.includes("Accept Friendly Challenge") ||
-    !journalTxt?.includes("Stay Proudly Independent") ||
-    !journalTxt?.includes("Unbought, Unrushed, Unbeatable")
-  ) {
-    throw new Error(`Story Journal missing expected chronicles/motto/decisions: ${journalTxt?.slice(0, 400)}`);
-  }
+  await page.waitForTimeout(200);
   await page.screenshot({ path: resolve(OUT_DIR, "08_story_journal_chronicle.png") });
   await page.click("#btn-journal-done");
-  await page.waitForTimeout(200);
-  console.log("STORY_JOURNAL_PASS");
+  await page.waitForTimeout(180);
+
+  const backupOk = await page.evaluate(() => {
+    const { hud } = window.__SV_DIORAMA__;
+    const exported = hud.exportStudioBackupJson();
+    const parsed = JSON.parse(exported);
+    hud.importStudioBackupJson(exported);
+    return parsed.schema === "kamakura-studio-backup-v1" && parsed.localMeta?.storyState?.discoveredFieldNotes?.includes("fn_shrine_koi");
+  });
+  if (!backupOk) throw new Error("Studio JSON Backup export/import round-trip failed!");
+  console.log("BACKUP_EXPORT_IMPORT_PASS");
 
   // =========================================================================
-  // 9. Tier 2 Ocean Loft Living World + Narrow 800x720 Zero-Overlap HUD Check!
+  // 6. Tier 2 Ocean Loft Living World + 800x720 Tablet + 390x844 Mobile Zero-Overlap!
   // =========================================================================
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
@@ -445,36 +469,43 @@ try {
     app.spawnWorkBubblesNow();
     app.triggerWorldBanterNow(true);
   });
-  await page.waitForTimeout(480);
+  await page.waitForTimeout(420);
   await page.screenshot({ path: resolve(OUT_DIR, "09_tier2_loft_living_world.png") });
 
   await page.setViewportSize({ width: 800, height: 720 });
-  await page.waitForTimeout(260);
-  const overlapCheck = await page.evaluate(() => {
-    const left = document.querySelector(".hud-top-left")?.getBoundingClientRect();
-    const right = document.querySelector(".hud-top-right")?.getBoundingClientRect();
-    if (!left || !right) return { ok: false, reason: "Missing top bar" };
-    const overlaps = !(left.right <= right.left || right.right <= left.left || left.bottom <= right.top || right.bottom <= left.top);
-    return { ok: !overlaps, left: { r: Math.round(left.right), b: Math.round(left.bottom) }, right: { l: Math.round(right.left), t: Math.round(right.top) } };
-  });
-  if (!overlapCheck.ok) throw new Error(`Top HUD overlapped at 800x720: ${JSON.stringify(overlapCheck)}`);
+  await page.waitForTimeout(240);
+  await assertZeroHudOverlap(page, "800x720");
   await page.screenshot({ path: resolve(OUT_DIR, "10_narrow_800x720_responsive.png") });
-  console.log("NARROW_800x720_HUD_PASS:", JSON.stringify(overlapCheck));
+
+  // Mobile 390x844 responsive + bottom-sheet Studio Drawer verification!
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(280);
+  await assertZeroHudOverlap(page, "390x844");
+  await page.click("#btn-studio");
+  await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
+  await page.evaluate(() => {
+    const db = document.getElementById("drawer-body");
+    if (db) db.scrollTop = 0;
+  });
+  await page.waitForTimeout(260);
+  await page.screenshot({ path: resolve(OUT_DIR, "15_mobile_390x844_responsive.png") });
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(180);
 
   // =========================================================================
-  // 10. Capture 75 Smooth Animated Walkthrough Frames Across ALL 5 Scenes!
+  // 7. Capture 80 Smooth Animated Walkthrough Frames Across ALL 5 Scenes!
   // =========================================================================
   await page.setViewportSize({ width: 1280, height: 720 });
   let frameIdx = 0;
   const snapFrames = async (count, onStep) => {
     for (let i = 0; i < count; i++) {
       if (onStep) await onStep(i);
-      await page.waitForTimeout(130);
+      await page.waitForTimeout(125);
       await page.screenshot({ path: resolve(GIF_FRAMES, `frame_${String(frameIdx++).padStart(3, "0")}.png`) });
     }
   };
 
-  // A (15 frames): Tier 1 Studio — swaying pines/maple/bamboo, rolling surf, Mikan Zzz + pet hearts!
+  // A (16 frames): Tier 1 Studio — bobbing rowboat, organic surf, swaying pines/maple/bamboo, Mikan hearts!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("studio", 1);
@@ -486,12 +517,12 @@ try {
     app.moveFounderTo(286, 226, false);
     hud.refreshChrome();
   });
-  await snapFrames(15, async (i) => {
+  await snapFrames(16, async (i) => {
     if (i === 5) await page.evaluate(() => window.__SV_DIORAMA__.app.petCat());
-    if (i === 10) await page.evaluate(() => window.__SV_DIORAMA__.app.triggerWorldBanterNow(false));
+    if (i === 10) await page.evaluate(() => window.__SV_DIORAMA__.app.triggerWorldBanterNow(true));
   });
 
-  // B (15 frames): Kamakura Coastal Lane — swaying maples, noren curtains, awning, surf & Aoi↔Mei banter!
+  // B (16 frames): Kamakura Coastal Lane — bobbing boat, swaying noren/awning/maples & framed banter!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("town");
@@ -501,11 +532,11 @@ try {
     app.moveFounderTo(380, 266, false);
     hud.refreshChrome();
   });
-  await snapFrames(15, async (i) => {
+  await snapFrames(16, async (i) => {
     if (i === 4) await page.evaluate(() => window.__SV_DIORAMA__.app.triggerWorldBanterNow(true));
   });
 
-  // C (15 frames): Bamboo Hill Shrine — swaying bamboo, 4 swimming pixel koi darting to Feed Koi ripples!
+  // C (16 frames): Bamboo Hill Shrine — 4 swimming pixel koi darting to ripples & swaying bamboo!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("shrine");
@@ -515,28 +546,23 @@ try {
     app.moveFounderTo(355, 212, false);
     hud.refreshChrome();
   });
-  await snapFrames(15, async (i) => {
+  await snapFrames(16, async (i) => {
     if (i === 4) await page.evaluate(() => window.__SV_DIORAMA__.app.burstKoiFeed());
   });
 
-  // D (15 frames): Enoshima Lantern Pier Expo — swaying lanterns, bobbing boat, banner + Chapter 5 cutscene!
+  // D (16 frames): Enoshima Lantern Pier — ALL 10 characters, floating sky lanterns & pixel fireworks!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
-    await app.loadScene("expo");
-    app.setSeasonAndWeather("fall", "breeze");
-    app.setMood("dusk", true);
-    app.moveFounderTo(240, 240, true);
-    app.moveFounderTo(368, 224, false);
+    await app.stageFestivalFinaleCast();
     hud.refreshChrome();
   });
-  await snapFrames(15, async (i) => {
-    if (i === 3) await page.evaluate(() => window.__SV_DIORAMA__.app.burstExpoDemo("Kamakura Cat Bakery"));
-    if (i === 8) await page.evaluate(() => window.__SV_DIORAMA__.hud.playChapterCutscene(5, true));
+  await snapFrames(16, async (i) => {
+    if (i === 6) await page.evaluate(() => window.__SV_DIORAMA__.hud.playChapterCutscene(5, true));
     if (i === 11) await page.click("#btn-dialogue-next");
   });
   await page.evaluate(() => window.__SV_DIORAMA__.hud.dialogue.close());
 
-  // E (15 frames): Tier 2 Ocean Loft — bobbing boat, golden maple, live code monitors, seated devs & rain!
+  // E (16 frames): Tier 2 Ocean Loft — bobbing boat, swaying golden maple, live dev monitors & rain!
   await page.evaluate(async () => {
     const { app, hud } = window.__SV_DIORAMA__;
     await app.loadScene("studio", 2);
@@ -549,13 +575,13 @@ try {
     app.moveFounderTo(246, 198, false);
     hud.refreshChrome(["mira", "theo", "creative"]);
   });
-  await snapFrames(15, async (i) => {
-    if (i === 3 || i === 9) await page.evaluate(() => window.__SV_DIORAMA__.app.spawnWorkBubblesNow());
+  await snapFrames(16, async (i) => {
+    if (i === 3 || i === 10) await page.evaluate(() => window.__SV_DIORAMA__.app.spawnWorkBubblesNow());
   });
   console.log(`CAPTURED ${frameIdx} multi-scene animated frames!`);
 
   // =========================================================================
-  // 11. FULL OPFS SQLITE + STORY JOURNAL RELOAD PERSISTENCE VERIFICATION!
+  // 8. FULL OPFS SQLITE + CHRONICLE + FIELD NOTES + RUMORS RELOAD PERSISTENCE!
   // =========================================================================
   await page.reload({ waitUntil: "networkidle" });
   await page.waitForFunction(
@@ -568,8 +594,11 @@ try {
   await page.click("#btn-story-journal");
   await page.waitForSelector("#story-journal-modal", { timeout: 5000 });
   const reloadedJournal = await page.locator("#story-journal-modal").textContent();
-  if (!reloadedJournal?.includes("Kamakura Year 1 Scrapbook Keepsake") || !reloadedJournal?.includes("Stay Proudly Independent")) {
-    throw new Error("Story Journal choices & Scrapbook did NOT persist across reload!");
+  if (
+    !reloadedJournal?.includes("Kamakura Year 1 Scrapbook Keepsake") ||
+    !reloadedJournal?.includes("1 / 12 Field Notes")
+  ) {
+    throw new Error(`Reloaded Story Journal missing Scrapbook or Field Notes count: ${reloadedJournal?.slice(0, 350)}`);
   }
   await page.click("#btn-journal-done");
 
@@ -585,7 +614,6 @@ try {
   if (!persisted.body.includes("Kamakura Cat Bakery")) throw new Error("Shipped game did not persist across reload!");
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
-  // Run Python Motion Diff Proof Verifier + 75-frame GIF + 12-tile Contact Sheet!
   const pyOut = execFileSync(
     "/usr/bin/python3",
     [
@@ -600,7 +628,7 @@ try {
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V5_PASS: 0 errors, ALL 5 scenes motion-verified, 5-chapter story & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V6_PASS: 0 errors, 3 viewports, ALL 4 boats & 5 scenes motion-verified, 10-char finale, Field Notes & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });

@@ -1,44 +1,37 @@
-# Kamakura Seaside Studio — Living 2:1 Isometric World & 5-Chapter Story Arc (`web/`)
+# Kamakura Seaside Studio — Ship-Ready Living World, Tactile Craft & 5-Chapter Story (`web/`)
 
-A pure-offline **PixiJS 8 + HTML/CSS + TypeScript** frontend inside `web/` powered by the authoritative `harness/` simulation and OPFS SQLite WASM worker (zero runtime AI/network calls, Godot `game/` and `harness/` 100% intact).
+A pure-offline **PixiJS 8 + HTML/CSS + TypeScript** cozy indie studio tycoon powered by the authoritative `harness/` simulation and OPFS SQLite WASM worker (zero runtime AI/network calls; `harness/` and Godot `game/` 100% intact).
 
-## Two Major Pillars Added
+## Highlights
 
-### Pillar 1 — Living 2:1 Isometric Pixel Backgrounds, Wildlife & Wind-Synced Audio
-- **5-Scene Pixel Animation Masks (`tools/build_anim_masks.py` → `anim_mask.png`)**: Crisp `640×360` RGB segmentation masks across `tier1-seaside-studio`, `tier2-studio-loft`, `kamakura-town`, `kamakura-shrine`, and `enoshima-expo` (`R` = gradient-weighted foliage/noren/awnings/banners, `G` = turquoise ocean/shoreline foam/koi pond, `B` = moored rowboat tidal bob & hanging paper lantern swing).
-- **Pixel-Quantized GLSL `LivingWorldFilter` (`web/src/engine/livingWorldFilter.ts`)**: Applied to BOTH `baseSprite` and foreground foliage/cloth occluders using shared world-UV `calculateSpriteMatrix` coordinates snapped to exact whole `640×360` virtual pixels — zero seam gaps and `0px` distortion on static walls/roofs, driven by a shared **Coastal Wind Gust Envelope**.
-- **Pixel Wildlife & Studio Micro-Life (`web/src/engine/ambientEffects.ts`)**:
-  - **4 Swimming Pixel Koi** (`kamakura-shrine`) gliding along smooth looping arcs and darting excitedly toward concentric ripples on *Feed Koi*.
-  - **Coastal Seagulls & Harbor Swallows** (2-frame flapping pixel birds with soft surface shadows), gentle drifting sea cloud shadows, and golden-hour diagonal shoji sunbeams.
-  - **Studio Micro-Life**: Mikan's sleeping pixel `Zzz`s + ginger tail-flick + pet heart bursts, live scrolling syntax-colored pixel code bars & blinking cursors on active dev monitors, and 5-puff wind-drifted steam.
-- **Wind-Synced Procedural Audio (`web/src/engine/audio.ts`)**: Subtle coastal wind-rustle swells synchronized to `LivingWorldFilter` gusts plus occasional gentle distant seagull calls on sunny mornings.
+### 1. Living 2:1 Isometric Pixel Backgrounds, 4 Bobbing Boats & 10-Character Festival Finale
+- **5-Scene Pixel Animation Masks (`tools/build_anim_masks.py`) + GLSL `LivingWorldFilter`**: Exact whole `640×360` virtual-pixel swaying pines/maples/bamboo/noren/awnings/banners, organic dual-frequency non-banded ocean shimmer + shoreline foam crawl, ALL 4 coastal wooden rowboats (`tier1`, `tier2`, `town`, `expo`) bobbing on the tide, 29 hanging paper lanterns swinging gently, and `StaticBox: 0px` distortion on static walls/roofs.
+- **Wildlife, Micro-Life & Wind-Synced Audio**: 4 swimming pixel koi darting to *Feed Koi* ripples, flapping coastal seagulls & swallows with distant morning calls, Mikan sleeping `Zzz`s + *Dried Niboshi Treats*, live scrolling dev monitor code bars, playable **Desk Bug-Swat** beetles, and wind-synced audio swells.
+- **Full 10-Character Chapter 5 Enoshima Lantern Festival Finale**: All 10 characters physically gather on `enoshima-expo` under rising glowing sky lanterns and dual-burst pixel harbor fireworks with synchronized Web Audio pops.
 
-### Pillar 2 — 5-Chapter "Kamakura Year" Story Arc, Multi-Speaker Cutscenes & Studio Chronicle
-- **Complete 5-Chapter Main Story Arc (`web/src/ui/storyEngine.ts`)**:
-  1. **Ch. 1 · *Opening the Shoji*** — Leaving Tokyo's *Kurogane Corp* to revive Haru's grandfather's cedar workshop before the pier auction.
-  2. **Ch. 2 · *The Coastal Rivalry*** — Mei (*Kitsune Softworks*) & Kenji (*Famitsu Indie*) visit after Game #1 with a real persistent choice (`Accept Friendly Challenge` vs `Propose Co-Op Indie Showcase`).
-  3. **Ch. 3 · *The Rainy-Day Breakthrough*** — Rainy veranda lantern council inspiring the **Two-Tier Ocean Loft**.
-  4. **Ch. 4 · *The Kurogane Buyout Offer*** — Director Takeda's crimson wax-sealed buyout letter & Team Veranda Council (`Stay Proudly Independent in Kamakura` vs `Sign Strict Indie-First Distribution Pact`).
-  5. **Ch. 5 · *The Enoshima Lantern Expo Finale*** — Staged dusk festival celebration on `enoshima-expo` calling back directly to your recorded `storyFlags` & unlocking the **Kamakura Year 1 Scrapbook Keepsake** before seamless endless play.
-- **Multi-Speaker Cutscene Stage (`web/src/ui/dialogueBox.ts`)**: Dynamic portrait, name, role, voice-blip pitch, hearts, and bouncing pixel emote badges (`!`, `♥`, `♪`, `…`, `✨`) powering all 5 chapters AND bespoke 3–4 beat handcrafted **2♥ & 4♥ Heart Cutscenes** for all 9 characters.
-- **Ambient World Banter, Walk-Off Portals & Story Journal (`dioramaApp.ts`, `modals.ts`, `hud.ts`)**:
-  - 2-beat floating character-to-character banter exchanges every ~20s across all scenes.
-  - Seamless walk-off scene portals (`→ Walk to Kamakura Coastal Lane [E]`) complementing `🗺 Map (M)`.
-  - **Kamakura Studio Chronicle** modal (`📖 Ch. X` pill / Board tab / `J` shortcut) with custom earned Studio Motto, Key Story Decisions, friendship tracker, Scrapbook Keepsake, and Replay Cutscene controls.
+### 2. Tactile *Game Dev Story* Craft Loop & 12 Exploration Field Notes
+- **Visual Theme & Genre Chip Grid**: Emoji emblems + live `🔥 +20% Trend`, `⚠ -10% Rival`, `★ Discovered Great`, and `💡 Field Note Rumor` badges right beside live `48×60` Pixel Box-Art and projected studio build rhythm.
+- **Mid-Build Creative Direction Spark Cards**: Mina, Theo, or Sora pop up mid-build with 2 tactile creative choices wired directly to real `harness` actions (`addFeature`, `fixBugs`, `setDayPlan`, `crunch`, `showPressDemo`).
+- **12 Kamakura Inspiration Field Notes (`✦`)**: Discovering glinting coastal sparkles across all 5 scenes permanently unlocks genuine `great` Theme × Genre **Combo Rumors (`💡`)** from authoritative `tycoon.fits` on both the Pitch Chip Grid and the **10×6 Combo Discovery Matrix**.
+- **Launch Week Sales Bar Curve & Rotating Kamakura Fan Review Ticker**: Tailored fan posts (`@enoshima_retro`, `@shonan_dev`, `@kamakura_carts`) in the bottom-right ticker and Released Games Shelf.
 
-## Visual & Motion Proof (All 12 Captures Score 9.9–10.0/10, 0 Browser Errors)
+### 3. 5-Chapter Story Arc, Studio Guide, 3-Viewport Mobile UX & JSON Backup
+- **5-Chapter Kamakura Story Arc + Multi-Speaker Cutscene Stage + Bespoke 2♥ & 4♥ Heart Scenes + Studio Chronicle (`J`) + Walk-Off Portals (`E`) + Collision-Free 2-NPC World Banter**.
+- **Ship-Ready Ergonomics**: `?` Studio Guide & Controls modal, first-minute onboarding pulses, touch-friendly tap-to-walk/interact, **3-viewport zero-overlap responsive layout** (`1280×720`, `800×720`, and `390×844` mobile bottom-sheet drawer), and one-click **Export / Import Studio Backup (`.json`)**.
 
-### Pixel-Exact Animated Motion Diff Proof Across All 5 Scenes (`StaticBox: 0px`)
+## Visual & Motion Evidence
+
+### Motion Diff Proof Across All 5 Scenes (All 4 Boats + Organic Surf + `StaticBox: 0px`)
 ![Kamakura Living World Motion Diff Proof](docs/web-diorama/MOTION_DIFF_PROOF.png)
 
-### 12-Scene Contact Sheet
-![Kamakura Seaside Studio 12-Scene Contact Sheet](docs/web-diorama/CONTACT_SHEET.png)
+### 12-Tile Showcase Contact Sheet (Desktop + Tablet + Mobile 390×844)
+![Kamakura Seaside Studio 12-Tile Contact Sheet](docs/web-diorama/CONTACT_SHEET.png)
 
-### 75-Frame Multi-Scene Animated Walkthrough
-![Kamakura Seaside Studio 75-Frame Walkthrough](docs/web-diorama/playtest_walkthrough.gif)
+### 80-Frame Multi-Scene Animated Walkthrough
+![Kamakura Seaside Studio 80-Frame Walkthrough](docs/web-diorama/playtest_walkthrough.gif)
 
 ## Verification Results
-- `cd web && npm run build && npm test`: **11/11 PASS** (real OPFS SQLite WASM suite)
+- `cd web && npm run build && npm test`: **11/11 PASS**
 - `cd web && npm run build:app`: **PASS**
-- `cd harness && npm run build && npm run eval:offline`: **8/8 fixtures PASS** (zero `harness/` or `game/` regressions)
-- `node tools/playtest_web_diorama.mjs`: **PASS — 0 console/page errors**, verified non-zero motion pixels in every foliage/water/boat/lantern/koi region with `0px` static-wall distortion on all 5 scenes, all 5 story chapters + persistent `storyFlags` + bespoke Heart Cutscene + world banter + walk-off portal + Story Journal across a full OPFS SQLite reload!
+- `cd harness && npm run build && npm run eval:offline`: **8/8 fixtures PASS**
+- `node tools/playtest_web_diorama.mjs`: **PASS — 0 console/page errors** across `1280×720`, `800×720`, and `390×844`, all 4 boats & 5 scenes motion-verified (`StaticBox: 0px`), 10-character Ch. 5 finale, Field Note → `💡` Matrix Rumor, Mid-Build Spark, Desk Bug-Swat, JSON backup round-trip, and full OPFS reload persistence.

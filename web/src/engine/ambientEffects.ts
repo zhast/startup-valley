@@ -299,22 +299,23 @@ export class AmbientEffects {
         color: cols[i % cols.length],
       });
     }
-    // Immediate opening pair of pixel fireworks over the bay!
+    // Immediate opening pair of crisp pixel fireworks over the harbor bay!
     this.fireworks = [];
-    this.fireworkTimer = 0.25;
+    this.fireworkTimer = 0.55;
+    this.spawnHarborFirework();
     this.spawnHarborFirework();
   }
 
   private spawnHarborFirework(): void {
     const spots: Array<[number, number, number, number]> = [
-      [82, 46, 0xffd966, 0xfff7d6],
-      [158, 36, 0xff829c, 0xffd6e0],
-      [52, 82, 0x7ce8ff, 0xe8fbff],
-      [196, 56, 0xff9a52, 0xffe4b8],
-      [118, 28, 0xc7a6ff, 0xf2e8ff],
+      [76, 48, 0xffdf6b, 0xfff8dc],
+      [148, 38, 0xff82a6, 0xffe0ec],
+      [48, 92, 0x7ce8ff, 0xe8fbff],
+      [188, 52, 0xffa654, 0xffe8c2],
+      [108, 32, 0xd4b0ff, 0xf5ecff],
     ];
     const [cx, cy, color, accent] = spots[this.fireworkIdx++ % spots.length];
-    this.fireworks.push({ cx, cy, age: 0, life: 1.35, color, accent, rays: 10 });
+    this.fireworks.push({ cx, cy, age: 0, life: 1.75, color, accent, rays: 12 });
     this.onFireworkPop?.();
   }
 
@@ -331,17 +332,17 @@ export class AmbientEffects {
       }
       const lx = Math.round(l.x);
       const ly = Math.round(l.y);
-      this.fxGfx.circle(lx + 1, ly + 2, 9).fill({ color: 0xffa842, alpha: 0.14 });
-      this.fxGfx.circle(lx + 1, ly + 2, 5).fill({ color: 0xffd682, alpha: 0.24 });
+      this.fxGfx.circle(lx + 1, ly + 2, 11).fill({ color: 0xffa842, alpha: 0.18 });
+      this.fxGfx.circle(lx + 1, ly + 2, 6).fill({ color: 0xffd682, alpha: 0.30 });
       // Crisp 3x4 pixel paper sky lantern + bright flame core
-      this.fxGfx.rect(lx, ly, 3, 4).fill({ color: l.color, alpha: 0.96 });
-      this.fxGfx.rect(lx + 1, ly + 1, 1, 2).fill({ color: 0xfff8de, alpha: 0.98 });
+      this.fxGfx.rect(lx, ly, 3, 4).fill({ color: l.color, alpha: 0.98 });
+      this.fxGfx.rect(lx + 1, ly + 1, 1, 2).fill({ color: 0xfff8de, alpha: 1.0 });
     }
 
     // 2. Periodic crisp pixel harbor fireworks over Kamakura Bay
     this.fireworkTimer -= dt;
     if (this.fireworkTimer <= 0) {
-      this.fireworkTimer = 1.45;
+      this.fireworkTimer = 1.05;
       this.spawnHarborFirework();
     }
 
@@ -353,22 +354,25 @@ export class AmbientEffects {
         continue;
       }
       const t = fw.age / fw.life;
-      const radius = 3 + Math.pow(t, 0.65) * 24;
-      const gravity = t * t * 9;
-      const alpha = Math.max(0, 1 - Math.pow(t, 1.5));
+      const radius = 4 + Math.pow(t, 0.58) * 28;
+      const gravity = t * t * 10;
+      const alpha = Math.max(0, 1 - Math.pow(t, 1.8));
 
-      // Center flash on early frames
-      if (t < 0.25) {
-        this.fxGfx.circle(fw.cx, fw.cy, 8 * (1 - t * 3)).fill({ color: fw.accent, alpha: 0.35 });
+      // Warm bloom & center flash on burst frames
+      if (t < 0.35) {
+        this.fxGfx.circle(fw.cx, fw.cy, 12 * (1 - t * 2.2)).fill({ color: fw.accent, alpha: 0.42 });
       }
       for (let r = 0; r < fw.rays; r++) {
         const ang = (r / fw.rays) * Math.PI * 2 + (fw.cx % 3) * 0.2;
         const px = Math.round(fw.cx + Math.cos(ang) * radius);
         const py = Math.round(fw.cy + Math.sin(ang) * radius + gravity);
-        const tx = Math.round(fw.cx + Math.cos(ang) * (radius * 0.72));
-        const ty = Math.round(fw.cy + Math.sin(ang) * (radius * 0.72) + gravity * 0.6);
+        const tx = Math.round(fw.cx + Math.cos(ang) * (radius * 0.68));
+        const ty = Math.round(fw.cy + Math.sin(ang) * (radius * 0.68) + gravity * 0.55);
+        const ix = Math.round(fw.cx + Math.cos(ang) * (radius * 0.42));
+        const iy = Math.round(fw.cy + Math.sin(ang) * (radius * 0.42) + gravity * 0.3);
         this.fxGfx.rect(px, py, 2, 2).fill({ color: fw.color, alpha });
-        this.fxGfx.rect(tx, ty, 1, 1).fill({ color: fw.accent, alpha: alpha * 0.8 });
+        this.fxGfx.rect(tx, ty, 2, 1).fill({ color: fw.accent, alpha: alpha * 0.88 });
+        this.fxGfx.rect(ix, iy, 1, 1).fill({ color: 0xffffff, alpha: alpha * 0.7 });
       }
     }
   }

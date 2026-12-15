@@ -143,17 +143,17 @@ def build_gif(frames_dir: Path, out_gif: Path) -> int:
 def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     ordered = [
         ("01_chapter1_opening_shoji.png", "01 - Ch.1 Opening the Shoji"),
-        ("02_studio_boxart_pitch.png", "02 - Live Pixel Box-Art Pitch"),
-        ("03_chapter2_coastal_rivalry.png", "03 - Ch.2 Coastal Rivalry Choice"),
-        ("04_kamakura_coastal_lane_banter.png", "04 - Coastal Lane & 2-NPC Banter"),
-        ("05_bamboo_hill_shrine_koi.png", "05 - Bamboo Shrine & Pixel Koi"),
-        ("06_chapter4_kurogane_buyout.png", "06 - Ch.4 Takeda Buyout Council"),
-        ("07_chapter5_enoshima_finale.png", "07 - Ch.5 Enoshima Lantern Finale"),
-        ("08_story_journal_chronicle.png", "08 - Kamakura Studio Chronicle"),
-        ("09_tier2_loft_living_world.png", "09 - Tier 2 Loft (Seated + Rain)"),
-        ("10_narrow_800x720_responsive.png", "10 - 800x720 Zero-Overlap HUD"),
-        ("11_heart_cutscene_mina.png", "11 - Bespoke 2-Heart Cutscene"),
-        ("12_world_map_live_npcs.png", "12 - World Map & Live NPC Pins"),
+        ("02_studio_boxart_pitch.png", "02 - Tactile Chip Pitch & Box-Art"),
+        ("13_midbuild_creative_spark.png", "03 - Mid-Build Creative Spark"),
+        ("04_kamakura_coastal_lane_banter.png", "04 - Coastal Lane & Framed Banter"),
+        ("05_bamboo_hill_shrine_koi.png", "05 - Shrine Koi & Field Note"),
+        ("14_trophy_hall_rumor_matrix.png", "06 - 10x6 Matrix w/ Field Rumor"),
+        ("06_chapter4_kurogane_buyout.png", "07 - Ch.4 Takeda Buyout Council"),
+        ("07_chapter5_enoshima_finale.png", "08 - 10-Char Ch.5 Lantern Finale"),
+        ("08_story_journal_chronicle.png", "09 - Studio Chronicle & Motto"),
+        ("09_tier2_loft_living_world.png", "10 - Tier 2 Loft & Fan Ticker"),
+        ("10_narrow_800x720_responsive.png", "11 - 800x720 Tablet Zero-Overlap"),
+        ("15_mobile_390x844_responsive.png", "12 - 390x844 Mobile Bottom-Sheet"),
     ]
     tw, th = 426, 240
     cols, rows = 3, 4
@@ -161,13 +161,24 @@ def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     header = 34
     canvas = Image.new("RGB", (cols * tw + (cols + 1) * pad, header + rows * th + (rows + 1) * pad), (28, 22, 18))
     draw = ImageDraw.Draw(canvas)
-    draw.text((14, 10), "Kamakura Seaside Studio -- Living World Shaders, Pixel Wildlife & 5-Chapter Story Arc (12-Scene QA Sheet)", fill=(255, 244, 214))
+    draw.text((14, 10), "Kamakura Seaside Studio -- Ship-Ready Living World, Tactile Craft, Field Notes & 3-Viewport QA (12-Tile Sheet)", fill=(255, 244, 214))
 
     for idx, (fname, label) in enumerate(ordered):
         p = shots_dir / fname
         if not p.exists():
             continue
-        im = Image.open(p).convert("RGB").resize((tw, th), Image.Resampling.LANCZOS)
+        src = Image.open(p).convert("RGB")
+        # Fit portrait mobile screenshots cleanly centered on a dark cedar frame without stretching!
+        if src.height > src.width:
+            tile = Image.new("RGB", (tw, th), (24, 18, 14))
+            scale = (th - 18) / src.height
+            nw = max(1, int(src.width * scale))
+            nh = max(1, int(src.height * scale))
+            resized = src.resize((nw, nh), Image.Resampling.LANCZOS)
+            tile.paste(resized, ((tw - nw) // 2, 0))
+            im = tile
+        else:
+            im = src.resize((tw, th), Image.Resampling.LANCZOS)
         r = idx // cols
         c = idx % cols
         x = pad + c * (tw + pad)

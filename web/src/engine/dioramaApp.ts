@@ -833,17 +833,17 @@ export class DioramaApp {
     this.setMood("dusk", true);
     this.ambient.setFestivalFinaleActive(true, () => this.audio.playFireworkPop());
 
-    // Position Founder cleanly on open central pier deck facing the harbor lantern lights
+    // Position Founder cleanly on open central pier deck clear of the synth stage pin!
     if (this.founder) {
       this.founder.clearPath();
-      this.founder.setPosition(326, 224);
-      this.founder.facing = "SW";
+      this.founder.setPosition(286, 214);
+      this.founder.facing = "SE";
     }
 
     // Spawn the 6 additional Kamakura characters alongside Founder, Kenji, Mei & Kaito (10 total!)
     const guestSpecs: Array<{ id: string; name: string; file: string; x: number; y: number; facing: "SE" | "SW" | "NW" | "NE" }> = [
-      { id: "mira",     name: "Mina", file: "mina.png", x: 294, y: 184, facing: "SE" },
-      { id: "theo",     name: "Theo", file: "theo.png", x: 334, y: 168, facing: "SW" },
+      { id: "mira",     name: "Mina", file: "mina.png", x: 302, y: 174, facing: "SE" },
+      { id: "theo",     name: "Theo", file: "theo.png", x: 342, y: 164, facing: "SW" },
       { id: "creative", name: "Sora", file: "sora.png", x: 214, y: 212, facing: "SE" },
       { id: "haru",     name: "Haru", file: "haru.png", x: 256, y: 244, facing: "NE" },
       { id: "ren",      name: "Ren",  file: "ren.png",  x: 368, y: 254, facing: "NW" },
@@ -1083,13 +1083,17 @@ export class DioramaApp {
     const actorB = findActor(ex.speakerB)!;
 
     // Collision-avoidance offsets so 2-person banter bubbles sit cleanly above heads & never cover faces!
-    const closeX = Math.abs(actorA.x - actorB.x) < 120;
-    const closeY = Math.abs(actorA.y - actorB.y) < 52;
+    const dx = Math.abs(actorA.x - actorB.x);
+    const dy = Math.abs(actorA.y - actorB.y);
+    const closeX = dx < 120;
+    const closeY = dy < 58;
+    const stackedVertically = dx < 56 && dy < 58;
     const aIsHigher = actorA.y <= actorB.y;
-    const offAX = closeX ? (actorA.x <= actorB.x ? -22 : 22) : 0;
-    const offBX = closeX ? (actorB.x < actorA.x ? -22 : 22) : 0;
-    const offAY = closeX && closeY ? (aIsHigher ? -14 : 2) : -4;
-    const offBY = closeX && closeY ? (aIsHigher ? 2 : -14) : -4;
+    const spreadX = stackedVertically ? 46 : closeX ? 24 : 0;
+    const offAX = actorA.x <= actorB.x ? -spreadX : spreadX;
+    const offBX = actorB.x < actorA.x ? -spreadX : spreadX;
+    const offAY = closeX && closeY ? (aIsHigher ? -14 : 4) : -4;
+    const offBY = closeX && closeY ? (aIsHigher ? 4 : -14) : -4;
 
     actorA.faceToward(actorB.x, actorB.y);
     actorA.triggerBark(ex.lineA, offAX, offAY);

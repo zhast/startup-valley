@@ -103,8 +103,8 @@ void main(void) {
         if (m.b <= 0.50) {
             // Moored wooden rowboat: crisp 1px vertical tide bobbing
             float boatPhase = floor(virtPx.x / 96.0) * 1.7;
-            float bob = sin(uTime * 1.65 + boatPhase);
-            dispPx.y += floor(bob * 1.10 + 0.5);
+            float bob = sin(uTime * 2.05 + boatPhase);
+            dispPx.y += floor(bob * 1.22 + 0.5);
         } else {
             // Hanging paper lantern: crisp 1px horizontal pendulum swing, cord-anchored at top
             float lw = clamp((m.b - 0.54) / 0.46, 0.0, 1.0);
