@@ -1,5 +1,5 @@
 import type { BubbleKind } from "./tycoonBubbles";
-import type { SceneId } from "./types";
+import type { LightingMood, SceneId, WeatherKind } from "./types";
 
 const MUTE_KEY = "sv_kamakura_audio_muted_v1";
 
@@ -15,12 +15,17 @@ export class StudioAudio {
   private masterGain: GainNode | null = null;
   private oceanGain: GainNode | null = null;
   private rainGain: GainNode | null = null;
+  private windGain: GainNode | null = null;
+  private windFilter: BiquadFilterNode | null = null;
   private muted = false;
   private unlocked = false;
   private ambientTimer: number | null = null;
   private chordStep = 0;
   private scene: SceneId = "studio";
+  private mood: LightingMood = "morning";
+  private weather: WeatherKind = "breeze";
   private raining = false;
+  private lastGullAt = 0;
 
   constructor() {
     try {
@@ -69,6 +74,22 @@ export class StudioAudio {
     if (this.rainGain && this.ctx) {
       this.rainGain.gain.setTargetAtTime(isRain ? 0.095 : 0.0001, this.ctx.currentTime, 0.6);
     }
+  }
+
+  setAmbientContext(mood: LightingMood, weather: WeatherKind): void {
+    this.mood = mood;
+    this.weather = weather;
+  }
+
+  /** Synchronizes subtle pine/bamboo coastal wind-rustle audio to LivingWorldFilter gust strength (0..1). */
+  setWindGust(gust: number): void {
+    if (!this.ctx || !this.windGain || !this.windFilter || this.muted) return;
+    const clamped = Math.max(0, Math.min(1, gust));
+    const now = this.ctx.currentTime;
+    const targetGain = 0.006 + clamped * (this.raining ? 0.048 : 0.032);
+    const targetFreq = 520 + clamped * 680;
+    this.windGain.gain.setTargetAtTime(targetGain, now, 0.25);
+    this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.25);
   }
 
   unlock(): void {
@@ -143,6 +164,21 @@ export class StudioAudio {
       rainFilter.connect(this.rainGain);
       this.rainGain.connect(this.masterGain);
       rainSrc.start();
+
+      // 3. Coastal wind-rustle swell bed (bandpass noise modulated by LivingWorldFilter windGust!)
+      const windSrc = this.ctx.createBufferSource();
+      windSrc.buffer = buffer;
+      windSrc.loop = true;
+      this.windFilter = this.ctx.createBiquadFilter();
+      this.windFilter.type = "bandpass";
+      this.windFilter.frequency.value = 680;
+      this.windFilter.Q.value = 1.4;
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0.012;
+      windSrc.connect(this.windFilter);
+      this.windFilter.connect(this.windGain);
+      this.windGain.connect(this.masterGain);
+      windSrc.start();
     } catch {
       // ignore
     }
@@ -193,7 +229,36 @@ export class StudioAudio {
       chord.forEach((freq, idx) => {
         this.softTone(freq, now + idx * spec.gap, spec.dur, spec.vol, spec.wave);
       });
+
+      // Occasional gentle distant seagull call on sunny/breezy mornings
+      const nowMs = Date.now();
+      if (
+        this.weather !== "rain" &&
+        this.mood === "morning" &&
+        this.chordStep % 3 === 1 &&
+        nowMs - this.lastGullAt > 14000
+      ) {
+        this.lastGullAt = nowMs;
+        this.playDistantSeagull(now + 1.35);
+      }
     }, 5200);
+  }
+
+  private playDistantSeagull(start: number): void {
+    if (!this.ctx || !this.masterGain) return;
+    const osc = this.ctx.createOscillator();
+    const gain = this.ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(1420, start);
+    osc.frequency.exponentialRampToValueAtTime(1780, start + 0.09);
+    osc.frequency.exponentialRampToValueAtTime(1180, start + 0.36);
+    gain.gain.setValueAtTime(0.0001, start);
+    gain.gain.linearRampToValueAtTime(0.015, start + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.42);
+    osc.connect(gain);
+    gain.connect(this.masterGain);
+    osc.start(start);
+    osc.stop(start + 0.45);
   }
 
   private softTone(freq: number, start: number, dur: number, peak: number, type: OscillatorType = "sine"): void {
