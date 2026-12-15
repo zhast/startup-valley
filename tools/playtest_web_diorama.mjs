@@ -249,18 +249,31 @@ try {
   if (!(await page.locator("img#pitch-box-preview.box-art-img").count())) {
     throw new Error("Expected live pixel Box-Art preview in Tactile Chip Pitch!");
   }
-  // Assert #btn-start-dev sits 100% visible above the fold at 1280x720 with ZERO scrolling!
+  // Select Custom Cartridge Shell (Enoden Tram Green) & Collector Sticker (60FPS) + verify above fold!
+  await page.locator('.cart-shell-dot[data-shell="enoden"]').click();
+  await page.locator('.cart-sticker-pill[data-sticker="fps60"]').click();
+  await page.waitForTimeout(160);
   const pitchFold = await page.evaluate(() => {
     const db = document.getElementById("drawer-body");
     if (db) db.scrollTop = 0;
     const btn = document.getElementById("btn-start-dev")?.getBoundingClientRect();
-    return btn ? { top: Math.round(btn.top), bottom: Math.round(btn.bottom), vh: window.innerHeight } : null;
+    const boxImg = document.getElementById("pitch-box-preview")?.getAttribute("src") || "";
+    return {
+      top: btn ? Math.round(btn.top) : -1,
+      bottom: btn ? Math.round(btn.bottom) : 9999,
+      vh: window.innerHeight,
+      hasBoxArt: boxImg.startsWith("data:image/png"),
+    };
   });
-  if (!pitchFold || pitchFold.bottom > pitchFold.vh) {
-    throw new Error(`#btn-start-dev clipped below fold at 1280x720: ${JSON.stringify(pitchFold)}`);
+  if (!pitchFold.hasBoxArt) {
+    throw new Error("Expected live pixel Box-Art preview with custom shell in Pitch!");
+  }
+  if (pitchFold.bottom > pitchFold.vh) {
+    throw new Error(`#btn-start-dev clipped below fold at 1280x720 with Cartridge Designer: ${JSON.stringify(pitchFold)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "02_studio_boxart_pitch.png") });
-  console.log("TACTILE_CHIP_PITCH_ABOVE_FOLD_PASS:", JSON.stringify(pitchFold));
+  await page.screenshot({ path: resolve(OUT_DIR, "19_custom_cartridge_designer.png") });
+  console.log("CUSTOM_CARTRIDGE_PITCH_ABOVE_FOLD_PASS:", JSON.stringify(pitchFold));
 
   await page.click("#btn-start-dev");
   await page.waitForTimeout(220);
@@ -361,19 +374,42 @@ try {
   console.log("PLAYABLE_CRT_PREVIEW_PASS:", JSON.stringify(crtScores));
 
   // =========================================================================
-  // 2c. ANNUAL KAMAKURA GOLDEN CARTRIDGE AWARDS CEREMONY!
+  // 2c. ANNUAL KAMAKURA GOLDEN CARTRIDGE AWARDS CEREMONY (Honest Bracket + ARIA)!
   // =========================================================================
   await page.evaluate(() => window.__SV_DIORAMA__.hud.openAwardsCeremony());
   await page.waitForSelector("#awards-ceremony-modal", { timeout: 5000 });
   await page.waitForTimeout(1150); // wait for drumroll -> Golden Envelope reveal & confetti!
-  const awardRevealed = await page.locator("#awards-winner-reveal.revealed").count();
-  if (awardRevealed < 1) {
-    throw new Error("Expected Golden Cartridge Awards Ceremony winner reveal!");
+  const awardCheck = await page.evaluate(() => {
+    const modal = document.getElementById("awards-ceremony-modal");
+    const parseScore = (sel) => {
+      const m = document.querySelector(sel)?.textContent?.match(/(\d+)\s*\/\s*10/);
+      return m ? Number(m[1]) : 0;
+    };
+    const pScore = parseScore("#nominee-player .badge");
+    const mScore = parseScore("#nominee-mei .badge");
+    const kScore = parseScore("#nominee-kurogane .badge");
+    const revealed = Boolean(document.querySelector("#awards-winner-reveal.revealed"));
+    const playerWon = document.getElementById("nominee-player")?.classList.contains("winner") ?? false;
+    return {
+      role: modal?.getAttribute("role"),
+      ariaModal: modal?.getAttribute("aria-modal"),
+      revealed,
+      pScore,
+      mScore,
+      kScore,
+      playerWon,
+    };
+  });
+  if (!awardCheck.revealed || awardCheck.role !== "dialog" || awardCheck.ariaModal !== "true") {
+    throw new Error(`Awards ceremony ARIA/reveal failed: ${JSON.stringify(awardCheck)}`);
+  }
+  if (awardCheck.playerWon && (awardCheck.pScore <= awardCheck.mScore || awardCheck.pScore <= awardCheck.kScore)) {
+    throw new Error(`Awards bracket dishonesty detected: ${JSON.stringify(awardCheck)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "17_golden_cartridge_awards.png") });
   await page.click("#btn-awards-done");
   await page.waitForTimeout(220);
-  console.log("GOLDEN_CARTRIDGE_AWARDS_PASS");
+  console.log("GOLDEN_CARTRIDGE_AWARDS_HONEST_PASS:", JSON.stringify(awardCheck));
 
   // Bespoke 2-Heart Multi-Speaker Cutscene + Walk-Off Portal
   await page.evaluate(() => {
@@ -481,7 +517,7 @@ try {
   await page.screenshot({ path: resolve(OUT_DIR, "05_bamboo_hill_shrine_koi.png") });
   console.log("FIELD_NOTE_RUMOR_PASS:", JSON.stringify(noteRes));
 
-  // Verify `💡` Rumor cell (high-contrast amber) + 10 Matrix Rows + 10 Career Milestones!
+  // Verify Career Analytics Canvas + 12 Milestones + `💡` Rumor cell + 10 Matrix Rows!
   await page.click("#btn-studio");
   await page.click('.drawer-tab[data-tab="projects"]');
   await page.waitForTimeout(180);
@@ -491,6 +527,8 @@ try {
   const hallChecks = await page.evaluate(() => {
     const tbl = document.getElementById("combo-matrix-table");
     const rect = tbl?.getBoundingClientRect();
+    const chart = document.getElementById("career-analytics-canvas");
+    const chartUrl = chart ? chart.toDataURL() : "";
     return {
       rumorCells: document.querySelectorAll("#combo-matrix-table td.combo-cell-rumor").length,
       matrixRows: document.querySelectorAll("#combo-matrix-table tbody tr").length,
@@ -498,19 +536,30 @@ try {
       milestonesTotal: document.querySelectorAll("#career-milestone-grid .milestone-chip").length,
       milestonesUnlocked: document.querySelectorAll("#career-milestone-grid .milestone-chip.unlocked").length,
       trophyChips: document.querySelectorAll(".trophy-ribbon-chip").length,
+      analyticsChips: document.querySelectorAll("#career-analytics-chips .analytics-chip").length,
+      chartBytes: chartUrl.length,
     };
   });
   if (
     hallChecks.rumorCells < 1 ||
     hallChecks.matrixRows !== 10 ||
     hallChecks.matrixHeight < 180 ||
-    hallChecks.milestonesTotal !== 10 ||
+    hallChecks.milestonesTotal !== 12 ||
     hallChecks.milestonesUnlocked < 2 ||
-    hallChecks.trophyChips < 1
+    hallChecks.trophyChips < 1 ||
+    hallChecks.analyticsChips !== 6 ||
+    hallChecks.chartBytes < 2000
   ) {
     throw new Error(`Hall of Fame checks failed: ${JSON.stringify(hallChecks)}`);
   }
-  // Scroll trophy hall cleanly to show Milestones + 10x6 Combo Matrix together
+  // Capture top of Hall of Fame: Trophies + Career Analytics Trajectory Chart + Custom Box-Art!
+  await page.evaluate(() => {
+    const mb = document.querySelector("#trophy-hall-modal .modal-body");
+    if (mb) mb.scrollTop = 0;
+  });
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: resolve(OUT_DIR, "22_career_analytics_dashboard.png") });
+  // Scroll trophy hall cleanly to show 12 Milestones + 10x6 Combo Matrix together
   await page.evaluate(() => {
     const mb = document.querySelector("#trophy-hall-modal .modal-body");
     if (mb) mb.scrollTop = mb.scrollHeight;
@@ -519,7 +568,7 @@ try {
   await page.screenshot({ path: resolve(OUT_DIR, "14_trophy_hall_rumor_matrix.png") });
   await page.click("#btn-trophy-done");
   await page.waitForTimeout(180);
-  console.log("HALL_OF_FAME_MILESTONES_AND_MATRIX_PASS:", JSON.stringify(hallChecks));
+  console.log("HALL_OF_FAME_ANALYTICS_12_MILESTONES_PASS:", JSON.stringify(hallChecks));
 
   // =========================================================================
   // 5. Chapter 3 -> Chapter 4 (Takeda Crest) -> Full 10-Character Chapter 5 Lantern Finale!
@@ -560,6 +609,120 @@ try {
   await page.locator(".dialogue-actions button", { hasText: "Keep Year 1 Scrapbook" }).click();
   await page.waitForTimeout(240);
   console.log("CHAPTER_5_10_CHAR_FINALE_PASS: castCount =", finaleCastCount);
+
+  // =========================================================================
+  // 5b. YEAR 2 EXPANSION: Chapter 6 Enoden Crossover + Chapter 7 + 48-Hour Pier Game Jam!
+  // =========================================================================
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.playChapterCutscene(6, false));
+  await advanceMultiSpeakerCutscene(page, 4);
+  await page.locator(".dialogue-actions button", { hasText: "Hand-Painted Retro Poster" }).click();
+  await page.waitForTimeout(180);
+  await advanceMultiSpeakerCutscene(page, 2);
+  await page.locator(".dialogue-actions button").first().click();
+  await page.waitForTimeout(200);
+
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.playChapterCutscene(7, false));
+  await advanceMultiSpeakerCutscene(page, 4);
+  await page.locator(".dialogue-actions button").first().click();
+  await page.waitForTimeout(220);
+
+  // Playable 48-Hour Enoshima Pier Game Jam sprint -> mints permanent CRT-playable Jam Cartridge!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openPierGameJam());
+  await page.waitForSelector("#pier-game-jam-modal", { timeout: 5000 });
+  await page.locator(".jam-choice-card").first().click();
+  await page.waitForTimeout(180);
+  await page.locator('.jam-crisis-btn[data-crisis="synth"]').click();
+  await page.waitForTimeout(240);
+  await page.screenshot({ path: resolve(OUT_DIR, "20_pier_game_jam_event.png") });
+  // Launch the minted Jam Edition Cartridge directly on the 16-Bit CRT!
+  await page.click("#btn-jam-play-crt");
+  await page.waitForSelector("#crt-demo-modal", { timeout: 5000 });
+  const jamCrtTitle = await page.locator(".crt-title").textContent();
+  await page.click("#btn-crt-eject");
+  await page.waitForTimeout(180);
+  console.log("YEAR2_CH6_CH7_PIER_JAM_PASS: minted CRT cart =", jamCrtTitle);
+
+  // Re-open Hall of Fame to capture the full Year 2 Career Analytics + Custom & Jam Cartridges together!
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(160);
+  await page.click("#btn-open-trophy-hall");
+  await page.waitForSelector("#trophy-hall-modal", { timeout: 5000 });
+  await page.evaluate(() => {
+    const mb = document.querySelector("#trophy-hall-modal .modal-body");
+    if (mb) mb.scrollTop = 0;
+  });
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: resolve(OUT_DIR, "22_career_analytics_dashboard.png") });
+  await page.click("#btn-trophy-done");
+  await page.waitForTimeout(160);
+
+  // =========================================================================
+  // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
+  // =========================================================================
+  await page.click("#btn-jukebox");
+  await page.waitForSelector("#jukebox-modal", { timeout: 5000 });
+  await page.locator('.jukebox-track-btn[data-track="lofi_rain"]').click();
+  await page.waitForTimeout(150);
+  await page.locator('.jukebox-track-btn[data-track="midnight_boss"]').click();
+  await page.waitForTimeout(220);
+  const jukeboxCheck = await page.evaluate(async () => {
+    const modal = document.getElementById("jukebox-modal");
+    const title = document.getElementById("jukebox-np-title")?.textContent || "";
+    const eq = document.getElementById("jukebox-eq-canvas");
+    const f0 = eq ? eq.toDataURL() : "";
+    await new Promise((r) => setTimeout(r, 220));
+    const f1 = eq ? eq.toDataURL() : "";
+    return {
+      role: modal?.getAttribute("role"),
+      ariaModal: modal?.getAttribute("aria-modal"),
+      title,
+      eqChanged: f0.length > 100 && f0 !== f1,
+    };
+  });
+  if (
+    jukeboxCheck.role !== "dialog" ||
+    jukeboxCheck.ariaModal !== "true" ||
+    !jukeboxCheck.title.includes("Midnight Pixel Boss") ||
+    !jukeboxCheck.eqChanged
+  ) {
+    throw new Error(`Ren's Coastal Jukebox check failed: ${JSON.stringify(jukeboxCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "21_rens_coastal_jukebox.png") });
+  await page.click("#btn-jukebox-close");
+  await page.waitForTimeout(180);
+  console.log("RENS_COASTAL_JUKEBOX_PASS:", JSON.stringify(jukeboxCheck));
+
+  // Verify Calm Motion Mode toggle + ARIA attributes inside ? Studio Guide!
+  await page.click("#btn-guide");
+  await page.waitForSelector("#studio-guide-modal", { timeout: 5000 });
+  await page.click("#btn-toggle-calm-motion");
+  await page.waitForTimeout(140);
+  const calmCheck = await page.evaluate(() => ({
+    role: document.getElementById("studio-guide-modal")?.getAttribute("role"),
+    ariaModal: document.getElementById("studio-guide-modal")?.getAttribute("aria-modal"),
+    dialogueRole: document.getElementById("portrait-dialogue")?.getAttribute("role"),
+    dialogueAriaModal: document.getElementById("portrait-dialogue")?.getAttribute("aria-modal"),
+    htmlClass: document.documentElement.classList.contains("calm-motion"),
+    engineCalm: window.__SV_DIORAMA__.app.isCalmMotion(),
+    persisted: localStorage.getItem("sv_kamakura_calm_motion_v1"),
+  }));
+  if (
+    calmCheck.role !== "dialog" ||
+    calmCheck.ariaModal !== "true" ||
+    calmCheck.dialogueRole !== "dialog" ||
+    calmCheck.dialogueAriaModal !== "true" ||
+    !calmCheck.htmlClass ||
+    !calmCheck.engineCalm ||
+    calmCheck.persisted !== "1"
+  ) {
+    throw new Error(`Calm Motion & ARIA checks failed: ${JSON.stringify(calmCheck)}`);
+  }
+  // Restore Living Motion for visual GIF/screenshots
+  await page.click("#btn-toggle-calm-motion");
+  await page.click("#btn-guide-done");
+  await page.waitForTimeout(160);
+  console.log("CALM_MOTION_AND_ARIA_PASS:", JSON.stringify(calmCheck));
 
   // Story Journal Chronicle + JSON Backup Export/Import Round-Trip!
   await page.click("#btn-story-journal");
@@ -736,9 +899,16 @@ try {
     !reloadedJournal?.includes("Kamakura Year 1 Scrapbook Keepsake") ||
     !reloadedJournal?.includes("1 / 12 Field Notes") ||
     !reloadedJournal?.includes("Golden Cartridge Trophies") ||
-    !reloadedJournal?.includes("Milestones")
+    !reloadedJournal?.includes("Milestones") ||
+    !reloadedJournal?.includes("Enoden")
   ) {
-    throw new Error(`Reloaded Story Journal missing Scrapbook/Field Notes/Trophies/Milestones: ${reloadedJournal?.slice(0, 420)}`);
+    throw new Error(`Reloaded Story Journal missing Year 2 Chronicle/Field Notes/Trophies/Milestones: ${reloadedJournal?.slice(0, 480)}`);
+  }
+  const reloadedJamCount = await page.evaluate(
+    () => (JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").jamCartridges || []).length,
+  );
+  if (reloadedJamCount < 1) {
+    throw new Error("Expected minted Pier Game Jam cartridge to persist across reload!");
   }
   await page.click("#btn-journal-done");
 
@@ -772,7 +942,7 @@ try {
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V7_PASS: 0 errors, 4-Season GPU proof, Playable 16-Bit CRT, Golden Awards, 10 Milestones, Loved Regional Gift, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V8_PASS: 0 errors, Custom Carts, Pier Jam, Ren's Jukebox, Career Analytics, Calm Motion & ARIA, 4-Season GPU proof, Playable 16-Bit CRT, Honest Golden Awards, 12 Milestones, Loved Regional Gift, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });

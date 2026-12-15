@@ -1946,7 +1946,7 @@ export class StudioModals {
       ctx.stroke();
     }
 
-    // Amber score nodes + crisp score tags
+    // Amber score nodes + high-contrast cream-backed score pills (crisp over both bars & parchment!)
     pts.forEach((p) => {
       ctx.fillStyle = "#fff4d2";
       ctx.beginPath();
@@ -1956,10 +1956,21 @@ export class StudioModals {
       ctx.lineWidth = 2;
       ctx.stroke();
 
-      ctx.fillStyle = "#7a3b00";
+      const labelY = Math.max(padT + 14, p.y - 10);
+      const pillW = p.score >= 10 ? 24 : 18;
+      const pillH = 13;
+      const pillX = Math.round(p.x - pillW / 2);
+      const pillY = Math.round(labelY - pillH + 2);
+      ctx.fillStyle = "#fff8e6";
+      ctx.fillRect(pillX, pillY, pillW, pillH);
+      ctx.strokeStyle = "#b55d05";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pillX + 0.5, pillY + 0.5, pillW - 1, pillH - 1);
+
+      ctx.fillStyle = "#6e3200";
       ctx.font = "bold 10px ui-monospace, SFMono-Regular, Menlo, monospace";
       ctx.textAlign = "center";
-      ctx.fillText(`${p.score}`, p.x, Math.max(padT + 10, p.y - 8));
+      ctx.fillText(`${p.score}`, p.x, pillY + 10);
     });
     ctx.textAlign = "left";
   }
