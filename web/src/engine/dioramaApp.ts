@@ -116,6 +116,7 @@ export class DioramaApp {
   private modalPaused = false;
   private worldAnimTime = 0;
   private windGust = 0.25;
+  private calmMotion = false;
   private charactersPaused = false;
   private banterTimer = 11;
   private banterIdx = 0;
@@ -232,7 +233,46 @@ export class DioramaApp {
     });
 
     await this.loadTier(1);
+    this.initCalmMotionPreference();
     this.app.ticker.add((ticker) => this.tick(ticker.deltaMS / 1000));
+  }
+
+  private initCalmMotionPreference(): void {
+    try {
+      const saved = window.localStorage.getItem("sv_kamakura_calm_motion_v1");
+      if (saved === "1" || saved === "0") {
+        this.setCalmMotion(saved === "1", false);
+      } else {
+        const prefersReduced = Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+        this.setCalmMotion(prefersReduced, false);
+      }
+    } catch {
+      this.calmMotion = false;
+    }
+  }
+
+  isCalmMotion(): boolean {
+    return this.calmMotion;
+  }
+
+  setCalmMotion(on: boolean, persist = true): void {
+    this.calmMotion = Boolean(on);
+    this.ambient.setCalmMotion(this.calmMotion);
+    document.documentElement.classList.toggle("calm-motion", this.calmMotion);
+    if (persist) {
+      try {
+        window.localStorage.setItem("sv_kamakura_calm_motion_v1", this.calmMotion ? "1" : "0");
+      } catch {
+        // ignore
+      }
+    }
+    this.loaded?.livingFilter?.setAnimationState(
+      this.worldAnimTime,
+      this.windGust,
+      this.ambient.getWeather(),
+      this.ambient.getSeason(),
+      this.calmMotion ? 0.28 : 1.0,
+    );
   }
 
   async loadTier(tier: 1 | 2): Promise<DioramaManifest> {
@@ -1453,23 +1493,27 @@ export class DioramaApp {
     // 3b. Living coastal world GLSL shader (pixel-quantized wind sway, surf crawl, boat bob, lantern swing, 4-season grading)
     this.worldAnimTime += dt;
     this.windGust = computeWindGust(this.worldAnimTime, this.ambient.getWeather());
+    const motionScale = this.calmMotion ? 0.28 : 1.0;
     this.loaded.livingFilter?.setAnimationState(
       this.worldAnimTime,
       this.windGust,
       this.ambient.getWeather(),
       this.ambient.getSeason(),
+      motionScale,
     );
     this.audio.setWindGust(this.windGust);
 
     // Subtle glint pulse on undiscovered Field Notes & playful jitter on active desk bugs
     for (const fn of this.fieldNoteNodes) {
-      const pulse = 0.65 + Math.sin(this.worldAnimTime * 3.4 + fn.phase) * 0.35;
+      const pulse = this.calmMotion ? 0.85 : 0.65 + Math.sin(this.worldAnimTime * 3.4 + fn.phase) * 0.35;
       fn.diamond.alpha = pulse;
-      fn.node.y = Math.round(fn.spec.y + Math.sin(this.worldAnimTime * 2.2 + fn.phase) * 1.5);
+      fn.node.y = Math.round(fn.spec.y + Math.sin(this.worldAnimTime * 2.2 + fn.phase) * (this.calmMotion ? 0.4 : 1.5));
     }
     for (const bug of this.deskBugNodes) {
-      bug.node.x = Math.round(bug.baseX + Math.sin(this.worldAnimTime * 7.5 + bug.phase) * 2.5);
-      bug.node.y = Math.round(bug.baseY + Math.cos(this.worldAnimTime * 9.2 + bug.phase) * 1.5);
+      const ampX = this.calmMotion ? 0.7 : 2.5;
+      const ampY = this.calmMotion ? 0.4 : 1.5;
+      bug.node.x = Math.round(bug.baseX + Math.sin(this.worldAnimTime * 7.5 + bug.phase) * ampX);
+      bug.node.y = Math.round(bug.baseY + Math.cos(this.worldAnimTime * 9.2 + bug.phase) * ampY);
     }
 
     this.ambient.update(dt, this.windGust);

@@ -45,6 +45,7 @@ uniform float uTime;
 uniform float uGust;
 uniform float uWeatherBoost;
 uniform float uSeason;
+uniform float uMotionScale;
 
 void main(void) {
     // Snap mask lookup to exact 640x360 virtual pixel centers
@@ -65,11 +66,11 @@ void main(void) {
     if (m.r > 0.02) {
         float phase = virtPx.x * 0.044 + virtPx.y * 0.030;
         float gustWave = sin(uTime * 1.80 + phase) * 0.65 + sin(uTime * 3.15 + phase * 1.85) * 0.35;
-        float swayAmp = m.r * (0.95 + uGust * 1.25) * uWeatherBoost;
+        float swayAmp = m.r * (0.95 + uGust * 1.25) * uWeatherBoost * uMotionScale;
         dispPx.x += floor(gustWave * swayAmp + 0.5);
 
         float tipFlutter = max(0.0, m.r - 0.50) * 1.4;
-        float swayY = sin(uTime * 2.55 + phase * 1.35) * tipFlutter * (0.40 + uGust * 0.70);
+        float swayY = sin(uTime * 2.55 + phase * 1.35) * tipFlutter * (0.40 + uGust * 0.70) * uMotionScale;
         dispPx.y += floor(swayY + 0.5);
     }
 
@@ -77,7 +78,7 @@ void main(void) {
     if (m.g > 0.02) {
         if (m.g > 0.78) {
             // Shoreline foam edge & breaking surf crests (crisp 1px crawl in/out)
-            float crawl = sin(uTime * 1.55 - virtPx.x * 0.036 - virtPx.y * 0.044);
+            float crawl = sin(uTime * 1.55 - virtPx.x * 0.036 - virtPx.y * 0.044) * uMotionScale;
             dispPx.x += floor(crawl * 1.15 + 0.5);
             dispPx.y += floor(crawl * 0.80 + 0.5);
             shimmer += 0.085 * smoothstep(0.42, 0.96, crawl);
@@ -86,7 +87,7 @@ void main(void) {
             float jitter = sin(virtPx.x * 0.047 + virtPx.y * 0.039) * 2.4 + cos(virtPx.x * 0.083 - virtPx.y * 0.051) * 1.5;
             float waveA = sin(uTime * 1.72 + virtPx.y * 0.19 + virtPx.x * 0.041 + jitter * 0.45);
             float waveB = sin(uTime * 1.18 - virtPx.y * 0.13 + virtPx.x * 0.073 - jitter * 0.35);
-            float wave = waveA * 0.62 + waveB * 0.38;
+            float wave = (waveA * 0.62 + waveB * 0.38) * uMotionScale;
             dispPx.x += floor(wave * 1.05 + 0.5);
 
             // Broken organic sunlit sparkle pockets (dual-frequency interference + pixel hash)
@@ -95,7 +96,7 @@ void main(void) {
             float interference = swell1 * 0.55 + swell2 * 0.45;
             float cellHash = fract(sin(dot(floor(virtPx / vec2(3.0, 2.0)), vec2(12.9898, 78.233))) * 43758.5453);
             float sparkle = step(0.76, interference) * step(0.42, fract(cellHash + floor(uTime * 3.5) * 0.17));
-            shimmer += sparkle * 0.072;
+            shimmer += sparkle * 0.072 * uMotionScale;
         }
     }
 
@@ -104,13 +105,13 @@ void main(void) {
         if (m.b <= 0.50) {
             // Moored wooden rowboat: crisp 1px vertical tide bobbing
             float boatPhase = floor(virtPx.x / 96.0) * 1.7;
-            float bob = sin(uTime * 2.05 + boatPhase);
+            float bob = sin(uTime * 2.05 + boatPhase) * uMotionScale;
             dispPx.y += floor(bob * 1.22 + 0.5);
         } else {
             // Hanging paper lantern: crisp 1px horizontal pendulum swing, cord-anchored at top
             float lw = clamp((m.b - 0.54) / 0.46, 0.0, 1.0);
             float lantId = floor(virtPx.x / 18.0) * 1.43 + floor(virtPx.y / 28.0) * 2.17;
-            float swing = sin(uTime * 2.25 + lantId + uGust * 0.85);
+            float swing = sin(uTime * 2.25 + lantId + uGust * 0.85) * uMotionScale;
             dispPx.x += floor(swing * lw * (1.05 + uGust * 0.65) + 0.5);
         }
     }
@@ -228,6 +229,7 @@ export class LivingWorldFilter extends Filter {
       uGust: { value: 0.25, type: "f32" },
       uWeatherBoost: { value: 1.15, type: "f32" },
       uSeason: { value: 0, type: "f32" },
+      uMotionScale: { value: 1.0, type: "f32" },
     });
 
     const glProgram = GlProgram.from({
@@ -256,12 +258,13 @@ export class LivingWorldFilter extends Filter {
     this.filterUniforms = filterUniforms;
   }
 
-  setAnimationState(elapsedSec: number, gust: number, weather: WeatherKind, season: SeasonId = "spring"): void {
+  setAnimationState(elapsedSec: number, gust: number, weather: WeatherKind, season: SeasonId = "spring", motionScale = 1.0): void {
     const u = this.filterUniforms.uniforms;
     u.uTime = elapsedSec;
     u.uGust = gust;
     u.uWeatherBoost = weatherBoostFor(weather);
     u.uSeason = seasonIndexFor(season);
+    u.uMotionScale = Math.max(0.05, Math.min(1.0, motionScale));
   }
 
   override apply(filterManager: FilterSystem, input: Texture, output: RenderSurface, clearMode: boolean): void {

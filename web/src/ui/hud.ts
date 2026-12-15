@@ -192,7 +192,7 @@ export class StudioHud {
         this.toast(`♪ Now playing: ${label}`);
       });
     });
-    this.guideBtn.addEventListener("click", () => this.modals.showStudioGuide());
+    this.guideBtn.addEventListener("click", () => this.openStudioGuide());
     this.mailBtn.addEventListener("click", () => {
       if (!this.currentMail) return;
       markMailRead(this.currentMail.day);
@@ -243,7 +243,7 @@ export class StudioHud {
       },
       openWorldMap: () => this.openWorldMap(),
       openStoryJournal: () => this.openStoryJournal(),
-      openGuide: () => this.modals.showStudioGuide(),
+      openGuide: () => this.openStudioGuide(),
       togglePhotoMode: (on) => this.togglePhotoMode(Boolean(on)),
       closeTopmost: () => {
         if (this.crt.isOpen()) this.crt.close();
@@ -884,6 +884,18 @@ export class StudioHud {
       openMidBuildSparkCard: (force) => this.openMidBuildSparkCard(force),
       toast: (msg) => this.toast(msg),
     };
+  }
+
+  private openStudioGuide(): void {
+    this.modals.showStudioGuide({
+      calmMotion: this.app.isCalmMotion(),
+      onToggleCalmMotion: () => {
+        const next = !this.app.isCalmMotion();
+        this.app.setCalmMotion(next);
+        this.toast(next ? "🌿 Calm Motion enabled (reduced shader sway & particles)" : "🌊 Living Motion restored");
+        return next;
+      },
+    });
   }
 
   private async handleEarlyAccess(productId: string): Promise<void> {

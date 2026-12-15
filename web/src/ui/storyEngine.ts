@@ -1605,3 +1605,54 @@ export const WORLD_BANTER_EXCHANGES: WorldBanterPair[] = [
     lineB: "Mei: Two red-bean—fuel for playtesting!",
   },
 ];
+
+export interface AwardBracket {
+  category: string;
+  playerScore: number;
+  meiScore: number;
+  kuroScore: number;
+  playerWins: boolean;
+}
+
+/**
+ * Scales the Golden Cartridge Awards category & rival nominee scores honestly around
+ * the player's actual critic score so a winning cartridge genuinely outscores its rivals
+ * and never contradicts a higher-scoring nominee!
+ */
+export function computeAwardBracket(rawScore: number): AwardBracket {
+  const score = Math.max(1, Math.min(10, Math.round(Number(rawScore) || 5)));
+  if (score >= 9) {
+    return {
+      category: "Golden Cartridge · Kamakura Game of the Year",
+      playerScore: score,
+      meiScore: 8,
+      kuroScore: 7,
+      playerWins: true,
+    };
+  }
+  if (score >= 7) {
+    return {
+      category: "Best Cozy Pixel Craft",
+      playerScore: score,
+      meiScore: score - 1,
+      kuroScore: Math.max(5, score - 2),
+      playerWins: true,
+    };
+  }
+  if (score >= 5) {
+    return {
+      category: "Kamakura Rising Indie Award",
+      playerScore: score,
+      meiScore: score - 1,
+      kuroScore: Math.max(3, score - 1),
+      playerWins: true,
+    };
+  }
+  return {
+    category: "Kamakura Indie Finalist",
+    playerScore: score,
+    meiScore: 7,
+    kuroScore: 6,
+    playerWins: false,
+  };
+}

@@ -2908,3 +2908,20 @@ html, body {
     flex-wrap: wrap;
   }
 }
+
+/* Phase 4: High-contrast keyboard focus rings & Calm Motion CSS dampening */
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+[tabindex]:focus-visible {
+  outline: 2.5px solid #e6a93a;
+  outline-offset: 2px;
+}
+
+.calm-motion *,
+.calm-motion *::before,
+.calm-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.08s !important;
+}

@@ -240,6 +240,7 @@ export class RetroCrtModal {
   private sparks: CrtSpark[] = [];
   private spawnTimer = 0.6;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
+  private lastFocused: HTMLElement | null = null;
 
   constructor(mount: HTMLElement, audio: StudioAudio, onPauseChange: (paused: boolean) => void) {
     this.audio = audio;
@@ -265,7 +266,11 @@ export class RetroCrtModal {
   }
 
   open(spec: CrtCartridgeSpec): void {
+    const prevFocus = document.activeElement instanceof HTMLElement && !this.overlay.contains(document.activeElement)
+      ? document.activeElement
+      : null;
     this.close();
+    this.lastFocused = prevFocus;
     this.onPauseChange(true);
     this.activeSpec = spec;
 
@@ -300,7 +305,7 @@ export class RetroCrtModal {
         : `<span class="badge amber">🧪 Live Playtest Build</span>`;
 
     this.overlay.innerHTML = `
-      <div class="crt-cabinet" id="crt-demo-modal" role="dialog" aria-label="16-Bit Retro CRT Playtest">
+      <div class="crt-cabinet" id="crt-demo-modal" role="dialog" aria-modal="true" aria-label="16-Bit Retro CRT Playtest">
         <div class="crt-top-bar">
           <div class="crt-cart-meta">
             <span class="box-art-wrap ${spec.score != null && isGoldBoxArt(spec.score) ? "gold-foil" : ""}">
@@ -371,6 +376,7 @@ export class RetroCrtModal {
     window.addEventListener("keydown", this.keyHandler);
 
     this.overlay.classList.add("open");
+    this.overlay.querySelector<HTMLButtonElement>("#btn-crt-action")?.focus({ preventScroll: true });
     this.audio.playUiClick();
     if (this.bgmOn) this.audio.startCrtChiptune(spec.topicId);
 
@@ -395,7 +401,12 @@ export class RetroCrtModal {
     this.canvas = null;
     this.ctx = null;
     this.activeSpec = null;
-    if (wasOpen) this.onPauseChange(false);
+    const restore = this.lastFocused;
+    this.lastFocused = null;
+    if (wasOpen) {
+      if (restore && restore.isConnected) restore.focus({ preventScroll: true });
+      this.onPauseChange(false);
+    }
   }
 
   /** Interactive 1-button jump / serve / dash action (Space / Click / Tap). */

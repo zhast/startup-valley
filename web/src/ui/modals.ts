@@ -28,6 +28,7 @@ import {
   CAREER_MILESTONES,
   CHAPTER_CATALOG,
   claimRegionalGift,
+  computeAwardBracket,
   computeStudioMotto,
   getActiveChapterProgress,
   getRumoredCombos,
@@ -77,6 +78,7 @@ export class StudioModals {
   private readonly audio: StudioAudio;
   private timers: number[] = [];
   private eqRafId: number | null = null;
+  private lastFocused: HTMLElement | null = null;
   private onPauseChange: (paused: boolean) => void;
 
   constructor(parent: HTMLElement, audio: StudioAudio, onPauseChange: (paused: boolean) => void) {
@@ -92,6 +94,30 @@ export class StudioModals {
     return this.overlay.classList.contains("open");
   }
 
+  private applyDialogAttrs(explicitLabel?: string): HTMLElement | null {
+    const card = this.overlay.querySelector<HTMLElement>(".modal-card");
+    if (card) {
+      const heading = card.querySelector("h3")?.textContent?.trim();
+      card.setAttribute("role", "dialog");
+      card.setAttribute("aria-modal", "true");
+      card.setAttribute("aria-label", explicitLabel || heading || "Studio Dialog");
+      card.setAttribute("tabindex", "-1");
+    }
+    return card;
+  }
+
+  private presentModal(explicitLabel?: string): void {
+    if (!this.overlay.classList.contains("open") && document.activeElement instanceof HTMLElement && !this.overlay.contains(document.activeElement)) {
+      this.lastFocused = document.activeElement;
+    }
+    const card = this.applyDialogAttrs(explicitLabel);
+    this.overlay.classList.add("open");
+    const focusTarget =
+      card?.querySelector<HTMLElement>("input:not([disabled]), button:not([disabled]):not(.drawer-close), select:not([disabled])") ??
+      card;
+    focusTarget?.focus({ preventScroll: true });
+  }
+
   close(): void {
     for (const t of this.timers) window.clearTimeout(t);
     this.timers = [];
@@ -99,8 +125,14 @@ export class StudioModals {
       window.cancelAnimationFrame(this.eqRafId);
       this.eqRafId = null;
     }
+    const wasOpen = this.overlay.classList.contains("open");
     this.overlay.classList.remove("open");
     this.overlay.innerHTML = "";
+    const restore = this.lastFocused;
+    this.lastFocused = null;
+    if (wasOpen && restore && restore.isConnected) {
+      restore.focus({ preventScroll: true });
+    }
     this.onPauseChange(false);
   }
 
@@ -188,7 +220,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
 
     const cards = [...this.overlay.querySelectorAll<HTMLElement>(".critic-card")];
     const drumrollEl = this.overlay.querySelector<HTMLElement>("#ceremony-drumroll")!;
@@ -285,7 +317,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     if (cashDelta > 0) this.audio.playCoin();
     else this.audio.playUiClick();
 
@@ -325,7 +357,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     const inp = this.overlay.querySelector<HTMLInputElement>("#inp-studio-name")!;
     this.overlay.querySelector("#btn-roll-studio")!.addEventListener("click", () => {
       this.audio.playUiClick();
@@ -366,7 +398,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     this.overlay.querySelector("#btn-mail-close")!.addEventListener("click", () => {
       this.audio.playUiClick();
@@ -610,7 +642,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     const chartCanvas = this.overlay.querySelector<HTMLCanvasElement>("#career-analytics-canvas");
     if (chartCanvas) {
@@ -746,7 +778,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     this.overlay.querySelector("#btn-map-close")!.addEventListener("click", () => {
       this.audio.playUiClick();
@@ -875,7 +907,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     this.overlay.querySelector("#btn-shop-close")!.addEventListener("click", () => {
       this.audio.playUiClick();
@@ -962,7 +994,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     this.overlay.querySelector("#btn-shrine-close")!.addEventListener("click", () => {
       this.audio.playUiClick();
@@ -1057,7 +1089,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     this.overlay.querySelector("#btn-expo-close")!.addEventListener("click", () => {
       this.audio.playUiClick();
@@ -1250,7 +1282,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
 
     const closeModal = () => {
@@ -1309,16 +1341,17 @@ export class StudioModals {
    * Zero-Friction Studio Guide & Controls Modal (? shortcut):
    * Clean keyboard/touch controls grid + 3-bullet "How to Hit 10/10" guide!
    */
-  showStudioGuide(): void {
+  showStudioGuide(opts?: { calmMotion?: boolean; onToggleCalmMotion?: () => boolean }): void {
     this.close();
     this.onPauseChange(true);
 
+    let calmOn = Boolean(opts?.calmMotion);
     const shortcuts: Array<[string, string]> = [
       ["WASD / Tap", "Walk Founder across the diorama"],
       ["Click / Tap", "Talk to neighbors, stations, sparkles & bugs"],
       ["Space", "Pause or resume the coastal day clock"],
       ["M", "Open Kamakura World Map (4 coastal scenes)"],
-      ["J", "Open Kamakura Studio Chronicle (Chapters 1–5)"],
+      ["J", "Open Kamakura Studio Chronicle (Chapters 1–7)"],
       ["1 – 4", "Open Projects, Team, Studio, or Board tab"],
       ["Z", "Toggle 1× Overview / 1.5× Cozy Close-Up"],
       ["P", "Photo Mode (clean hud-free postcard shot)"],
@@ -1349,6 +1382,17 @@ export class StudioModals {
             </div>
           </div>
 
+          <div class="section-label">🌿 Comfort & Accessibility (Reduced Motion)</div>
+          <div class="tomorrow-box" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div style="flex:1;min-width:200px">
+              <strong>Calm Motion Mode</strong>
+              <div class="card-sub" style="margin:2px 0 0">Gently softens wind sway, ocean shimmer, drifting petals, and icon bob while keeping every pixel crisp.</div>
+            </div>
+            <button type="button" class="action-btn compact ${calmOn ? "amber" : "soft"}" id="btn-toggle-calm-motion">
+              ${calmOn ? "🌿 Motion: Calm" : "🌊 Motion: Living"}
+            </button>
+          </div>
+
           <div class="section-label">⌨ Controls & Shortcuts (Desktop & Touch)</div>
           <div class="guide-shortcut-grid">
             ${shortcuts
@@ -1364,8 +1408,18 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
+    const calmBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-toggle-calm-motion");
+    if (calmBtn && opts?.onToggleCalmMotion) {
+      calmBtn.addEventListener("click", () => {
+        calmOn = opts.onToggleCalmMotion!();
+        calmBtn.textContent = calmOn ? "🌿 Motion: Calm" : "🌊 Motion: Living";
+        calmBtn.classList.toggle("amber", calmOn);
+        calmBtn.classList.toggle("soft", !calmOn);
+        this.audio.playUiClick();
+      });
+    }
     const closeFn = () => {
       this.audio.playUiClick();
       this.close();
@@ -1395,14 +1449,10 @@ export class StudioModals {
 
     const p = opts.product;
     const gameTitle = displayProductName(p);
-    const score = Math.max(5, Number(p?.review?.score ?? 8));
-    const category =
-      score >= 9
-        ? "Golden Cartridge · Game of the Year"
-        : score >= 7
-        ? "Best Kamakura Indie Craft"
-        : "Kamakura Rising Indie Award";
-    const playerWins = score >= 6;
+    const bracket = computeAwardBracket(Number(p?.review?.score ?? 7));
+    const score = bracket.playerScore;
+    const category = bracket.category;
+    const playerWins = bracket.playerWins;
 
     const playerArt = renderBoxArtDataUrl({
       productId: p?.id,
@@ -1416,13 +1466,13 @@ export class StudioModals {
       topicId: "dating",
       typeId: "software",
       title: "Kitsune Lantern Blade",
-      score: 8,
+      score: bracket.meiScore,
     });
     const kuroArt = renderBoxArtDataUrl({
       topicId: "crypto",
       typeId: "coaching",
       title: "Kurogane Protocol IX",
-      score: 7,
+      score: bracket.kuroScore,
     });
 
     const speakerId = opts.hiredIds.includes("creative")
@@ -1490,7 +1540,7 @@ export class StudioModals {
               </span>
               <div class="awards-nominee-studio">Kitsune Softworks (Mei)</div>
               <div class="awards-nominee-title">Kitsune Lantern Blade</div>
-              <div class="badge">★ 8/10</div>
+              <div class="badge">★ ${bracket.meiScore}/10</div>
             </div>
 
             <div class="awards-nominee-card" id="nominee-kurogane">
@@ -1499,7 +1549,7 @@ export class StudioModals {
               </span>
               <div class="awards-nominee-studio">Kurogane Corp Tokyo</div>
               <div class="awards-nominee-title">Kurogane Protocol IX</div>
-              <div class="badge">★ 7/10</div>
+              <div class="badge">★ ${bracket.kuroScore}/10</div>
             </div>
           </div>
 
@@ -1509,7 +1559,7 @@ export class StudioModals {
 
           <div class="awards-winner-reveal" id="awards-winner-reveal">
             <div class="awards-winner-banner">
-              🏆 ${playerWins ? `WINNER: "${gameTitle}" by ${opts.studioName}!` : `HONORABLE FINALIST: "${gameTitle}"!`}
+              🏆 ${playerWins ? `WINNER: "${gameTitle}" by ${opts.studioName}!` : `WINNER: "Kitsune Lantern Blade" · Finalist: "${gameTitle}"`}
             </div>
             <div class="shop-keeper-note" style="margin-top:8px">
               <img src="${staffPortrait(speakerId)}" alt="${staffName(speakerId)}" />
@@ -1529,7 +1579,7 @@ export class StudioModals {
       </div>
     `;
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playAwardDrumroll();
 
     let revealed = false;
@@ -1693,6 +1743,7 @@ export class StudioModals {
           <div class="modal-body">${bodyHtml}</div>
         </div>
       `;
+      this.applyDialogAttrs("48-Hour Enoshima Pier Game Jam");
 
       this.overlay.querySelector("#btn-jam-close")!.addEventListener("click", () => {
         this.audio.playUiClick();
@@ -1767,7 +1818,7 @@ export class StudioModals {
       }
     };
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     render();
   }
@@ -1979,6 +2030,7 @@ export class StudioModals {
         this.audio.playUiClick();
         this.close();
       });
+      this.applyDialogAttrs("Ren's Coastal Jukebox");
 
       this.overlay.querySelector("#btn-jukebox-music")!.addEventListener("click", () => {
         if (this.audio.isMuted()) this.audio.setMuted(false);
@@ -2050,7 +2102,7 @@ export class StudioModals {
       this.eqRafId = window.requestAnimationFrame(tick);
     };
 
-    this.overlay.classList.add("open");
+    this.presentModal();
     this.audio.playUiClick();
     renderJukebox();
   }

@@ -161,6 +161,7 @@ export class AmbientEffects {
   private catSpot: CatSpotSpec | null = null;
   private catVisible = false;
   private niboshiOwned = false;
+  private calmMotion = false;
   private projectActive = false;
 
   private elapsed = 0;
@@ -299,6 +300,14 @@ export class AmbientEffects {
 
   setNiboshiTreatsOwned(owned: boolean): void {
     this.niboshiOwned = owned;
+  }
+
+  setCalmMotion(on: boolean): void {
+    this.calmMotion = on;
+  }
+
+  isCalmMotion(): boolean {
+    return this.calmMotion;
   }
 
   setProjectActive(active: boolean): void {
@@ -788,7 +797,9 @@ export class AmbientEffects {
 
   update(dt: number, windGust = 0.25): void {
     if (!this.spec) return;
-    this.elapsed += dt;
+    const effDt = this.calmMotion ? dt * 0.48 : dt;
+    const effGust = this.calmMotion ? windGust * 0.35 : windGust;
+    this.elapsed += effDt;
     const cfg = MOOD_OVERLAY[this.mood];
     const rainBoost = this.weather === "rain" ? 1.35 : 1.0;
 
@@ -806,8 +817,8 @@ export class AmbientEffects {
         this.waterGfx.rect(Math.round(g.x) - 1, Math.round(g.y) - 1, 3, 1).fill({ color: 0xd6ecfa, alpha: 0.35 });
       }
     }
-    this.drawKoiAndRipples(dt);
-    this.drawCloudShadowsAndSunbeams(dt);
+    this.drawKoiAndRipples(effDt);
+    this.drawCloudShadowsAndSunbeams(effDt);
 
     // 2. FX layer: radial lantern glows + live monitors + multi-puff steam + Mikan micro-life + coastal birds + wind-synced petals/rain
     this.fxGfx.clear();
@@ -833,13 +844,13 @@ export class AmbientEffects {
     }
 
     this.drawMonitors(lanternStrength);
-    this.drawStudioCatMicroLife(dt);
+    this.drawStudioCatMicroLife(effDt);
 
     // Warmer multi-puff rising steam synced subtly with sea breeze
     for (const p of this.puffs) {
-      p.age = (p.age + dt) % p.life;
+      p.age = (p.age + effDt) % p.life;
       const t = p.age / p.life;
-      const breezePush = windGust * t * 4.5;
+      const breezePush = effGust * t * 4.5;
       const sx = Math.round(p.originX + Math.sin(t * 5.2 + p.drift) * 2.4 + breezePush);
       const sy = Math.round(p.originY - t * 16);
       const a = Math.sin(t * Math.PI) * 0.48;
@@ -849,12 +860,14 @@ export class AmbientEffects {
       }
     }
 
-    this.drawCoastalBirds(dt, windGust);
-    this.drawFestivalLanternsAndFireworks(dt, windGust);
+    this.drawCoastalBirds(effDt, effGust);
+    this.drawFestivalLanternsAndFireworks(effDt, effGust);
 
     // Warm pulsing Summer fireflies over grass, pines, pond & pier at golden hour / dusk
     if (this.season === "summer" && this.weather !== "rain" && (this.mood === "golden" || this.mood === "dusk")) {
-      for (const ff of this.fireflies) {
+      for (let i = 0; i < this.fireflies.length; i++) {
+        if (this.calmMotion && i % 2 === 1) continue;
+        const ff = this.fireflies[i];
         const pulse = Math.sin(this.elapsed * 2.6 + ff.phase) * 0.5 + 0.5;
         if (pulse < 0.16) continue;
         const fx = Math.round(ff.baseX + Math.sin(this.elapsed * ff.speed + ff.phase) * ff.rx);
@@ -865,26 +878,30 @@ export class AmbientEffects {
     }
 
     if (this.weather === "rain") {
-      for (const r of this.raindrops) {
-        r.x -= r.speed * (0.28 + windGust * 0.12) * dt;
-        r.y += r.speed * dt;
+      for (let i = 0; i < this.raindrops.length; i++) {
+        const r = this.raindrops[i];
+        r.x -= r.speed * (0.28 + effGust * 0.12) * effDt;
+        r.y += r.speed * effDt;
         if (r.y > this.height + 8 || r.x < -8) {
           r.x = (r.x + this.width + 64) % (this.width + 40);
           r.y = -8 - (r.len * 2);
         }
+        if (this.calmMotion && i % 2 === 1) continue;
         const rx = Math.round(r.x);
         const ry = Math.round(r.y);
         this.fxGfx.moveTo(rx, ry).lineTo(rx - 2, ry + r.len).stroke({ color: 0xd4eaf7, width: 1, alpha: 0.46 });
       }
     } else {
-      const gustAccel = 1.0 + windGust * 1.15;
-      for (const pt of this.petals) {
-        pt.x += (pt.vx * gustAccel + Math.sin(this.elapsed * 1.9 + pt.phase) * 4) * dt;
-        pt.y += (pt.vy + windGust * 1.8) * dt;
+      const gustAccel = 1.0 + effGust * 1.15;
+      for (let i = 0; i < this.petals.length; i++) {
+        const pt = this.petals[i];
+        pt.x += (pt.vx * gustAccel + Math.sin(this.elapsed * 1.9 + pt.phase) * 4) * effDt;
+        pt.y += (pt.vy + effGust * 1.8) * effDt;
         if (pt.x < -20 || pt.y > this.height + 20) {
           pt.x = this.width * 0.25 + ((pt.phase * 97 + this.elapsed * 13) % (this.width * 0.8));
           pt.y = -6;
         }
+        if (this.calmMotion && i % 2 === 1) continue;
         this.fxGfx.rect(Math.round(pt.x), Math.round(pt.y), 2, 2).fill({ color: pt.color, alpha: 0.88 });
       }
     }

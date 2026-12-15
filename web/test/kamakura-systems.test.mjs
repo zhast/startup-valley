@@ -27,7 +27,13 @@ class MemoryStorage {
 
 const memStorage = new MemoryStorage();
 globalThis.localStorage = memStorage;
-globalThis.window = { localStorage: memStorage };
+globalThis.window = {
+  localStorage: memStorage,
+  addEventListener() {},
+  removeEventListener() {},
+  setInterval() { return 1; },
+  clearInterval() {},
+};
 
 // Compile pure TS modules into a disposable temp dir with .mjs imports (zero extra packages).
 const WEB_SRC = resolve(import.meta.dirname, "../src");
@@ -51,6 +57,7 @@ function compileModule(relPath, outName, importRewrites = {}) {
 }
 
 const isoNavUrl = compileModule("engine/isoNav.ts", "isoNav.mjs");
+const audioUrl = compileModule("engine/audio.ts", "audio.mjs");
 const backupCodecUrl = compileModule("ui/backupCodec.ts", "backupCodec.mjs");
 const storyEngineUrl = compileModule("ui/storyEngine.ts", "storyEngine.mjs", {
   "./japaneseTheme": "./japaneseTheme.mjs",
@@ -60,6 +67,7 @@ const japaneseThemeUrl = compileModule("ui/japaneseTheme.ts", "japaneseTheme.mjs
 });
 
 const isoNav = await import(isoNavUrl);
+const audioMod = await import(audioUrl);
 const backupCodec = await import(backupCodecUrl);
 const storyEngine = await import(storyEngineUrl);
 const japaneseTheme = await import(japaneseThemeUrl);
@@ -360,4 +368,49 @@ test("backupCodec: strictly rejects malformed, corrupted, or wrong-schema payloa
       ),
     /corrupted/i,
   );
+});
+
+// ============================================================================
+// 5. Phase 3 & 4 — Awards Score Honesty & Ren's Coastal Jukebox
+// ============================================================================
+test("storyEngine: computeAwardBracket guarantees honest nominee scores & category tiers across 1..10", () => {
+  for (let s = 1; s <= 10; s++) {
+    const b = storyEngine.computeAwardBracket(s);
+    assert.equal(b.playerScore, s);
+    if (b.playerWins) {
+      assert.ok(b.playerScore > b.meiScore, `Score ${s} won but did not beat Mei (${b.meiScore})`);
+      assert.ok(b.playerScore > b.kuroScore, `Score ${s} won but did not beat Kurogane (${b.kuroScore})`);
+    } else {
+      assert.ok(b.meiScore > b.playerScore, `Score ${s} lost but Mei (${b.meiScore}) was not higher`);
+    }
+  }
+  assert.match(storyEngine.computeAwardBracket(5).category, /Rising Indie/i);
+  assert.match(storyEngine.computeAwardBracket(7).category, /Cozy Pixel Craft/i);
+  assert.match(storyEngine.computeAwardBracket(9).category, /Game of the Year/i);
+  assert.equal(storyEngine.computeAwardBracket(4).playerWins, false);
+});
+
+test("audio: Ren's Coastal Jukebox exposes 6 coastal tracks + Auto, toggles Music/SFX, and outputs 8 EQ bars", () => {
+  memStorage.clear();
+  assert.equal(audioMod.JUKEBOX_TRACKS.length, 7);
+  const a = new audioMod.StudioAudio();
+  assert.equal(a.getJukeboxTrack(), "auto");
+  a.setScene("shrine");
+  assert.equal(a.getEffectiveTrackId(), "shrine");
+
+  a.setJukeboxTrack("lofi_rain");
+  assert.equal(a.getJukeboxTrack(), "lofi_rain");
+  assert.equal(a.getEffectiveTrackMeta().title, "Rainy Shoji Lo-Fi");
+
+  a.setJukeboxTrack("midnight_boss");
+  assert.equal(a.getEffectiveTrackMeta().title, "Midnight Pixel Boss");
+
+  const eq = a.getEqLevels(1.25);
+  assert.equal(eq.length, 8);
+  assert.ok(eq.every((v) => v >= 0 && v <= 1));
+
+  a.setMusicEnabled(false);
+  assert.equal(a.isMusicEnabled(), false);
+  a.setSfxEnabled(false);
+  assert.equal(a.isSfxEnabled(), false);
 });

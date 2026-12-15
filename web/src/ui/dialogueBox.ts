@@ -42,6 +42,7 @@ export class PortraitDialogueBox {
   private onBeatStartCb?: (beat: CutsceneBeat) => void;
   private getHeartsFn?: (charId: string) => number;
   private defaultHearts = 0;
+  private lastFocused: HTMLElement | null = null;
 
   constructor(parent: HTMLElement, audio: StudioAudio, onClose?: () => void) {
     this.audio = audio;
@@ -49,11 +50,43 @@ export class PortraitDialogueBox {
     this.host = document.createElement("div");
     this.host.className = "dialogue-backdrop";
     this.host.id = "portrait-dialogue";
+    this.host.setAttribute("role", "dialog");
+    this.host.setAttribute("aria-modal", "true");
+    this.host.setAttribute("aria-label", "Character Dialogue");
     parent.appendChild(this.host);
 
     window.addEventListener("keydown", (e) => {
-      if (this.opened && e.key === "Escape") {
+      if (!this.opened) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
         this.close();
+        return;
+      }
+      if (e.key === "Enter" || e.key === " ") {
+        const active = document.activeElement as HTMLElement | null;
+        // Let focused buttons handle their own Enter/Space click natively, except when typewriter is still typing
+        if (this.shownChars < this.fullText.length) {
+          e.preventDefault();
+          const textEl = this.host.querySelector<HTMLElement>("#dialogue-text");
+          this.stopTyping();
+          this.shownChars = this.fullText.length;
+          if (textEl) textEl.textContent = this.fullText;
+          return;
+        }
+        if (active && this.host.contains(active) && active.tagName === "BUTTON") {
+          return;
+        }
+        const nextBtn = this.host.querySelector<HTMLButtonElement>("#btn-dialogue-next");
+        if (nextBtn) {
+          e.preventDefault();
+          nextBtn.click();
+          return;
+        }
+        const actionBtns = this.host.querySelectorAll<HTMLButtonElement>("#dialogue-actions button");
+        if (actionBtns.length === 1) {
+          e.preventDefault();
+          actionBtns[0].click();
+        }
       }
     });
   }
@@ -64,6 +97,9 @@ export class PortraitDialogueBox {
 
   open(payload: DialoguePayload): void {
     this.stopTyping();
+    if (!this.opened && document.activeElement instanceof HTMLElement && !this.host.contains(document.activeElement)) {
+      this.lastFocused = document.activeElement;
+    }
     this.opened = true;
     this.defaultHearts = payload.hearts;
     this.getHeartsFn = payload.getHearts;
@@ -206,6 +242,7 @@ export class PortraitDialogueBox {
         this.startCurrentBeat();
       });
       actionsEl.appendChild(nextBtn);
+      nextBtn.focus({ preventScroll: true });
     } else {
       for (const act of this.finalActions) {
         const btn = document.createElement("button");
@@ -218,6 +255,8 @@ export class PortraitDialogueBox {
         });
         actionsEl.appendChild(btn);
       }
+      const firstBtn = actionsEl.querySelector<HTMLButtonElement>("button");
+      firstBtn?.focus({ preventScroll: true });
     }
 
     this.timer = window.setInterval(() => {
@@ -237,6 +276,11 @@ export class PortraitDialogueBox {
     this.stopTyping();
     this.opened = false;
     this.host.classList.remove("open");
+    const restore = this.lastFocused;
+    this.lastFocused = null;
+    if (restore && restore.isConnected) {
+      restore.focus({ preventScroll: true });
+    }
     this.onCloseCb?.();
   }
 
