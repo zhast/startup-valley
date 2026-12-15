@@ -28,7 +28,10 @@ import {
   CHAPTER_CATALOG,
   computeStudioMotto,
   getActiveChapterProgress,
+  getRumoredCombos,
+  KAMAKURA_FIELD_NOTES,
   loadStoryState,
+  setNiboshiTreatsOwned,
   type ChapterNum,
   type CutsceneBeat,
   type StoryRuntimeContext,
@@ -366,11 +369,13 @@ export class StudioModals {
     const bestGame = history.reduce<any | null>((best, p) => (!best || (p.review?.score ?? 0) > (best.review?.score ?? 0) ? p : best), null);
     const keepsakes = getUnlockedKeepsakes();
 
-    // Build strictly discovery-based 10x6 Combo Matrix from shipped history
+    // Build discovery-based 10x6 Combo Matrix from shipped history + Field Note 💡 Rumors!
     const discMap = new Map<string, string>();
     for (const p of history) {
       if (p.fit) discMap.set(`${p.topicId}:${p.typeId}`, String(p.fit));
     }
+    const rumoredSet = getRumoredCombos();
+    const activeRumors = [...rumoredSet].filter((k) => !discMap.has(k));
     const topicIds = Object.keys(TOPIC_THEME);
     const typeIds = Object.keys(TYPE_THEME);
     const fitSym: Record<string, { txt: string; cls: string }> = {
@@ -410,9 +415,16 @@ export class StudioModals {
       .map((tid) => {
         const cells = typeIds
           .map((gid) => {
-            const fit = discMap.get(`${tid}:${gid}`);
-            const cell = fit ? fitSym[fit] ?? { txt: "?", cls: "combo-cell-unk" } : { txt: "?", cls: "combo-cell-unk" };
-            return `<td class="${cell.cls}" title="${topicName(tid)} × ${typeName(gid)}: ${fit || "Undiscovered"}">${cell.txt}</td>`;
+            const pairKey = `${tid}:${gid}`;
+            const fit = discMap.get(pairKey);
+            const isRumored = !fit && rumoredSet.has(pairKey);
+            const cell = fit
+              ? fitSym[fit] ?? { txt: "?", cls: "combo-cell-unk" }
+              : isRumored
+              ? { txt: "💡", cls: "combo-cell-rumor" }
+              : { txt: "?", cls: "combo-cell-unk" };
+            const titleTxt = fit ? fit : isRumored ? "Rumored Great Fit! (Kamakura Field Note)" : "Undiscovered";
+            return `<td class="${cell.cls}" title="${topicName(tid)} × ${typeName(gid)}: ${titleTxt}">${cell.txt}</td>`;
           })
           .join("");
         return `<tr><td class="row-hdr">${topicName(tid)}</td>${cells}</tr>`;
@@ -440,7 +452,7 @@ export class StudioModals {
                  <div class="btn-row-wrap">${keepsakes.map((k) => `<span class="keepsake-chip">♥ ${k}</span>`).join("")}</div>`
               : ""
           }
-          <div class="section-label">10 × 6 Combo Discovery Matrix (${discMap.size} / 60 Found · ★ Great · ○ Good · △ Okay · × Tough)</div>
+          <div class="section-label">10 × 6 Combo Discovery Matrix (${discMap.size} / 60 Found${activeRumors.length ? ` · ${activeRumors.length} 💡 Rumored` : ""} · ★ Great · 💡 Rumor · ○ Good · △ Okay · × Tough)</div>
           <div style="overflow-x:auto">
             <table class="combo-matrix" id="combo-matrix-table">
               <thead>
@@ -569,12 +581,18 @@ export class StudioModals {
     });
   }
 
-  showGameShop(studioName: string, tycoon: any, onOpenResearch: () => void): void {
+  showGameShop(
+    studioName: string,
+    tycoon: any,
+    onOpenResearch: () => void,
+    onBuyNiboshi?: () => void,
+  ): void {
     this.close();
     this.onPauseChange(true);
 
     const history: any[] = tycoon?.history ?? [];
     const rival = tycoon?.rival;
+    const niboshiOwned = loadStoryState().niboshiTreatsOwned;
     const shelfHtml =
       history.length === 0
         ? `<div class="card-sub">Aoi kept the front velvet stand warm for ${studioName}'s very first boxed release! Ship a game to see its pixel cartridge displayed here.</div>`
@@ -629,6 +647,19 @@ export class StudioModals {
               ? `<div class="tomorrow-box"><div><strong>Rival Shelf Watch:</strong> ${rivalName(rival.shop)} is promoting a <strong>${topicName(rival.topicId)}</strong> title this season (-10% demand if launched head-to-head).</div></div>`
               : ""
           }
+          <div class="tomorrow-box" style="display:block">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+              <div>
+                <strong>🐟 Mikan's Dried Niboshi Treats (Kamakura Counter Gift)</strong>
+                <div class="card-sub" style="margin:2px 0 0">
+                  ${niboshiOwned ? "Mikan is happily nibbling crispy coastal niboshi back at the studio! ♥" : "Crispy Kamakura anchovy treats from behind Aoi's counter—makes Mikan greet you with joyful pixel hearts!"}
+                </div>
+              </div>
+              <button class="action-btn compact ${niboshiOwned ? "soft" : "amber"}" id="btn-get-niboshi" ${niboshiOwned ? "disabled" : ""}>
+                ${niboshiOwned ? "✓ Niboshi in Studio" : "Pick Up for Mikan 🐟"}
+              </button>
+            </div>
+          </div>
           <div class="btn-grid-2">
             <button class="action-btn amber" id="btn-shop-research">Browse Research Lab (Board)</button>
             <button class="action-btn soft" id="btn-shop-done">Step Back Outside</button>
@@ -646,6 +677,12 @@ export class StudioModals {
     this.overlay.querySelector("#btn-shop-done")!.addEventListener("click", () => {
       this.audio.playUiClick();
       this.close();
+    });
+    this.overlay.querySelector("#btn-get-niboshi")!.addEventListener("click", () => {
+      setNiboshiTreatsOwned(true);
+      this.audio.playPurr();
+      this.close();
+      onBuyNiboshi?.();
     });
     this.overlay.querySelector("#btn-shop-research")!.addEventListener("click", () => {
       this.audio.playUiClick();
@@ -917,7 +954,7 @@ export class StudioModals {
               : `<div class="card-sub" style="margin-bottom:4px"><strong>Next Narrative Milestone:</strong> ${active.shortGoal}</div>`
           }
 
-          <div class="section-label">5-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / 5 Chapters)</div>
+          <div class="section-label">5-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / 5 Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes)</div>
           <div class="journal-chapters-list">${chaptersHtml}</div>
 
           <div class="section-label">Key Story Decisions (${storyState.decisions.length})</div>

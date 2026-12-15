@@ -42,9 +42,12 @@ import {
   computeStudioMotto,
   evaluatePendingChapter,
   getActiveChapterProgress,
+  getDiscoveredFieldNotes,
   getRumoredCombos,
+  KAMAKURA_FIELD_NOTES,
   loadStoryState,
   markChapterSeen,
+  recordFieldNoteDiscovery,
   recordStoryFlag,
   type ChapterNum,
   type CutsceneBeat,
@@ -840,7 +843,49 @@ export class StudioHud {
 
   openGameShop(): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
-    this.modals.showGameShop(this.studioName, tycoon, () => this.openDrawer("story"));
+    this.modals.showGameShop(
+      this.studioName,
+      tycoon,
+      () => this.openDrawer("story"),
+      () => {
+        this.app.setNiboshiTreatsOwned(true);
+        this.toast("🐟 Picked up Dried Niboshi Treats for Mikan! She'll greet you with extra hearts at the studio!");
+      },
+    );
+  }
+
+  /**
+   * Records a discovered Kamakura Inspiration Field Note and unlocks one authentic `great`
+   * Theme × Genre Combo Rumor (💡) read directly from authoritative `tycoon.fits`!
+   */
+  discoverFieldNote(noteId: string): { noteTitle: string; comboKey: string | null; count: number } | null {
+    const spec = KAMAKURA_FIELD_NOTES.find((n) => n.id === noteId);
+    if (!spec) return null;
+
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const history: any[] = tycoon.history ?? [];
+    const shippedKeys = new Set(history.map((p: any) => `${p.topicId}:${p.typeId}`));
+    const alreadyRumored = getRumoredCombos();
+
+    // Read genuine `great` Theme x Genre pairs from authoritative harness `tycoon.fits`!
+    const greatFits: any[] = (tycoon.fits ?? []).filter((f: any) => f.fit === "great");
+    const candidate =
+      greatFits.find((f) => {
+        const k = `${f.topicId}:${f.typeId}`;
+        return !shippedKeys.has(k) && !alreadyRumored.has(k);
+      }) ?? greatFits[0] ?? null;
+    const comboKey = candidate ? `${candidate.topicId}:${candidate.typeId}` : null;
+
+    const { state } = recordFieldNoteDiscovery(spec.id, comboKey);
+    this.app.audio.playBubble("art");
+    this.app.refreshFieldNotes(getDiscoveredFieldNotes());
+    if (this.drawerOpen) this.renderDrawer();
+
+    const hintMsg = candidate
+      ? ` — 💡 Combo Rumor: ${topicName(candidate.topicId)} × ${typeName(candidate.typeId)}!`
+      : "";
+    this.toast(`✦ Field Note (${state.discoveredFieldNotes.length}/12): "${spec.caption}"${hintMsg}`);
+    return { noteTitle: spec.title, comboKey, count: state.discoveredFieldNotes.length };
   }
 
   openShrineModal(): void {

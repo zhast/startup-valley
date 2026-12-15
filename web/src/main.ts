@@ -101,6 +101,9 @@ async function boot(): Promise<void> {
     onPortalTravel: (targetScene) => {
       void hud.travelToScene(targetScene);
     },
+    onFieldNoteClick: (note) => {
+      hud.discoverFieldNote(note.id);
+    },
   });
 
   hud = new StudioHud(hudMount, app, worker);

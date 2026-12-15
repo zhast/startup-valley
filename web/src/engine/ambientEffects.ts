@@ -150,6 +150,7 @@ export class AmbientEffects {
   private studioTier: 1 | 2 = 1;
   private catSpot: CatSpotSpec | null = null;
   private catVisible = false;
+  private niboshiOwned = false;
   private projectActive = false;
 
   private elapsed = 0;
@@ -268,6 +269,10 @@ export class AmbientEffects {
 
   setCatVisible(visible: boolean): void {
     this.catVisible = visible;
+  }
+
+  setNiboshiTreatsOwned(owned: boolean): void {
+    this.niboshiOwned = owned;
   }
 
   setProjectActive(active: boolean): void {
@@ -738,6 +743,16 @@ export class AmbientEffects {
       const ty = cy + 8 - flick;
       this.fxGfx.rect(tx, ty, 3, 1).fill({ color: 0xe38f3d, alpha: 0.9 });
       this.fxGfx.rect(tx + 2, ty - 1, 1, 1).fill({ color: 0xf7cf86, alpha: 0.85 });
+    }
+
+    // Mikan's Dried Niboshi Treat perk: happy little ginger bounce & floating heart glow!
+    if (this.niboshiOwned) {
+      const heartPulse = (this.elapsed * 0.55) % 1.0;
+      if (heartPulse < 0.48) {
+        const hy = cy - 6 - Math.round(heartPulse * 14);
+        const hx = cx - 7 + Math.round(Math.sin(this.elapsed * 3.0) * 2);
+        this.drawPixelHeart(this.fxGfx, hx, hy, 0xf28b9f, 0.72 * (1 - heartPulse * 1.4));
+      }
     }
   }
 

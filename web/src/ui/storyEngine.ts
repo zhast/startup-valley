@@ -900,6 +900,122 @@ export const BESPOKE_HEART_SCENES: Record<string, Record<2 | 4, HeartCutsceneDef
 };
 
 // ---------------------------------------------------------------------------
+// 12 Discoverable Kamakura Inspiration Field Notes (Across All 5 Dioramas!)
+// ---------------------------------------------------------------------------
+export interface FieldNoteSpec {
+  id: string;
+  dioramaId: string;
+  x: number;
+  y: number;
+  title: string;
+  caption: string;
+}
+
+export const KAMAKURA_FIELD_NOTES: FieldNoteSpec[] = [
+  // Tier 1 Seaside Studio (2)
+  {
+    id: "fn_studio_boat",
+    dioramaId: "tier1-seaside-studio",
+    x: 278,
+    y: 44,
+    title: "Tide-Rocked Rowboat",
+    caption: "Watching the moored wooden rowboat rock gently against Kamakura's turquoise surf.",
+  },
+  {
+    id: "fn_studio_bonsai",
+    dioramaId: "tier1-seaside-studio",
+    x: 598,
+    y: 162,
+    title: "Veranda Pine Bonsai",
+    caption: "Studying the twisted coastal pine bonsai catching warm sea breeze beside the corkboard.",
+  },
+  // Tier 2 Studio Loft (2)
+  {
+    id: "fn_loft_pier",
+    dioramaId: "tier2-studio-loft",
+    x: 126,
+    y: 92,
+    title: "Cedar Pier Ripples",
+    caption: "Listening to turquoise ripples echoing beneath the weathered cedar pier of the Ocean Loft.",
+  },
+  {
+    id: "fn_loft_maple",
+    dioramaId: "tier2-studio-loft",
+    x: 426,
+    y: 256,
+    title: "Golden Autumn Maple",
+    caption: "Catching amber maple leaves drifting past the open shoji doors into the sketchbooks.",
+  },
+  // Kamakura Coastal Lane (3)
+  {
+    id: "fn_town_noren",
+    dioramaId: "kamakura-town",
+    x: 324,
+    y: 112,
+    title: "Aoi's Swaying Noren",
+    caption: "Browsing vintage pixel cartridge sleeves beneath Aoi's swaying crimson-and-teal noren curtain.",
+  },
+  {
+    id: "fn_town_coffee",
+    dioramaId: "kamakura-town",
+    x: 176,
+    y: 148,
+    title: "Haru's Roast Steam",
+    caption: "Catching the cozy aroma of Kamakura dark roast rising under the striped coffee awning.",
+  },
+  {
+    id: "fn_town_pier",
+    dioramaId: "kamakura-town",
+    x: 186,
+    y: 266,
+    title: "Harbor Gulls on the Pier",
+    caption: "Sketching coastal gulls wheeling past the weathered wooden pier pilings at low tide.",
+  },
+  // Bamboo Hill Shrine (3)
+  {
+    id: "fn_shrine_torii",
+    dioramaId: "kamakura-shrine",
+    x: 226,
+    y: 126,
+    title: "Golden-Hour Torii",
+    caption: "Sketching the vermilion torii framing Kamakura Bay in warm afternoon sun.",
+  },
+  {
+    id: "fn_shrine_koi",
+    dioramaId: "kamakura-shrine",
+    x: 438,
+    y: 248,
+    title: "Bridge Over Calico Koi",
+    caption: "Spotting bright calico koi weaving gracefully beneath the arched cedar bridge.",
+  },
+  {
+    id: "fn_shrine_bamboo",
+    dioramaId: "kamakura-shrine",
+    x: 472,
+    y: 48,
+    title: "Whispering Bamboo Grove",
+    caption: "Listening to sea gusts swaying the high Bamboo Hill culms in steady 3/4 rhythm.",
+  },
+  // Enoshima Expo Pier (2)
+  {
+    id: "fn_expo_banner",
+    dioramaId: "enoshima-expo",
+    x: 358,
+    y: 136,
+    title: "Expo Nobori Banner",
+    caption: "Sketching the fluttering teal festival banner beside the glowing Enoshima CRT booths.",
+  },
+  {
+    id: "fn_expo_stage",
+    dioramaId: "enoshima-expo",
+    x: 318,
+    y: 236,
+    title: "Harbor Chiptune Riff",
+    caption: "Catching Ren's sunset 16-bit synth hook echoing across the lantern-lit pier.",
+  },
+];
+
+// ---------------------------------------------------------------------------
 // Ambient 2-Beat Character-to-Character World Banter Exchanges
 // ---------------------------------------------------------------------------
 export interface WorldBanterPair {

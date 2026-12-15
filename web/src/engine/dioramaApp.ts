@@ -6,7 +6,13 @@ import { loadDiorama, type LoadedDiorama } from "./dioramaLoader";
 import { clampToWalkable, findWalkPath } from "./isoNav";
 import { computeWindGust } from "./livingWorldFilter";
 import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
-import { WORLD_BANTER_EXCHANGES } from "../ui/storyEngine";
+import {
+  getDiscoveredFieldNotes,
+  KAMAKURA_FIELD_NOTES,
+  loadStoryState,
+  WORLD_BANTER_EXCHANGES,
+  type FieldNoteSpec,
+} from "../ui/storyEngine";
 import type { DioramaManifest, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
 export const VIRTUAL_W = 640;
@@ -24,6 +30,7 @@ export interface DioramaCallbacks {
   onBugSwat?: () => void;
   onVisitorClick?: (visitorId: string) => void;
   onPortalTravel?: (targetScene: SceneId) => void;
+  onFieldNoteClick?: (note: FieldNoteSpec) => void;
 }
 
 interface WalkOffPortal {
@@ -58,6 +65,8 @@ export class DioramaApp {
   private readonly ambient = new AmbientEffects();
   private readonly bubbles = new TycoonBubbles();
   private readonly interactiveFxLayer = new Container();
+  private readonly fieldNoteLayer = new Container();
+  private readonly deskBugLayer = new Container();
   private readonly barkLayer = new Container();
 
   private loaded: LoadedDiorama | null = null;
@@ -72,6 +81,9 @@ export class DioramaApp {
   private studioTier: 1 | 2 = 1;
   private sparkTimer = 0;
   private activeSparkNode: Container | null = null;
+  private fieldNoteNodes: Array<{ spec: FieldNoteSpec; node: Container; diamond: Graphics; phase: number }> = [];
+  private deskBugNodes: Array<{ node: Container; baseX: number; baseY: number; phase: number }> = [];
+  private bugSwatCombo = 0;
   private keys = new Set<string>();
 
   private camX = VIRTUAL_W / 2;
@@ -182,6 +194,9 @@ export class DioramaApp {
     this.barkLayer.eventMode = "none";
     this.ambient.moodOverlay.eventMode = "none";
     this.interactiveFxLayer.eventMode = "passive";
+    this.fieldNoteLayer.eventMode = "passive";
+    this.deskBugLayer.eventMode = "passive";
+    this.interactiveFxLayer.addChild(this.fieldNoteLayer, this.deskBugLayer);
 
     this.cameraRoot.addChild(
       this.worldLayer,
@@ -259,6 +274,7 @@ export class DioramaApp {
     this.barkLayer.removeChildren();
     this.clearInteractiveSpark();
     this.clearPortalPrompt();
+    this.clearDeskBugs();
     this.pendingBanterReply = null;
     this.banterTimer = 10;
     this.portalCooldownSec = 1.4;
@@ -346,8 +362,154 @@ export class DioramaApp {
       await this.syncHiredEmployees([...this.hiredIds]);
       this.setOwnedUpgradeIds([...this.ownedUpgradeIds]);
       this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan);
+      this.ambient.setNiboshiTreatsOwned(loadStoryState().niboshiTreatsOwned);
     }
+    this.refreshFieldNotes(getDiscoveredFieldNotes());
     return loaded.manifest;
+  }
+
+  setNiboshiTreatsOwned(owned: boolean): void {
+    this.ambient.setNiboshiTreatsOwned(owned);
+    if (owned && this.currentScene === "studio" && this.loaded?.manifest.catSpot) {
+      this.ambient.triggerCatHeartBurst();
+      const cs = this.loaded.manifest.catSpot;
+      this.bubbles.spawn(cs.x + cs.w * 0.5, cs.y - 4, "heart", "🐟 Niboshi ♥", true);
+    }
+  }
+
+  /** Renders subtle glinting golden pixel sparkles for undiscovered Kamakura Field Notes in this diorama. */
+  refreshFieldNotes(discoveredIds: Set<string>): void {
+    this.fieldNoteLayer.removeChildren();
+    this.fieldNoteNodes = [];
+    if (!this.loaded) return;
+    const slug = this.loaded.manifest.id;
+    const notes = KAMAKURA_FIELD_NOTES.filter((n) => n.dioramaId === slug && !discoveredIds.has(n.id));
+    for (let i = 0; i < notes.length; i++) {
+      const spec = notes[i];
+      const node = new Container();
+      node.x = Math.round(spec.x);
+      node.y = Math.round(spec.y);
+
+      const diamond = new Graphics();
+      // Crisp 1px nearest-neighbor glinting 4-point golden star sparkle
+      diamond
+        .rect(0, -3, 1, 7)
+        .rect(-3, 0, 7, 1)
+        .rect(-1, -1, 3, 3)
+        .fill({ color: 0xffdf7a, alpha: 0.96 });
+      diamond.rect(0, 0, 1, 1).fill({ color: 0xffffff, alpha: 1.0 });
+
+      const tip = new Container();
+      const tipTxt = new Text({
+        text: `✦ ${spec.title}`,
+        style: new TextStyle({
+          fontFamily: '"Courier New", monospace',
+          fontSize: 7,
+          fontWeight: "bold",
+          fill: 0xfff8eb,
+        }),
+      });
+      tipTxt.resolution = 2;
+      const tw = Math.ceil(tipTxt.width) + 10;
+      const tipBg = new Graphics();
+      tipBg.roundRect(-tw / 2, -18, tw, 11, 2).fill({ color: 0x2b1c12, alpha: 0.94 }).stroke({ color: 0xf2c94c, width: 1 });
+      tipTxt.x = Math.round(-tipTxt.width / 2);
+      tipTxt.y = -17;
+      tip.addChild(tipBg, tipTxt);
+      tip.visible = false;
+
+      node.addChild(diamond, tip);
+      node.eventMode = "static";
+      node.cursor = "pointer";
+      node.hitArea = new Rectangle(-10, -10, 20, 20);
+      node.on("pointerover", () => {
+        tip.visible = true;
+        diamond.scale.set(1.25);
+      });
+      node.on("pointerout", () => {
+        tip.visible = false;
+        diamond.scale.set(1.0);
+      });
+      node.on("pointerdown", (ev) => {
+        ev.stopPropagation();
+        this.bubbles.spawn(spec.x, spec.y - 8, "art", "✦ Field Note!", true);
+        this.callbacks.onFieldNoteClick?.(spec);
+      });
+
+      this.fieldNoteLayer.addChild(node);
+      this.fieldNoteNodes.push({ spec, node, diamond, phase: i * 1.4 });
+    }
+  }
+
+  getActiveFieldNoteIds(): string[] {
+    return this.fieldNoteNodes.map((n) => n.spec.id);
+  }
+
+  private clearDeskBugs(): void {
+    this.deskBugLayer.removeChildren();
+    this.deskBugNodes = [];
+  }
+
+  private syncDeskBugs(): void {
+    this.clearDeskBugs();
+    if (this.currentScene !== "studio" || !this.activeProjectWorking || this.activeBugsCount <= 0) return;
+    const spots: Array<[number, number]> =
+      this.studioTier === 2
+        ? [
+            [292, 134],
+            [344, 114],
+            [396, 94],
+          ]
+        : [
+            [356, 152],
+            [418, 122],
+            [384, 168],
+          ];
+    const count = Math.min(3, this.activeBugsCount);
+    for (let i = 0; i < count; i++) {
+      const [bx, by] = spots[i];
+      const node = new Container();
+      node.x = bx;
+      node.y = by;
+      const g = new Graphics();
+      // Cute 7x6 pixel studio beetle (dark carapace, crimson shell, twin antennae)
+      g.rect(-2, -3, 1, 1).rect(1, -3, 1, 1).fill({ color: 0x261412 });
+      g.rect(-2, -2, 4, 4).fill({ color: 0xb83232 });
+      g.rect(-1, -1, 2, 2).fill({ color: 0xf26444 });
+      g.rect(-3, -1, 1, 1).rect(2, -1, 1, 1).rect(-3, 1, 1, 1).rect(2, 1, 1, 1).fill({ color: 0x261412 });
+      node.addChild(g);
+      node.eventMode = "static";
+      node.cursor = "pointer";
+      node.hitArea = new Rectangle(-9, -9, 18, 18);
+      node.on("pointerdown", (ev) => {
+        ev.stopPropagation();
+        this.swatDeskBugNode(node);
+      });
+      this.deskBugLayer.addChild(node);
+      this.deskBugNodes.push({ node, baseX: bx, baseY: by, phase: i * 1.9 });
+    }
+  }
+
+  private swatDeskBugNode(target: Container): void {
+    const idx = this.deskBugNodes.findIndex((b) => b.node === target);
+    if (idx < 0) return;
+    const { baseX, baseY } = this.deskBugNodes[idx];
+    this.deskBugNodes.splice(idx, 1);
+    this.deskBugLayer.removeChild(target);
+    target.destroy({ children: true });
+    this.audio.playBugSplat(this.bugSwatCombo++);
+    this.bubbles.spawn(baseX, baseY - 6, "code", "Swatted! 🐞", true);
+    this.callbacks.onBugSwat?.();
+  }
+
+  getActiveDeskBugCount(): number {
+    return this.deskBugNodes.length;
+  }
+
+  swatFirstDeskBug(): boolean {
+    if (this.deskBugNodes.length === 0) return false;
+    this.swatDeskBugNode(this.deskBugNodes[0].node);
+    return true;
   }
 
   async syncHiredEmployees(ids: string[]): Promise<void> {
@@ -427,6 +589,7 @@ export class DioramaApp {
     this.activeDayPlan = dayPlan || "even";
     this.ambient.setProjectActive(active);
     this.applyEmployeeCues();
+    this.syncDeskBugs();
 
     // Seat Founder at studio workstation when a build begins (user can still move freely!)
     if (justStarted && this.founder && this.loaded?.manifest.founderSeat && this.currentPhase !== "lunch") {
@@ -1261,6 +1424,17 @@ export class DioramaApp {
     this.windGust = computeWindGust(this.worldAnimTime, this.ambient.getWeather());
     this.loaded.livingFilter?.setAnimationState(this.worldAnimTime, this.windGust, this.ambient.getWeather());
     this.audio.setWindGust(this.windGust);
+
+    // Subtle glint pulse on undiscovered Field Notes & playful jitter on active desk bugs
+    for (const fn of this.fieldNoteNodes) {
+      const pulse = 0.65 + Math.sin(this.worldAnimTime * 3.4 + fn.phase) * 0.35;
+      fn.diamond.alpha = pulse;
+      fn.node.y = Math.round(fn.spec.y + Math.sin(this.worldAnimTime * 2.2 + fn.phase) * 1.5);
+    }
+    for (const bug of this.deskBugNodes) {
+      bug.node.x = Math.round(bug.baseX + Math.sin(this.worldAnimTime * 7.5 + bug.phase) * 2.5);
+      bug.node.y = Math.round(bug.baseY + Math.cos(this.worldAnimTime * 9.2 + bug.phase) * 1.5);
+    }
 
     this.ambient.update(dt, this.windGust);
     this.bubbles.update(dt);
