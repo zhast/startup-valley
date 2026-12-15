@@ -2,7 +2,7 @@
 import type { SceneId } from "../engine/types";
 import { displayProductName } from "./japaneseTheme";
 
-export type ChapterNum = 1 | 2 | 3 | 4 | 5;
+export type ChapterNum = 1 | 2 | 3 | 4 | 5 | 6 | 7;
 export type StoryEmote = "!" | "♥" | "♪" | "…" | "✨";
 
 export interface CutsceneBeat {
@@ -63,17 +63,80 @@ export interface CareerMilestoneDef {
   desc: string;
 }
 
+export interface JamCartridgeRecord {
+  id: string;
+  title: string;
+  topicId: string;
+  typeId: string;
+  modifierLabel: string;
+  crisisLabel: string;
+  score: number;
+  shellId: string;
+  stickerId: string;
+  day: number;
+}
+
+export interface PierJamModifier {
+  id: string;
+  icon: string;
+  label: string;
+  title: string;
+  topicId: string;
+  typeId: string;
+  shellId: string;
+  stickerId: string;
+  pitch: string;
+}
+
+export const PIER_JAM_MODIFIERS: PierJamModifier[] = [
+  {
+    id: "surf_cat",
+    icon: "🏄",
+    label: "One-Button Surfing Cat",
+    title: "Mikan Wave Dash DX",
+    topicId: "fitness",
+    typeId: "software",
+    shellId: "enoden",
+    stickerId: "fps60",
+    pitch: "Mikan carves glowing Enoshima barrels on a cedar surfboard in one snappy button!",
+  },
+  {
+    id: "zero_g_ramen",
+    icon: "🍜",
+    label: "Zero-Gravity Ramen Express",
+    title: "Enoden Noodle Orbit",
+    topicId: "cooking",
+    typeId: "template_pack",
+    shellId: "sunset",
+    stickerId: "cozy",
+    pitch: "Slide steaming Kamakura ramen bowls down a floating train car before the next station bell!",
+  },
+  {
+    id: "shrine_rhythm",
+    icon: "🏮",
+    label: "Midnight Shrine Rhythm Boss",
+    title: "Torii Beat 48",
+    topicId: "dating",
+    typeId: "course",
+    shellId: "sakura",
+    stickerId: "ost",
+    pitch: "Parry glowing lantern beats beneath Bamboo Hill Shrine to Ren's 16-bit FM bassline!",
+  },
+];
+
 export const CAREER_MILESTONES: CareerMilestoneDef[] = [
-  { id: "first_cartridge",  icon: "💿", title: "First Cartridge Shipped",  desc: "Ship your debut indie game from Kamakura" },
-  { id: "gold_seal",        icon: "🌟", title: "Gold Seal Masterpiece",    desc: "Ship a 9+ / 10 Gold-Foil hit" },
-  { id: "naturalist_6",     icon: "🌿", title: "Kamakura Naturalist",      desc: "Sketch 6 Kamakura Field Notes" },
-  { id: "explorer_12",      icon: "🧭", title: "Shonan Explorer",          desc: "Sketch all 12 Kamakura Field Notes" },
-  { id: "combo_alchemist",  icon: "⚗️", title: "Combo Alchemist",          desc: "Discover 10 Theme × Genre combos" },
-  { id: "ocean_loft",       icon: "🏡", title: "Two-Tier Dreamer",         desc: "Expand to the Two-Tier Ocean Loft" },
-  { id: "found_family",     icon: "🤝", title: "Found Family",             desc: "Recruit Mina, Theo & Sora" },
-  { id: "heart_of_kamakura",icon: "♥",  title: "Heart of Kamakura",        desc: "Unlock 4 Character Heart Keepsakes" },
-  { id: "golden_cartridge", icon: "🏆", title: "Golden Cartridge Winner",  desc: "Earn a Kamakura Golden Cartridge Award" },
-  { id: "kamakura_legend",  icon: "🏮", title: "Kamakura Legend",          desc: "Complete the Chapter 5 Finale" },
+  { id: "first_cartridge",   icon: "💿", title: "First Cartridge Shipped",  desc: "Ship your debut indie game from Kamakura" },
+  { id: "gold_seal",         icon: "🌟", title: "Gold Seal Masterpiece",    desc: "Ship a 9+ / 10 Gold-Foil hit" },
+  { id: "naturalist_6",      icon: "🌿", title: "Kamakura Naturalist",      desc: "Sketch 6 Kamakura Field Notes" },
+  { id: "explorer_12",       icon: "🧭", title: "Shonan Explorer",          desc: "Sketch all 12 Kamakura Field Notes" },
+  { id: "combo_alchemist",   icon: "⚗️", title: "Combo Alchemist",          desc: "Discover 10 Theme × Genre combos" },
+  { id: "ocean_loft",        icon: "🏡", title: "Two-Tier Dreamer",         desc: "Expand to the Two-Tier Ocean Loft" },
+  { id: "found_family",      icon: "🤝", title: "Found Family",             desc: "Recruit Mina, Theo & Sora" },
+  { id: "heart_of_kamakura", icon: "♥",  title: "Heart of Kamakura",        desc: "Unlock 4 Character Heart Keepsakes" },
+  { id: "golden_cartridge",  icon: "🏆", title: "Golden Cartridge Winner",  desc: "Earn a Kamakura Golden Cartridge Award" },
+  { id: "kamakura_legend",   icon: "🏮", title: "Kamakura Legend",          desc: "Complete the Chapter 5 Finale" },
+  { id: "enoden_crossover",  icon: "🚃", title: "Enoden Artist",            desc: "Complete Ch. 6 Enoden Coastal Crossover" },
+  { id: "pier_game_jam",     icon: "⚡", title: "48-Hour Pier Jammer",      desc: "Complete the 48-Hour Pier Game Jam" },
 ];
 
 export interface RegionalGiftDef {
@@ -166,6 +229,8 @@ export interface StoryState {
   giftPouch: Record<string, number>;
   giftTokenDay: number;
   giftTokensRemaining: number;
+  customCartridgeUnlocked: boolean;
+  jamCartridges: JamCartridgeRecord[];
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -206,6 +271,8 @@ function defaultStoryState(): StoryState {
     giftPouch: {},
     giftTokenDay: 0,
     giftTokensRemaining: 1,
+    customCartridgeUnlocked: false,
+    jamCartridges: [],
   };
 }
 
@@ -219,7 +286,7 @@ export function loadStoryState(): StoryState {
       storyFlags: parsed.storyFlags && typeof parsed.storyFlags === "object" ? parsed.storyFlags : {},
       decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
       scrapbookUnlocked: Boolean(parsed.scrapbookUnlocked),
-      highestChapter: (Number(parsed.highestChapter) >= 1 && Number(parsed.highestChapter) <= 5
+      highestChapter: (Number(parsed.highestChapter) >= 1 && Number(parsed.highestChapter) <= 7
         ? Number(parsed.highestChapter)
         : 1) as ChapterNum,
       discoveredFieldNotes: Array.isArray(parsed.discoveredFieldNotes) ? parsed.discoveredFieldNotes.map(String) : [],
@@ -232,6 +299,8 @@ export function loadStoryState(): StoryState {
       giftPouch: parsed.giftPouch && typeof parsed.giftPouch === "object" ? parsed.giftPouch : {},
       giftTokenDay: Number(parsed.giftTokenDay ?? 0),
       giftTokensRemaining: Number.isFinite(Number(parsed.giftTokensRemaining)) ? Number(parsed.giftTokensRemaining) : 1,
+      customCartridgeUnlocked: Boolean(parsed.customCartridgeUnlocked),
+      jamCartridges: Array.isArray(parsed.jamCartridges) ? parsed.jamCartridges : [],
     };
   } catch {
     return defaultStoryState();
@@ -327,6 +396,8 @@ export function evaluateCareerMilestones(metrics: CareerMilestoneMetrics): {
     heart_of_kamakura: metrics.keepsakesCount >= 4,
     golden_cartridge: hasAwardWin,
     kamakura_legend: st.seenChapters.includes(5) || st.scrapbookUnlocked,
+    enoden_crossover: st.seenChapters.includes(6) || st.customCartridgeUnlocked,
+    pier_game_jam: st.jamCartridges.length > 0,
   };
 
   for (const def of CAREER_MILESTONES) {
@@ -445,6 +516,17 @@ export function markChapterSeen(chapter: ChapterNum, unlockScrapbook = false): S
   st.seenChapters.sort((a, b) => a - b);
   if (chapter > st.highestChapter) st.highestChapter = chapter;
   if (unlockScrapbook) st.scrapbookUnlocked = true;
+  if (chapter >= 6) st.customCartridgeUnlocked = true;
+  saveStoryState(st);
+  return st;
+}
+
+export function recordJamCartridge(record: JamCartridgeRecord): StoryState {
+  const st = loadStoryState();
+  const idx = st.jamCartridges.findIndex((j) => j.id === record.id);
+  if (idx >= 0) st.jamCartridges[idx] = record;
+  else st.jamCartridges.unshift(record);
+  if (st.jamCartridges.length > 12) st.jamCartridges.length = 12;
   saveStoryState(st);
   return st;
 }
@@ -511,6 +593,18 @@ export const CHAPTER_CATALOG: ChapterMeta[] = [
     subtitle: "All 10 characters gather beneath swaying lanterns on Enoshima Pier.",
     milestoneHint: "Ship an 8+ Hit (after Ch. 4) or reach the Year-End Festival.",
   },
+  {
+    chapter: 6,
+    title: "The Enoden Coastal Crossover",
+    subtitle: "Ren, Sora & Aoi pitch a commemorative Enoden train cartridge edition.",
+    milestoneHint: "Year 2: After Ch. 5, ship 4+ games or win a Golden Cartridge Award.",
+  },
+  {
+    chapter: 7,
+    title: "The Shonan All-Night Indie Game Jam",
+    subtitle: "Mei co-hosts a 48-Hour Lantern Pier Game Jam with the whole coastal crew!",
+    milestoneHint: "Year 2: Complete Ch. 6 (or unlock 6+ Career Milestones).",
+  },
 ];
 
 export interface StoryRuntimeContext {
@@ -562,6 +656,12 @@ export function evaluatePendingChapter(ctx: StoryRuntimeContext, state: StorySta
   if (!seen.has(5) && seen.has(4) && (bestScore >= 8 || ctx.day >= 20 || shipped >= 4)) {
     return 5;
   }
+  if (!seen.has(6) && seen.has(5) && (shipped >= 4 || state.awardTrophies.length >= 1)) {
+    return 6;
+  }
+  if (!seen.has(7) && seen.has(6) && (state.unlockedMilestones.length >= 6 || shipped >= 5 || ctx.day >= 24)) {
+    return 7;
+  }
   return null;
 }
 
@@ -575,11 +675,25 @@ export function getActiveChapterProgress(ctx: StoryRuntimeContext, state: StoryS
 } {
   const seen = new Set(state.seenChapters);
   const shipped = ctx.history.length;
+  if (seen.has(7)) {
+    return {
+      chapter: 7,
+      title: "Ch. 7 · Year 2 Shonan Legend",
+      shortGoal: state.jamCartridges.length > 0 ? "Endless Year 2 · Host Pier Jams & Chase 12/12 Milestones!" : "Launch the 48-Hour Pier Game Jam on Enoshima Pier!",
+    };
+  }
+  if (seen.has(6)) {
+    return {
+      chapter: 6,
+      title: "Ch. 6 · Enoden Crossover",
+      shortGoal: "Unlock 6 Milestones or ship Game #5 for the Pier Game Jam!",
+    };
+  }
   if (seen.has(5) || state.scrapbookUnlocked) {
     return {
       chapter: 5,
       title: "Ch. 5 · Kamakura Legend",
-      shortGoal: state.scrapbookUnlocked ? "Endless Play · Chase 10/10 Gold Cartridges!" : "Celebrate at Enoshima Lantern Expo",
+      shortGoal: "Year 2 Awaits · Win an Award or ship 4 games for Ch. 6!",
     };
   }
   if (seen.has(4)) {
@@ -874,6 +988,122 @@ export function buildChapterScene(chapter: ChapterNum, ctx: StoryRuntimeContext,
               text: `As long as Enoshima Game Shop still gets first-edition boxes signed by the team, I'll cheer for players worldwide discovering Kamakura!`,
             },
           ],
+        },
+      ],
+    };
+  }
+
+  if (chapter === 6) {
+    return {
+      chapter: 6,
+      title: "Chapter 6 · The Enoden Coastal Crossover",
+      subtitle: "Year 2 · Enoden train posters, pocket chiptunes & Custom Cartridge Shells",
+      milestoneHint: "Unlocks the Custom Cartridge Designer in Projects!",
+      stageScene: "town",
+      beats: [
+        {
+          speakerId: "aoi",
+          emote: "!",
+          cameraFocus: "aoi",
+          text: `Captain!! The Enoden Coastal Railway tourism office just called my shop! They rode past your Lantern Expo booth and want ${studio} to headline Kamakura's Year 2 Heritage Cartridge Collection!`,
+        },
+        {
+          speakerId: "creative",
+          emote: "✨",
+          cameraFocus: "creative",
+          text: `Wait—custom molded Enoden Tram Green and Sakurairo Pink cartridge shells?! I already sketched collector's foil stickers for the corner of every box!`,
+        },
+        {
+          speakerId: "ren",
+          emote: "♪",
+          cameraFocus: "ren",
+          text: `And if we slip a tiny chiptune sound-test menu onto every cart, commuters riding between Kamakura and Enoshima can jam on their pocket handhelds!`,
+        },
+        {
+          speakerId: "founder",
+          emote: "♥",
+          text: `What a dream Year 2 milestone! Which limited-edition Enoden signature should ${studio} champion first?`,
+        },
+      ],
+      choices: [
+        {
+          id: "poster_edition",
+          label: "Hand-Painted Retro Poster Edition 🎨",
+          flagKey: "enodenCrossover",
+          flagValue: "poster_edition",
+          variant: "amber",
+          toast: "🎨 Chose the Hand-Painted Retro Poster Edition! Custom Cartridge Designer unlocked!",
+          journalSummary: "Partnered with the Enoden Railway on a Hand-Painted Retro Poster & Custom Shell Cartridge line.",
+          followUpBeats: [
+            {
+              speakerId: "creative",
+              emote: "♥",
+              text: `Every Kamakura train platform is going to glow with warm 16-bit coastal pixel art! I just loaded all 5 custom shell dyes and collector stickers into your Projects pitch bench!`,
+            },
+            {
+              speakerId: "aoi",
+              emote: "✨",
+              text: `Collectors are already lining up down Coastal Lane—try customizing your next cartridge shell and sticker before you start development!`,
+            },
+          ],
+        },
+        {
+          id: "ost_edition",
+          label: "Pocket Chiptune Soundtrack Edition ♪",
+          flagKey: "enodenCrossover",
+          flagValue: "ost_edition",
+          variant: "primary",
+          toast: "♪ Chose the Pocket Chiptune Soundtrack Edition! Custom Cartridge Designer unlocked!",
+          journalSummary: "Partnered with the Enoden Railway on a Pocket Chiptune OST & Custom Shell Cartridge line.",
+          followUpBeats: [
+            {
+              speakerId: "ren",
+              emote: "♪",
+              text: `YES!! Wait till commuters hear the Enoden crossing bell sampled into a crispy 16-bit arpeggio! Plus Sora loaded all 5 custom shell dyes and collector stickers into your pitch bench!`,
+            },
+            {
+              speakerId: "aoi",
+              emote: "✨",
+              text: `I'll reserve the neon front window for every custom-shelled cartridge ${studio} presses in Year 2!`,
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  if (chapter === 7) {
+    const enodenEcho =
+      flags.enodenCrossover === "ost_edition"
+        ? "Everyone on the Enoden train is humming Ren's pocket soundtrack tonight!"
+        : "Sora's Enoden station posters brought indie devs from all across Kanagawa!";
+    return {
+      chapter: 7,
+      title: "Chapter 7 · The Shonan All-Night Indie Game Jam",
+      subtitle: "Year 2 · Co-hosting a 48-Hour Lantern Pier Game Jam with Mei & the coastal crew",
+      milestoneHint: "Unlocks the replayable 48-Hour Pier Game Jam!",
+      stageScene: "expo",
+      beats: [
+        {
+          speakerId: "mei",
+          emote: "!",
+          cameraFocus: "mei",
+          text: `Alright, ${studio}! ${enodenEcho} Kitsune Softworks wired up twelve glowing CRTs along Enoshima Pier—ready to co-host the first Shonan 48-Hour Indie Game Jam?!`,
+        },
+        {
+          speakerId: "mira",
+          emote: "✨",
+          text: `Forty-eight hours of wild prompts, hot pier taiyaki, zero corporate spreadsheets, and pure handmade pixel joy!`,
+        },
+        {
+          speakerId: "theo",
+          emote: "♪",
+          text: `My 60fps shader notebook is open and Haru's thermos is bottomless. Whatever crazy jam modifier we draw, we're shipping a playable Jam Edition cartridge before sunrise!`,
+        },
+        {
+          speakerId: "founder",
+          emote: "♥",
+          text: `Light the pier lanterns and start the 48-hour clock! Let's show Shonan what fearless indie craft feels like!`,
         },
       ],
     };

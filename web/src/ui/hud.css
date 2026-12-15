@@ -2545,3 +2545,187 @@ html, body {
   transform: none;
   display: inline-flex;
 }
+
+/* ============================================================
+   CUSTOM CARTRIDGE DESIGNER & 48-HOUR PIER GAME JAM
+   ============================================================ */
+.cart-designer-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 4px 6px;
+  border-radius: 7px;
+  background: #f5ead4;
+  border: 1px solid #d5ba8e;
+}
+
+.cart-designer-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  color: #5c3b20;
+  text-transform: uppercase;
+}
+
+.cart-shell-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.cart-shell-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid #2b1c12;
+  cursor: pointer;
+  padding: 0;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+}
+
+.cart-shell-dot:hover {
+  transform: scale(1.16);
+}
+
+.cart-shell-dot.selected {
+  box-shadow: 0 0 0 2px #fff8e8, 0 0 0 3.5px #264b48;
+  transform: scale(1.16);
+}
+
+.cart-sticker-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-wrap: wrap;
+  margin-left: auto;
+}
+
+.cart-sticker-pill {
+  padding: 1.5px 5px;
+  border-radius: 5px;
+  border: 1px solid #bfa684;
+  background: #fffaf0;
+  color: #4a2f1c;
+  font-size: 9.5px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.cart-sticker-pill.selected {
+  background: #2f6460;
+  color: #fff8eb;
+  border-color: #1c3f3d;
+}
+
+.jam-clock-pill {
+  align-self: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #22384c;
+  color: #d6f4ff;
+  border: 1.5px solid #6ec7e8;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.jam-clock-pill.complete {
+  background: #215737;
+  color: #e6ffec;
+  border-color: #7ee09b;
+}
+
+.jam-choice-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jam-choice-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 2px solid #cbb189;
+  background: #fffaf0;
+  color: #2c1d13;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.jam-choice-card:hover {
+  background: #fdf1d6;
+  border-color: #c98624;
+  transform: translateY(-1px);
+}
+
+.jam-choice-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.jam-choice-sub {
+  font-size: 11.5px;
+  color: #63462e;
+  margin-top: 2px;
+  line-height: 1.38;
+}
+
+.jam-crisis-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.jam-crisis-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 2px solid #c9ae82;
+  background: #fffaf0;
+  text-align: left;
+  cursor: pointer;
+  color: #2c1d13;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.jam-crisis-btn:hover {
+  border-color: #2f6460;
+  background: #eef6f4;
+  transform: translateY(-1px);
+}
+
+.jam-crisis-btn img {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  border: 1.5px solid #57331e;
+  flex-shrink: 0;
+}
+
+.jam-reveal-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #fff9e6 0%, #f7e8c1 100%);
+  border: 2px solid #c98c2b;
+}
+
+.trophy-item.jam-cart-item {
+  border-color: #5eaec2;
+  background: linear-gradient(180deg, #f2fbfc 0%, #fffaf0 100%);
+}
+
+@media (max-width: 768px) {
+  .jam-crisis-grid {
+    grid-template-columns: 1fr;
+  }
+}

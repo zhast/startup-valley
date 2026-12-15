@@ -156,8 +156,55 @@ test("storyEngine: chapter progression, persistent storyFlags, and studio motto 
   assert.equal(storyEngine.evaluatePendingChapter(tier2, storyEngine.loadStoryState()), 5);
   storyEngine.markChapterSeen(5, true);
 
+  // Award trophy or 4+ games -> unlocks Chapter 6 (Enoden Coastal Crossover)
+  storyEngine.recordAwardCeremony({
+    id: "aw1",
+    productId: "p1",
+    gameTitle: "Kamakura Cat Bakery",
+    topicId: "gaming",
+    typeId: "course",
+    score: 8,
+    category: "Best Cozy Pixel Craft",
+    year: 1,
+    day: 14,
+    won: true,
+  });
+  assert.equal(storyEngine.evaluatePendingChapter(tier2, storyEngine.loadStoryState()), 6);
+  const ch6 = storyEngine.buildChapterScene(6, tier2, storyEngine.loadStoryState().storyFlags);
+  assert.equal(ch6.choices.length, 2);
+  storyEngine.markChapterSeen(6);
+
+  // Day 24+ (or 6+ Milestones) -> unlocks Chapter 7 (Shonan All-Night Indie Game Jam)
+  assert.equal(storyEngine.evaluatePendingChapter({ ...tier2, day: 24 }, storyEngine.loadStoryState()), 7);
+  storyEngine.markChapterSeen(7);
+
+  // Record a Pier Jam Edition cartridge & verify Year 2 milestones (12 total!)
+  storyEngine.recordJamCartridge({
+    id: "jam_surf_cat_d24",
+    title: "Mikan Wave Dash DX",
+    topicId: "fitness",
+    typeId: "software",
+    modifierLabel: "One-Button Surfing Cat",
+    crisisLabel: "Ren's 16-Bit FM Boss Track",
+    score: 9,
+    shellId: "enoden",
+    stickerId: "fps60",
+    day: 24,
+  });
+  assert.equal(storyEngine.CAREER_MILESTONES.length, 12);
+  const msRes = storyEngine.evaluateCareerMilestones({
+    history: tier2.history,
+    hiredIds: ["mira", "theo", "creative"],
+    officeLevel: 2,
+    keepsakesCount: 4,
+  });
+  assert.equal(msRes.state.unlockedMilestones.includes("enoden_crossover"), true);
+  assert.equal(msRes.state.unlockedMilestones.includes("pier_game_jam"), true);
+
   const st = storyEngine.loadStoryState();
   assert.equal(st.scrapbookUnlocked, true);
+  assert.equal(st.customCartridgeUnlocked, true);
+  assert.equal(st.jamCartridges.length, 1);
   assert.equal(st.storyFlags.rivalryPact, "friendly_challenge");
   assert.equal(st.storyFlags.kuroganeDecision, "stay_independent");
   assert.match(storyEngine.computeStudioMotto(st.storyFlags), /Unbought, Unrushed, Unbeatable/);

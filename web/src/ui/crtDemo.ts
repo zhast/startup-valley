@@ -11,6 +11,8 @@ export interface CrtCartridgeSpec {
   score?: number | null;
   isSequel?: boolean;
   isPrototype?: boolean;
+  shellId?: string | null;
+  stickerId?: string | null;
 }
 
 interface CrtEntity {
@@ -283,11 +285,14 @@ export class RetroCrtModal {
     this.sparks = [];
 
     const boxUrl = renderBoxArtDataUrl({
+      productId: spec.id,
       topicId: spec.topicId,
       typeId: spec.typeId,
       title: spec.title,
       score: spec.score ?? undefined,
       isSequel: spec.isSequel,
+      shellId: spec.shellId,
+      stickerId: spec.stickerId,
     });
     const scoreBadge =
       spec.score != null

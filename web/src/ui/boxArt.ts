@@ -5,12 +5,78 @@
  * title stripes, sequel II/III ribbons, and Gold/Silver/Bronze critic seals.
  */
 
+export interface CartridgeShellSpec {
+  id: string;
+  name: string;
+  spine: string;
+  frame: string;
+  accent: string;
+}
+
+export interface CartridgeStickerSpec {
+  id: string;
+  label: string;
+  bg: string;
+  fg: string;
+}
+
+export interface CartridgeDesign {
+  shellId: string;
+  stickerId: string;
+}
+
+export const CARTRIDGE_SHELLS: CartridgeShellSpec[] = [
+  { id: "classic", name: "Famicom Crimson", spine: "#6e181d", frame: "#b82e36", accent: "#f2c652" },
+  { id: "enoden",  name: "Enoden Tram Green", spine: "#194534", frame: "#2c7356", accent: "#f2ca52" },
+  { id: "indigo",  name: "Kamakura Indigo", spine: "#1b284f", frame: "#324982", accent: "#78d9e8" },
+  { id: "sunset",  name: "Sunset Gold", spine: "#6e3b14", frame: "#c97b28", accent: "#ffe382" },
+  { id: "sakura",  name: "Sakurairo Pink", spine: "#6e2948", frame: "#c9628d", accent: "#ffe4ee" },
+];
+
+export const CARTRIDGE_STICKERS: CartridgeStickerSpec[] = [
+  { id: "none",  label: "None",    bg: "",        fg: "" },
+  { id: "indie", label: "★ INDIE", bg: "#f2c14e", fg: "#261408" },
+  { id: "ost",   label: "♪ OST",   bg: "#5ec7c2", fg: "#122629" },
+  { id: "cozy",  label: "♥ COZY",  bg: "#f285a2", fg: "#2b121a" },
+  { id: "fps60", label: "⚡ 60FPS", bg: "#7ce8ff", fg: "#10212e" },
+];
+
+const DESIGNS_STORAGE_KEY = "sv_kamakura_cart_designs_v1";
+
+function readDesignMap(): Record<string, CartridgeDesign> {
+  try {
+    const raw = window.localStorage.getItem(DESIGNS_STORAGE_KEY);
+    return raw ? (JSON.parse(raw) as Record<string, CartridgeDesign>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveCartridgeDesign(productId: string, design: CartridgeDesign): void {
+  if (!productId) return;
+  try {
+    const map = readDesignMap();
+    map[productId] = { shellId: design.shellId || "classic", stickerId: design.stickerId || "none" };
+    window.localStorage.setItem(DESIGNS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function getCartridgeDesign(productId?: string | null): CartridgeDesign | null {
+  if (!productId) return null;
+  return readDesignMap()[productId] ?? null;
+}
+
 export interface BoxArtParams {
+  productId?: string | null;
   topicId: string;
   typeId: string;
   title: string;
   score?: number | null;
   isSequel?: boolean;
+  shellId?: string | null;
+  stickerId?: string | null;
 }
 
 interface GenrePalette {
@@ -258,7 +324,11 @@ const THEME_SPRITES: Record<string, { colors: Record<string, string>; rows: stri
 const cache = new Map<string, string>();
 
 export function renderBoxArtDataUrl(params: BoxArtParams): string {
-  const key = `${params.topicId}|${params.typeId}|${params.title.slice(0, 18)}|${params.score ?? ""}|${params.isSequel ? 1 : 0}`;
+  const saved = params.productId ? getCartridgeDesign(params.productId) : null;
+  const effShellId = params.shellId ?? saved?.shellId ?? null;
+  const effStickerId = params.stickerId ?? saved?.stickerId ?? "none";
+
+  const key = `${params.topicId}|${params.typeId}|${params.title.slice(0, 18)}|${params.score ?? ""}|${params.isSequel ? 1 : 0}|${effShellId ?? ""}|${effStickerId}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -269,7 +339,11 @@ export function renderBoxArtDataUrl(params: BoxArtParams): string {
   if (!ctx) return "";
   ctx.imageSmoothingEnabled = false;
 
-  const pal = GENRE_PALETTE[params.typeId] ?? GENRE_PALETTE.course;
+  const basePal = GENRE_PALETTE[params.typeId] ?? GENRE_PALETTE.course;
+  const customShell = effShellId ? CARTRIDGE_SHELLS.find((s) => s.id === effShellId) : null;
+  const pal = customShell
+    ? { ...basePal, spine: customShell.spine, frame: customShell.frame, accent: customShell.accent }
+    : basePal;
 
   // 1. Outer crisp dark walnut outline & cartridge box body
   ctx.fillStyle = "#26180f";
@@ -334,6 +408,44 @@ export function renderBoxArtDataUrl(params: BoxArtParams): string {
     ctx.fillStyle = "#fff8eb";
     ctx.fillRect(13, 5, 1, 5);
     ctx.fillRect(16, 5, 1, 5);
+  }
+
+  // 6b. Collector's Sticker Badge in top-right of art window (Custom Cartridge Designer!)
+  if (effStickerId && effStickerId !== "none") {
+    const sticker = CARTRIDGE_STICKERS.find((s) => s.id === effStickerId);
+    if (sticker && sticker.bg) {
+      ctx.fillStyle = "#26180f";
+      ctx.fillRect(31, 4, 13, 8);
+      ctx.fillStyle = sticker.bg;
+      ctx.fillRect(32, 5, 11, 6);
+      ctx.fillStyle = sticker.fg;
+      if (effStickerId === "indie") {
+        // Crisp 5x5 pixel star
+        ctx.fillRect(37, 6, 1, 4);
+        ctx.fillRect(35, 7, 5, 1);
+        ctx.fillRect(36, 8, 3, 1);
+      } else if (effStickerId === "ost") {
+        // Crisp pixel eighth note
+        ctx.fillRect(36, 6, 4, 1);
+        ctx.fillRect(36, 6, 1, 4);
+        ctx.fillRect(39, 6, 1, 3);
+        ctx.fillRect(35, 9, 2, 1);
+        ctx.fillRect(38, 8, 2, 1);
+      } else if (effStickerId === "cozy") {
+        // Crisp pixel heart
+        ctx.fillRect(35, 6, 2, 1);
+        ctx.fillRect(38, 6, 2, 1);
+        ctx.fillRect(35, 7, 5, 1);
+        ctx.fillRect(36, 8, 3, 1);
+        ctx.fillRect(37, 9, 1, 1);
+      } else if (effStickerId === "fps60") {
+        // Crisp pixel lightning bolt
+        ctx.fillRect(37, 6, 2, 1);
+        ctx.fillRect(36, 7, 3, 1);
+        ctx.fillRect(37, 8, 2, 1);
+        ctx.fillRect(36, 9, 2, 1);
+      }
+    }
   }
 
   // 7. Critic Seal Stamp in bottom-right corner

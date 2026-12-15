@@ -1,5 +1,11 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { isGoldBoxArt, renderBoxArtDataUrl } from "../boxArt";
+import {
+  CARTRIDGE_SHELLS,
+  CARTRIDGE_STICKERS,
+  isGoldBoxArt,
+  renderBoxArtDataUrl,
+  saveCartridgeDesign,
+} from "../boxArt";
 import {
   buildKamakuraFanPosts,
   displayProductName,
@@ -369,7 +375,18 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       topicId: pitch.selectedTopic,
       typeId: pitch.selectedType,
       title: pitch.customTitle,
+      shellId: pitch.selectedShellId,
+      stickerId: pitch.selectedStickerId,
     });
+
+    const shellSwatchesHtml = CARTRIDGE_SHELLS.map(
+      (s) =>
+        `<button type="button" class="cart-shell-dot ${s.id === pitch.selectedShellId ? "selected" : ""}" data-shell="${s.id}" title="${s.name}" style="background:${s.frame};border-color:${s.spine}"></button>`,
+    ).join("");
+    const stickerPillsHtml = CARTRIDGE_STICKERS.map(
+      (st) =>
+        `<button type="button" class="cart-sticker-pill ${st.id === pitch.selectedStickerId ? "selected" : ""}" data-sticker="${st.id}" title="Collector Sticker: ${st.label}">${st.id === "none" ? "Plain" : st.label}</button>`,
+    ).join("");
 
     const topicChipsHtml = topics
       .map((t) => {
@@ -439,6 +456,11 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         ${isFavored ? `<span class="badge great">🔥 Season Trend +20%</span>` : ""}
         ${isRivalTopic ? `<span class="badge danger">⚠ Rival Clash (-10%)</span>` : ""}
       </div>
+      <div class="cart-designer-strip" id="cart-designer-strip">
+        <span class="cart-designer-lbl">🎨 Shell</span>
+        <div class="cart-shell-row">${shellSwatchesHtml}</div>
+        <div class="cart-sticker-row">${stickerPillsHtml}</div>
+      </div>
       <div class="field-grid-2">
         <div class="field-row">
           <label for="sel-size">Scope</label>
@@ -480,8 +502,26 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         topicId: pitch.selectedTopic,
         typeId: pitch.selectedType,
         title: pitch.customTitle || "Untitled",
+        shellId: pitch.selectedShellId,
+        stickerId: pitch.selectedStickerId,
       });
     };
+    card.querySelectorAll<HTMLButtonElement>(".cart-shell-dot").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        pitch.selectedShellId = btn.dataset.shell || "classic";
+        card.querySelectorAll(".cart-shell-dot").forEach((b) => b.classList.toggle("selected", b === btn));
+        updatePitchArt();
+      });
+    });
+    card.querySelectorAll<HTMLButtonElement>(".cart-sticker-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        pitch.selectedStickerId = btn.dataset.sticker || "none";
+        card.querySelectorAll(".cart-sticker-pill").forEach((b) => b.classList.toggle("selected", b === btn));
+        updatePitchArt();
+      });
+    });
     titleInput.addEventListener("input", () => {
       pitch.customTitle = titleInput.value;
       updatePitchArt();
@@ -541,7 +581,10 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         });
         const boot = await ctx.worker.bootstrap();
         const newId = boot?.journey?.tycoon?.developing?.id;
-        if (newId) saveCustomGameTitle(newId, chosenTitle);
+        if (newId) {
+          saveCustomGameTitle(newId, chosenTitle);
+          saveCartridgeDesign(newId, { shellId: pitch.selectedShellId, stickerId: pitch.selectedStickerId });
+        }
         pitch.customTitle = "";
         await ctx.syncFromBootstrap(boot);
         ctx.app.spawnWorkBubblesNow();
@@ -624,6 +667,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           : "Sales Complete";
 
       const boxUrl = renderBoxArtDataUrl({
+        productId: prod.id,
         topicId: prod.topicId,
         typeId: prod.typeId,
         title: origName,

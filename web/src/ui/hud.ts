@@ -569,6 +569,30 @@ export class StudioHud {
         this.refreshChrome();
         this.toast(`Previewing Kamakura in ${SEASON_ICON[season]} ${season.charAt(0).toUpperCase() + season.slice(1)}!`);
       },
+      () => this.openPierGameJam(),
+    );
+  }
+
+  openPierGameJam(): void {
+    const day = Number(this.state?.clock?.day ?? 1);
+    this.toggleDrawer(false);
+    this.modals.showPierGameJam(
+      { studioName: this.studioName, day },
+      (jam) => {
+        this.checkCareerMilestones(true);
+        this.toast(`⚡ Shipped Pier Jam Cartridge "${jam.title}" (★ ${jam.score}/10)! Mounted in Hall of Fame!`);
+      },
+      (jam) => {
+        this.openCrtPlaytest({
+          id: jam.id,
+          name: jam.title,
+          topicId: jam.topicId,
+          typeId: jam.typeId,
+          review: { score: jam.score },
+          shellId: jam.shellId,
+          stickerId: jam.stickerId,
+        });
+      },
     );
   }
 
@@ -587,12 +611,14 @@ export class StudioHud {
       const isPrototype = target === tycoon.developing;
       this.crt.open({
         id: String(target.id || `${target.topicId}:${target.typeId}`),
-        title: displayProductName(target),
+        title: target.name && String(target.id || "").startsWith("jam_") ? target.name : displayProductName(target),
         topicId: String(target.topicId || this.pitch.selectedTopic),
         typeId: String(target.typeId || this.pitch.selectedType),
         score: isPrototype ? null : target.review?.score ?? null,
         isSequel: Boolean(target.sequel?.isSequel),
         isPrototype,
+        shellId: target.shellId ?? null,
+        stickerId: target.stickerId ?? null,
       });
     } else {
       const title = this.pitch.customTitle || generateCozyGameTitle(this.pitch.selectedTopic, this.pitch.selectedType);
@@ -715,6 +741,7 @@ export class StudioHud {
         this.toast(`🎪 Demoing "${title}" on the Enoshima Pier CRT! Visitors are gathering!`);
         this.openCrtPlaytest(prod);
       },
+      () => this.openPierGameJam(),
     );
   }
 

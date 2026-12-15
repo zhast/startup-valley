@@ -33,13 +33,16 @@ import {
   getRumoredCombos,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
+  PIER_JAM_MODIFIERS,
   recordAwardCeremony,
+  recordJamCartridge,
   REGIONAL_GIFTS,
   setNiboshiTreatsOwned,
   syncDailyGiftToken,
   type AwardTrophyRecord,
   type ChapterNum,
   type CutsceneBeat,
+  type JamCartridgeRecord,
   type StoryRuntimeContext,
 } from "./storyEngine";
 
@@ -125,6 +128,7 @@ export class StudioModals {
     const scoreClass = (s: number) => (s >= 8 ? "high" : s >= 6 ? "mid" : "low");
     const contract = product.contract as { client: string; bonusCents: number } | null;
     const boxUrl = renderBoxArtDataUrl({
+      productId: product.id,
       topicId: product.topicId,
       typeId: product.typeId,
       title,
@@ -401,14 +405,16 @@ export class StudioModals {
       bad:   { txt: "×", cls: "combo-cell-bad" },
     };
 
+    const jamCarts = storyState.jamCartridges ?? [];
     const cartridgesHtml =
-      history.length === 0
+      history.length === 0 && jamCarts.length === 0
         ? `<div class="card-sub">Ship your first indie game to place its pixel cartridge in the ${studioName} Hall of Fame!</div>`
         : `<div class="trophy-grid">${history
             .map((p) => {
               const title = displayProductName(p);
               const sc = Number(p.review?.score ?? 0);
               const url = renderBoxArtDataUrl({
+                productId: p.id,
                 topicId: p.topicId,
                 typeId: p.typeId,
                 title,
@@ -423,6 +429,28 @@ export class StudioModals {
                   <div class="trophy-item-title">${title}</div>
                   <div class="trophy-item-sub">★ ${sc}/10 · ${fmtMoney(p.salesCents ?? 0)}</div>
                   ${onPlayCrt ? `<button type="button" class="action-btn compact amber btn-trophy-crt" data-prod-id="${p.id}">▶ Play on CRT</button>` : ""}
+                </div>
+              `;
+            })
+            .join("")}${jamCarts
+            .map((j) => {
+              const url = renderBoxArtDataUrl({
+                productId: j.id,
+                topicId: j.topicId,
+                typeId: j.typeId,
+                title: j.title,
+                score: j.score,
+                shellId: j.shellId,
+                stickerId: j.stickerId,
+              });
+              return `
+                <div class="trophy-item jam-cart-item">
+                  <span class="box-art-wrap ${isGoldBoxArt(j.score) ? "gold-foil" : ""}">
+                    <img class="box-art-img" src="${url}" alt="${j.title}" />
+                  </span>
+                  <div class="trophy-item-title">${j.title}</div>
+                  <div class="trophy-item-sub">⚡ Pier Jam · ★ ${j.score}/10</div>
+                  ${onPlayCrt ? `<button type="button" class="action-btn compact amber btn-jam-crt" data-jam-id="${j.id}">▶ Play on CRT</button>` : ""}
                 </div>
               `;
             })
@@ -548,6 +576,23 @@ export class StudioModals {
           if (prod) {
             this.close();
             onPlayCrt(prod);
+          }
+        });
+      });
+      this.overlay.querySelectorAll<HTMLButtonElement>(".btn-jam-crt").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const jam = jamCarts.find((j) => j.id === btn.dataset.jamId) ?? jamCarts[0];
+          if (jam) {
+            this.close();
+            onPlayCrt({
+              id: jam.id,
+              name: jam.title,
+              topicId: jam.topicId,
+              typeId: jam.typeId,
+              review: { score: jam.score },
+              shellId: jam.shellId,
+              stickerId: jam.stickerId,
+            });
           }
         });
       });
@@ -680,6 +725,7 @@ export class StudioModals {
               const title = displayProductName(p);
               const sc = Number(p.review?.score ?? 0);
               const url = renderBoxArtDataUrl({
+                productId: p.id,
                 topicId: p.topicId,
                 typeId: p.typeId,
                 title,
@@ -881,6 +927,7 @@ export class StudioModals {
     cashCents: number,
     onBookBooth: () => void,
     onDemoGame: (product: any) => void,
+    onLaunchPierJam?: () => void,
   ): void {
     this.close();
     this.onPauseChange(true);
@@ -900,6 +947,7 @@ export class StudioModals {
               const title = displayProductName(p);
               const sc = Number(p.review?.score ?? 0);
               const url = renderBoxArtDataUrl({
+                productId: p.id,
                 topicId: p.topicId,
                 typeId: p.typeId,
                 title,
@@ -936,8 +984,13 @@ export class StudioModals {
             <button class="action-btn ${booked ? "soft" : "amber"}" id="btn-expo-book" ${canBook ? "" : "disabled"}>
               ${booked ? "✓ Season Expo Booth Booked" : `Book Official Expo Booth (${fmtMoney(costCents)})`}
             </button>
-            <button class="action-btn soft" id="btn-expo-done">Return to Pier</button>
+            ${
+              onLaunchPierJam
+                ? `<button class="action-btn amber" id="btn-expo-pier-jam">⚡ 48-Hour Pier Game Jam</button>`
+                : `<button class="action-btn soft" id="btn-expo-done">Return to Pier</button>`
+            }
           </div>
+          ${onLaunchPierJam ? `<button class="action-btn soft" id="btn-expo-done">Return to Pier</button>` : ""}
         </div>
       </div>
     `;
@@ -957,6 +1010,14 @@ export class StudioModals {
       this.close();
       onBookBooth();
     });
+    const jamBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-expo-pier-jam");
+    if (jamBtn && onLaunchPierJam) {
+      jamBtn.addEventListener("click", () => {
+        this.audio.playUiClick();
+        this.close();
+        onLaunchPierJam();
+      });
+    }
     this.overlay.querySelectorAll<HTMLButtonElement>(".btn-demo-crt").forEach((btn) => {
       btn.addEventListener("click", () => {
         const prod = history.find((p) => String(p.id) === btn.dataset.prodId) ?? history[0];
@@ -977,6 +1038,7 @@ export class StudioModals {
     onReplayHeart: (charId: string, level: 2 | 4, title: string, beats: CutsceneBeat[]) => void,
     activeSeason?: SeasonId,
     onPreviewSeason?: (season: SeasonId) => void,
+    onLaunchPierJam?: () => void,
   ): void {
     this.close();
     this.onPauseChange(true);
@@ -1086,7 +1148,12 @@ export class StudioModals {
               : ""
           }
 
-          <div class="section-label">5-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / 5 Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes · 🏅 ${storyState.unlockedMilestones.length} / ${CAREER_MILESTONES.length} Milestones)</div>
+          <div class="section-label">7-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / ${CHAPTER_CATALOG.length} Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes · 🏅 ${storyState.unlockedMilestones.length} / ${CAREER_MILESTONES.length} Milestones)</div>
+          ${
+            onLaunchPierJam && (storyState.seenChapters.includes(7) || storyState.jamCartridges.length > 0)
+              ? `<button class="action-btn amber" id="btn-journal-pier-jam">⚡ Launch 48-Hour Enoshima Pier Game Jam (${storyState.jamCartridges.length} Jam Cart${storyState.jamCartridges.length === 1 ? "" : "s"} Built)</button>`
+              : ""
+          }
           <div class="journal-chapters-list">${chaptersHtml}</div>
 
           <div class="section-label">Key Story Decisions (${storyState.decisions.length})</div>
@@ -1150,6 +1217,15 @@ export class StudioModals {
         }
       });
     });
+
+    const jJamBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-journal-pier-jam");
+    if (jJamBtn && onLaunchPierJam) {
+      jJamBtn.addEventListener("click", () => {
+        this.audio.playUiClick();
+        this.close();
+        onLaunchPierJam();
+      });
+    }
 
     if (onPreviewSeason) {
       this.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-season").forEach((btn) => {
@@ -1267,6 +1343,7 @@ export class StudioModals {
     const playerWins = score >= 6;
 
     const playerArt = renderBoxArtDataUrl({
+      productId: p?.id,
       topicId: p?.topicId || "gaming",
       typeId: p?.typeId || "course",
       title: gameTitle,
@@ -1424,5 +1501,212 @@ export class StudioModals {
     this.overlay.querySelector("#btn-awards-reveal")!.addEventListener("click", revealWinner);
     this.overlay.querySelector("#btn-awards-close")!.addEventListener("click", closeFn);
     this.overlay.querySelector("#btn-awards-done")!.addEventListener("click", closeFn);
+  }
+
+  /**
+   * Playable 48-Hour Enoshima Pier Game Jam Mini-Event (Year 2 / Chapter 7):
+   * 3-beat interactive sprint: Hour 0 Wild Modifier -> Hour 24 Midnight Crisis ->
+   * Hour 48 Pier Reveal minting a permanent playable Jam Edition Cartridge!
+   */
+  showPierGameJam(
+    opts: { studioName: string; day: number },
+    onComplete?: (jam: JamCartridgeRecord) => void,
+    onPlayJamCrt?: (jam: JamCartridgeRecord) => void,
+  ): void {
+    this.close();
+    this.onPauseChange(true);
+
+    let step: 0 | 1 | 2 = 0;
+    let pickedMod = PIER_JAM_MODIFIERS[0];
+    let pickedCrisis: { id: string; label: string; bonus: number; speakerId: string; reaction: string } | null = null;
+    let mintedJam: JamCartridgeRecord | null = null;
+
+    const render = () => {
+      let bodyHtml = "";
+      if (step === 0) {
+        bodyHtml = `
+          <div class="jam-clock-pill">⏱ HOUR 00 / 48 · ENOSHIMA LANTERN PIER</div>
+          <div class="shop-keeper-note">
+            <img src="${staffPortrait("mei")}" alt="Mei" />
+            <div><strong>Mei (Kitsune Softworks):</strong> "Lanterns are lit and twelve CRTs are humming! Draw a wild coastal jam modifier for ${opts.studioName}'s 48-hour sprint!"</div>
+          </div>
+          <div class="jam-choice-grid">
+            ${PIER_JAM_MODIFIERS.map((m) => {
+              const art = renderBoxArtDataUrl({
+                topicId: m.topicId,
+                typeId: m.typeId,
+                title: m.title,
+                shellId: m.shellId,
+                stickerId: m.stickerId,
+              });
+              return `
+                <button type="button" class="jam-choice-card" data-jam-mod="${m.id}">
+                  <span class="box-art-wrap"><img class="box-art-img" src="${art}" alt="${m.title}" /></span>
+                  <div style="flex:1;text-align:left">
+                    <div class="jam-choice-title">${m.icon} ${m.label}</div>
+                    <div class="jam-choice-sub"><strong>${m.title}</strong> — ${m.pitch}</div>
+                  </div>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        `;
+      } else if (step === 1) {
+        bodyHtml = `
+          <div class="jam-clock-pill">🌙 HOUR 24 / 48 · MIDNIGHT RAMEN & SYNTH CRISIS</div>
+          <div class="shop-keeper-note">
+            <img src="${staffPortrait("mira")}" alt="Mina" />
+            <div><strong>Mina & Theo:</strong> "Whoa—'${pickedMod.title}' already plays like magic, but the crowd at the taiyaki stall is peeking over our shoulders! What's our midnight finishing move?"</div>
+          </div>
+          <div class="jam-crisis-grid">
+            <button type="button" class="jam-crisis-btn" data-crisis="synth">
+              <img src="${staffPortrait("ren")}" alt="Ren" />
+              <div>
+                <strong>♪ Let Ren Drop a 16-Bit FM Boss Track</strong>
+                <div class="card-sub">Sample the Enoden crossing bell + pier waves for unforgettable festival hype!</div>
+              </div>
+            </button>
+            <button type="button" class="jam-crisis-btn" data-crisis="shader">
+              <img src="${staffPortrait("theo")}" alt="Theo" />
+              <div>
+                <strong>⚡ Let Theo Write a 60fps Pixel Shader Trick</strong>
+                <div class="card-sub">Lock razor-sharp scanline parallax & silky screen-shake for pure arcade feel!</div>
+              </div>
+            </button>
+          </div>
+        `;
+      } else if (mintedJam) {
+        const jamArt = renderBoxArtDataUrl({
+          productId: mintedJam.id,
+          topicId: mintedJam.topicId,
+          typeId: mintedJam.typeId,
+          title: mintedJam.title,
+          score: mintedJam.score,
+          shellId: mintedJam.shellId,
+          stickerId: mintedJam.stickerId,
+        });
+        bodyHtml = `
+          <div class="jam-clock-pill complete">🌅 HOUR 48 / 48 · PIER SHOWCASE COMPLETE!</div>
+          <div class="jam-reveal-card">
+            <span class="box-art-wrap ${isGoldBoxArt(mintedJam.score) ? "gold-foil" : ""}">
+              <img class="box-art-img lg" src="${jamArt}" alt="${mintedJam.title}" />
+            </span>
+            <div style="flex:1">
+              <div class="awards-winner-banner" style="text-align:left;padding:6px 10px;font-size:13px">
+                ⚡ JAM EDITION: "${mintedJam.title}" · ★ ${mintedJam.score}/10
+              </div>
+              <div class="card-sub" style="margin-top:6px">
+                <strong>Prompt:</strong> ${mintedJam.modifierLabel}<br/>
+                <strong>Midnight Spark:</strong> ${mintedJam.crisisLabel}
+              </div>
+              <div class="card-sub" style="margin-top:4px;color:#1f5c31;font-weight:700">
+                ✓ Permanently mounted in your Hall of Fame & playable on the 16-Bit CRT!
+              </div>
+            </div>
+          </div>
+          ${
+            pickedCrisis
+              ? `<div class="shop-keeper-note">
+                   <img src="${staffPortrait(pickedCrisis.speakerId)}" alt="${staffName(pickedCrisis.speakerId)}" />
+                   <div><strong>${staffName(pickedCrisis.speakerId)}:</strong> "${pickedCrisis.reaction}"</div>
+                 </div>`
+              : ""
+          }
+          <div class="btn-grid-2">
+            <button type="button" class="action-btn amber" id="btn-jam-play-crt">▶ Play Jam Cart on 16-Bit CRT</button>
+            <button type="button" class="action-btn" id="btn-jam-done">Mount in Hall of Fame 🏆</button>
+          </div>
+        `;
+      }
+
+      this.overlay.innerHTML = `
+        <div class="modal-card wide" id="pier-game-jam-modal">
+          <div class="awards-stage-header" style="background:linear-gradient(135deg,#1d4547 0%,#263759 100%);border-bottom-color:#7ce8ff">
+            <div>
+              <div class="awards-kicker">SHONAN YEAR 2 SPECIAL EVENT · ENOSHIMA PIER</div>
+              <h3>⚡ 48-Hour Enoshima Pier Game Jam</h3>
+            </div>
+            <button class="drawer-close" id="btn-jam-close" aria-label="Close">×</button>
+          </div>
+          <div class="modal-body">${bodyHtml}</div>
+        </div>
+      `;
+
+      this.overlay.querySelector("#btn-jam-close")!.addEventListener("click", () => {
+        this.audio.playUiClick();
+        this.close();
+      });
+
+      this.overlay.querySelectorAll<HTMLButtonElement>(".jam-choice-card").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const found = PIER_JAM_MODIFIERS.find((m) => m.id === btn.dataset.jamMod);
+          if (!found) return;
+          pickedMod = found;
+          step = 1;
+          this.audio.playUiClick();
+          render();
+        });
+      });
+
+      this.overlay.querySelectorAll<HTMLButtonElement>(".jam-crisis-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const kind = btn.dataset.crisis;
+          pickedCrisis =
+            kind === "synth"
+              ? {
+                  id: "synth",
+                  label: "Ren's 16-Bit FM Boss Track",
+                  bonus: 1,
+                  speakerId: "ren",
+                  reaction: "Every single passerby on the pier started clapping on the downbeat! Best all-nighter in Kamakura!",
+                }
+              : {
+                  id: "shader",
+                  label: "Theo's 60fps Pixel Shader Trick",
+                  bonus: 1,
+                  speakerId: "theo",
+                  reaction: "Locked 60fps on the pier CRT with zero frame drops—Mei asked to peek at our shader notes!",
+                };
+          mintedJam = {
+            id: `jam_${pickedMod.id}_d${opts.day}`,
+            title: pickedMod.title,
+            topicId: pickedMod.topicId,
+            typeId: pickedMod.typeId,
+            modifierLabel: pickedMod.label,
+            crisisLabel: pickedCrisis.label,
+            score: 9,
+            shellId: pickedMod.shellId,
+            stickerId: pickedMod.stickerId,
+            day: opts.day,
+          };
+          recordJamCartridge(mintedJam);
+          step = 2;
+          this.audio.playMilestoneFanfare();
+          onComplete?.(mintedJam);
+          render();
+        });
+      });
+
+      const playBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-jam-play-crt");
+      if (playBtn && mintedJam) {
+        const jamSnap = mintedJam;
+        playBtn.addEventListener("click", () => {
+          this.audio.playUiClick();
+          this.close();
+          onPlayJamCrt?.(jamSnap);
+        });
+      }
+      const doneBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-jam-done");
+      if (doneBtn) {
+        doneBtn.addEventListener("click", () => {
+          this.audio.playUiClick();
+          this.close();
+        });
+      }
+    };
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    render();
   }
 }
