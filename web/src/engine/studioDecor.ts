@@ -1,0 +1,273 @@
+import { Container, Graphics } from "pixi.js";
+import { CARTRIDGE_SHELLS, getCartridgeDesign } from "../ui/boxArt";
+import type { StudioDecorId } from "../ui/storyEngine";
+import type { LightingMood } from "./types";
+
+export interface StudioPosterSpec {
+  productId?: string;
+  topicId: string;
+  title: string;
+  shellId?: string | null;
+  score?: number;
+}
+
+const TOPIC_POSTER_PAL: Record<string, { sky: number; accent: number; ground: number }> = {
+  gaming:         { sky: 0x2a2042, accent: 0xf7b74a, ground: 0x5c476b },
+  fitness:        { sky: 0x3b9bd4, accent: 0xfff0a3, ground: 0x1e7d8a },
+  cooking:        { sky: 0x6b3a24, accent: 0xff9342, ground: 0xd99e62 },
+  trading:        { sky: 0x568bc7, accent: 0xf5b8cc, ground: 0x4b5c6e },
+  crypto:         { sky: 0x1c1238, accent: 0x45f0df, ground: 0xff3b9a },
+  study_notes:    { sky: 0x6ea8d9, accent: 0xf5a6c2, ground: 0x739c58 },
+  reselling:      { sky: 0x695482, accent: 0xffd25a, ground: 0x997352 },
+  sneakers:       { sky: 0x3a6a9c, accent: 0xff6e52, ground: 0x636b75 },
+  dating:         { sky: 0xd97398, accent: 0xffe49e, ground: 0x8f3834 },
+  sports_betting: { sky: 0x733a28, accent: 0xffd25a, ground: 0xc9a068 },
+};
+
+function hexToNum(hex: string, fallback: number): number {
+  const n = parseInt(hex.replace("#", ""), 16);
+  return Number.isFinite(n) ? n : fallback;
+}
+
+/**
+ * Renders up to 6 earnable pixel-crisp (640x360 integer-aligned) studio decor items
+ * directly inside both `tier1-seaside-studio` and `tier2-studio-loft`, positioned
+ * cleanly clear of `StaticBox` control patches so `StaticBox: 0px` stays bit-exact!
+ */
+export class StudioDecorLayer {
+  readonly layer = new Container();
+  private readonly items: Container[] = [];
+  private lanternNodes: Array<{ node: Container; glow: Graphics; baseX: number; baseY: number; phase: number }> = [];
+  private mikanGlow: Graphics | null = null;
+  private placedIds: StudioDecorId[] = [];
+  private posters: StudioPosterSpec[] = [];
+  private tier: 1 | 2 = 1;
+
+  constructor() {
+    this.layer.sortableChildren = true;
+    this.layer.eventMode = "none";
+  }
+
+  clear(): void {
+    this.layer.removeChildren();
+    this.items.forEach((c) => c.destroy({ children: true }));
+    this.items.length = 0;
+    this.lanternNodes = [];
+    this.mikanGlow = null;
+  }
+
+  getPlacedIds(): StudioDecorId[] {
+    return [...this.placedIds];
+  }
+
+  sync(tier: 1 | 2, placedIds: StudioDecorId[], posters: StudioPosterSpec[]): void {
+    this.tier = tier;
+    this.placedIds = [...placedIds];
+    this.posters = posters.slice(0, 3);
+    this.rebuild();
+  }
+
+  private addItem(node: Container, zIndex: number): void {
+    node.zIndex = zIndex;
+    this.items.push(node);
+    this.layer.addChild(node);
+  }
+
+  private rebuild(): void {
+    this.clear();
+    const set = new Set<StudioDecorId>(this.placedIds);
+    const isT2 = this.tier === 2;
+
+    // 1. WALL OF FAME MINI POSTERS (dynamically painted from YOUR actual shipped games!)
+    if (set.has("wall_posters") && this.posters.length > 0) {
+      // Tier 1: upper-right plaster wall above corkboard (clear of StaticBox 452..494, 62..86!)
+      // Tier 2: upper-center gallery wall above dev desks (clear of StaticBox 560..600, 108..128!)
+      const slots: Array<[number, number]> = isT2
+        ? [[420, 42], [436, 50], [452, 58]]
+        : [[540, 84], [557, 93], [574, 102]];
+
+      const wallNode = new Container();
+      const g = new Graphics();
+      this.posters.slice(0, 3).forEach((spec, idx) => {
+        const [px, py] = slots[idx];
+        const pal = TOPIC_POSTER_PAL[spec.topicId] ?? TOPIC_POSTER_PAL.gaming;
+        const saved = spec.productId ? getCartridgeDesign(spec.productId) : null;
+        const shell = CARTRIDGE_SHELLS.find((s) => s.id === (spec.shellId || saved?.shellId)) ?? CARTRIDGE_SHELLS[0];
+        const shellCol = hexToNum(shell.frame, 0xb82e36);
+        const isGold = Number(spec.score ?? 0) >= 9;
+
+        // Crisp 12x15 framed mini pixel poster with subtle isometric drop shadow
+        g.rect(px + 1, py + 1, 12, 15).fill({ color: 0x261810, alpha: 0.35 });
+        g.rect(px, py, 12, 15).fill({ color: isGold ? 0xd9a132 : 0x4c2d1b });
+        g.rect(px + 1, py + 1, 10, 13).fill({ color: 0xf7ecd4 });
+        // Cartridge shell top accent header strip
+        g.rect(px + 2, py + 2, 8, 2).fill({ color: shellCol });
+        // Theme sky & ground artwork
+        g.rect(px + 2, py + 4, 8, 5).fill({ color: pal.sky });
+        g.rect(px + 2, py + 9, 8, 3).fill({ color: pal.ground });
+        // Tiny iconic center motif pixel cluster (sword / wave / lantern / star)
+        g.rect(px + 5, py + 5, 2, 3).fill({ color: pal.accent });
+        g.rect(px + 4, py + 6, 4, 1).fill({ color: 0xfff8e6 });
+        // Mini title rule line
+        g.rect(px + 3, py + 12, 6, 1).fill({ color: 0x3b2517 });
+      });
+      wallNode.addChild(g);
+      this.addItem(wallNode, isT2 ? 64 : 108);
+    }
+
+    // 2. INDOOR PAPER LANTERN GARLAND (draped along main studio timber beam)
+    if (set.has("lantern_garland")) {
+      const startPt: [number, number] = isT2 ? [276, 94] : [334, 68];
+      const endPt: [number, number] = isT2 ? [392, 36] : [434, 20];
+      const count = isT2 ? 5 : 4;
+
+      const cord = new Graphics();
+      cord.moveTo(startPt[0], startPt[1]);
+      for (let i = 1; i <= 8; i++) {
+        const t = i / 8;
+        const cx = Math.round(startPt[0] + (endPt[0] - startPt[0]) * t);
+        const sag = Math.round(Math.sin(t * Math.PI) * 5);
+        const cy = Math.round(startPt[1] + (endPt[1] - startPt[1]) * t + sag);
+        cord.lineTo(cx, cy);
+      }
+      cord.stroke({ color: 0x3b2416, width: 1, alpha: 0.9 });
+      const garlandRoot = new Container();
+      garlandRoot.addChild(cord);
+
+      const colors = [0xffe08a, 0xf27d63, 0xffd278, 0xf5a3b5, 0xffe08a];
+      for (let i = 0; i < count; i++) {
+        const t = (i + 1) / (count + 1);
+        const lx = Math.round(startPt[0] + (endPt[0] - startPt[0]) * t);
+        const sag = Math.round(Math.sin(t * Math.PI) * 5);
+        const ly = Math.round(startPt[1] + (endPt[1] - startPt[1]) * t + sag);
+
+        const lNode = new Container();
+        lNode.x = lx;
+        lNode.y = ly;
+
+        const glow = new Graphics();
+        glow.circle(0, 5, 11).fill({ color: 0xffb347, alpha: 0.16 });
+        glow.circle(0, 5, 6).fill({ color: 0xffe296, alpha: 0.24 });
+
+        const lamp = new Graphics();
+        const col = colors[i % colors.length];
+        lamp.rect(0, 0, 1, 2).fill({ color: 0x3b2416 }); // hanging string
+        lamp.rect(-2, 2, 5, 1).fill({ color: 0x3b2416 }); // top cap
+        lamp.rect(-2, 3, 5, 4).fill({ color: col });      // paper body
+        lamp.rect(-1, 4, 3, 2).fill({ color: 0xfff9e6 }); // inner candle core
+        lamp.rect(-2, 7, 5, 1).fill({ color: 0x3b2416 }); // bottom cap
+        lamp.rect(0, 8, 1, 2).fill({ color: 0xc94132 });  // tiny crimson tassel
+
+        lNode.addChild(glow, lamp);
+        garlandRoot.addChild(lNode);
+        this.lanternNodes.push({ node: lNode, glow, baseX: lx, baseY: ly, phase: i * 1.15 });
+      }
+      this.addItem(garlandRoot, 140);
+    }
+
+    // 3. SAKURA & SEA-GLASS DESK BONSAI (delicate tabletop pixel bonsai)
+    if (set.has("desk_bonsai")) {
+      const [bx, by] = isT2 ? [392, 162] : [496, 183];
+      const node = new Container();
+      const g = new Graphics();
+      // Sea-glass glazed shallow ceramic pot
+      g.rect(bx - 4, by + 3, 9, 2).fill({ color: 0x261810, alpha: 0.28 });
+      g.rect(bx - 4, by, 9, 4).fill({ color: 0x2e7d78 });
+      g.rect(bx - 3, by + 1, 7, 2).fill({ color: 0x55b8ae });
+      g.rect(bx - 3, by, 7, 1).fill({ color: 0x9ef0e4 });
+      // Gnarled miniature cedar trunk
+      g.rect(bx, by - 4, 2, 4).fill({ color: 0x5c361e });
+      g.rect(bx - 2, by - 5, 3, 2).fill({ color: 0x6e4326 });
+      g.rect(bx + 1, by - 6, 3, 2).fill({ color: 0x5c361e });
+      // Blossom sakura pink + moss foliage crown
+      g.rect(bx - 5, by - 9, 5, 4).fill({ color: 0xeb84a6 });
+      g.rect(bx - 4, by - 10, 4, 3).fill({ color: 0xffb8cf });
+      g.rect(bx, by - 11, 6, 5).fill({ color: 0xeb84a6 });
+      g.rect(bx + 1, by - 12, 4, 3).fill({ color: 0xffd2e0 });
+      g.rect(bx - 2, by - 7, 4, 2).fill({ color: 0x4e8c4b });
+      node.addChild(g);
+      this.addItem(node, isT2 ? 176 : 196);
+    }
+
+    // 4. ENODEN TRAM & MINI GOLDEN TROPHY DISPLAY
+    if (set.has("enoden_tram")) {
+      const [ex, ey] = isT2 ? [450, 134] : [538, 162];
+      const node = new Container();
+      const g = new Graphics();
+      // Wooden display plinth
+      g.rect(ex - 9, ey + 2, 18, 2).fill({ color: 0x3b2214 });
+      // Iconic Enoden Tram (cream top + Kamakura forest-green lower body + gold stripe)
+      g.rect(ex - 8, ey - 4, 12, 6).fill({ color: 0x206141 });
+      g.rect(ex - 8, ey - 4, 12, 3).fill({ color: 0xf6eed4 });
+      g.rect(ex - 8, ey - 1, 12, 1).fill({ color: 0xe8b938 });
+      // Tram roof + pantograph + tiny windows
+      g.rect(ex - 7, ey - 5, 10, 1).fill({ color: 0x5c666e });
+      g.rect(ex - 3, ey - 7, 2, 2).fill({ color: 0x3b444c });
+      g.rect(ex - 6, ey - 3, 2, 2).rect(ex - 3, ey - 3, 2, 2).rect(ex, ey - 3, 2, 2).fill({ color: 0x6ec3e8 });
+      // Mini Golden Cartridge Trophy right beside the tram!
+      g.rect(ex + 5, ey, 4, 2).fill({ color: 0x52311b });
+      g.rect(ex + 6, ey - 4, 2, 4).fill({ color: 0xf7c948 });
+      g.rect(ex + 5, ey - 5, 4, 2).fill({ color: 0xffe484 });
+      node.addChild(g);
+      this.addItem(node, isT2 ? 148 : 172);
+    }
+
+    // 5. KITSUNE FRIENDLY RIVAL PENNANT (crimson & gold coastal banner)
+    if (set.has("kitsune_pennant")) {
+      const [kx, ky] = isT2 ? [232, 112] : [296, 102];
+      const node = new Container();
+      const g = new Graphics();
+      // Cedar crossbar & wall pin
+      g.rect(kx - 1, ky - 1, 11, 2).fill({ color: 0x4c2d1b });
+      g.rect(kx + 4, ky - 2, 1, 1).fill({ color: 0xf5c84c });
+      // Stitched crimson pennant tapering cleanly into a V-tail
+      g.rect(kx, ky + 1, 9, 7).fill({ color: 0xa82828 });
+      g.rect(kx + 1, ky + 8, 7, 3).fill({ color: 0xa82828 });
+      g.rect(kx + 2, ky + 11, 5, 2).fill({ color: 0xa82828 });
+      g.rect(kx + 4, ky + 13, 1, 1).fill({ color: 0xe8b938 });
+      // Gold trim & tiny pixel kitsune fox-mask emblem
+      g.rect(kx + 1, ky + 2, 7, 1).fill({ color: 0xf5c84c });
+      g.rect(kx + 2, ky + 4, 1, 1).rect(kx + 6, ky + 4, 1, 1).fill({ color: 0xfff5dc }); // fox ears
+      g.rect(kx + 2, ky + 5, 5, 3).fill({ color: 0xfff5dc }); // fox mask
+      g.rect(kx + 3, ky + 6, 1, 1).rect(kx + 5, ky + 6, 1, 1).fill({ color: 0xa82828 }); // eyes
+      g.rect(kx + 4, ky + 8, 1, 1).fill({ color: 0x2b1c12 });
+      node.addChild(g);
+      this.addItem(node, isT2 ? 120 : 112);
+    }
+
+    // 6. HEARTH TEA LANTERN FOR MIKAN (warm shoji floor lantern beside Mikan's cushion!)
+    if (set.has("mikan_lantern")) {
+      const [mx, my] = isT2 ? [524, 198] : [444, 214];
+      const node = new Container();
+      const glow = new Graphics();
+      glow.circle(mx + 3, my + 2, 16).fill({ color: 0xffa838, alpha: 0.14 });
+      glow.circle(mx + 3, my + 2, 9).fill({ color: 0xffdc82, alpha: 0.22 });
+      this.mikanGlow = glow;
+
+      const g = new Graphics();
+      g.rect(mx - 1, my + 7, 9, 2).fill({ color: 0x261810, alpha: 0.30 });
+      // Cedar corner frame
+      g.rect(mx, my - 4, 7, 11).fill({ color: 0x4c2d1b });
+      // Warm glowing washi paper panes
+      g.rect(mx + 1, my - 3, 5, 9).fill({ color: 0xffdf85 });
+      g.rect(mx + 2, my - 2, 3, 6).fill({ color: 0xfff6d6 });
+      // Horizontal cedar lattice bar + top finial
+      g.rect(mx + 1, my + 1, 5, 1).fill({ color: 0x5c361e });
+      g.rect(mx + 1, my - 5, 5, 1).fill({ color: 0x3b2214 });
+      node.addChild(glow, g);
+      this.addItem(node, isT2 ? 208 : 224);
+    }
+  }
+
+  update(elapsedSec: number, mood: LightingMood, calmMotion: boolean): void {
+    const duskBoost = mood === "dusk" ? 1.35 : mood === "golden" ? 1.15 : 0.72;
+    for (const ln of this.lanternNodes) {
+      const sway = calmMotion ? 0 : Math.round(Math.sin(elapsedSec * 1.9 + ln.phase) * 1.0);
+      ln.node.x = ln.baseX + sway;
+      ln.glow.alpha = Math.min(1, duskBoost * (0.88 + Math.sin(elapsedSec * 2.5 + ln.phase) * 0.12));
+    }
+    if (this.mikanGlow) {
+      this.mikanGlow.alpha = Math.min(1, duskBoost * (0.9 + Math.sin(elapsedSec * 2.1) * 0.1));
+    }
+  }
+}

@@ -231,7 +231,70 @@ export interface StoryState {
   giftTokensRemaining: number;
   customCartridgeUnlocked: boolean;
   jamCartridges: JamCartridgeRecord[];
+  unlockedDecor: StudioDecorId[];
+  disabledDecor: StudioDecorId[];
 }
+
+export type StudioDecorId =
+  | "wall_posters"
+  | "lantern_garland"
+  | "desk_bonsai"
+  | "enoden_tram"
+  | "kitsune_pennant"
+  | "mikan_lantern";
+
+export interface StudioDecorDef {
+  id: StudioDecorId;
+  icon: string;
+  name: string;
+  unlockHint: string;
+  desc: string;
+}
+
+export const STUDIO_DECOR_CATALOG: StudioDecorDef[] = [
+  {
+    id: "wall_posters",
+    icon: "🖼",
+    name: "Wall of Fame Mini Posters",
+    unlockHint: "Ship Game #1",
+    desc: "Mounts up to 3 framed pixel posters of your actual shipped games on the cedar studio wall!",
+  },
+  {
+    id: "lantern_garland",
+    icon: "🏮",
+    name: "Indoor Paper Lantern Garland",
+    unlockHint: "Complete Ch. 2 or earn 2+ Heart Keepsakes",
+    desc: "Warm swaying festival paper lanterns draped along your studio's cedar timber beam.",
+  },
+  {
+    id: "desk_bonsai",
+    icon: "🌸",
+    name: "Sakura & Sea-Glass Desk Bonsai",
+    unlockHint: "Discover 3+ Kamakura Field Notes",
+    desc: "Delicate blossom bonsai potted in Kamakura sea-glass ceramic perched on your counter.",
+  },
+  {
+    id: "enoden_tram",
+    icon: "🚃",
+    name: "Enoden Tram & Mini Trophy",
+    unlockHint: "Complete Ch. 6 or win 1+ Golden Cartridge Award",
+    desc: "Iconic green-and-cream Enoden coastal tram model beside a gleaming mini golden trophy.",
+  },
+  {
+    id: "kitsune_pennant",
+    icon: "🦊",
+    name: "Kitsune Friendly Rival Pennant",
+    unlockHint: "Complete Ch. 2 / Ch. 7 or finish 1+ Pier Game Jam",
+    desc: "Stitched crimson-and-gold Kitsune Softworks pennant pinned proudly on the studio plaster wall.",
+  },
+  {
+    id: "mikan_lantern",
+    icon: "🐈",
+    name: "Hearth Tea Lantern for Mikan",
+    unlockHint: "Pick up Mikan's Niboshi Treats or install Cat Cushion",
+    desc: "Warm cedar-and-washi floor lantern glowing softly beside Mikan's sunny zabuton cushion.",
+  },
+];
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
 
@@ -273,6 +336,8 @@ function defaultStoryState(): StoryState {
     giftTokensRemaining: 1,
     customCartridgeUnlocked: false,
     jamCartridges: [],
+    unlockedDecor: [],
+    disabledDecor: [],
   };
 }
 
@@ -301,6 +366,8 @@ export function loadStoryState(): StoryState {
       giftTokensRemaining: Number.isFinite(Number(parsed.giftTokensRemaining)) ? Number(parsed.giftTokensRemaining) : 1,
       customCartridgeUnlocked: Boolean(parsed.customCartridgeUnlocked),
       jamCartridges: Array.isArray(parsed.jamCartridges) ? parsed.jamCartridges : [],
+      unlockedDecor: Array.isArray(parsed.unlockedDecor) ? (parsed.unlockedDecor as StudioDecorId[]) : [],
+      disabledDecor: Array.isArray(parsed.disabledDecor) ? (parsed.disabledDecor as StudioDecorId[]) : [],
     };
   } catch {
     return defaultStoryState();
@@ -1655,4 +1722,64 @@ export function computeAwardBracket(rawScore: number): AwardBracket {
     kuroScore: 6,
     playerWins: false,
   };
+}
+
+export interface StudioDecorContext {
+  shippedCount: number;
+  keepsakeCount: number;
+  ownedUpgradeIds: string[];
+}
+
+/**
+ * Evaluates and persists newly unlocked Studio Decor items based on studio milestones,
+ * returning unlocked IDs, currently placed (active) IDs, and any newly unlocked IDs.
+ */
+export function evaluateStudioDecor(ctx: StudioDecorContext): {
+  unlocked: StudioDecorId[];
+  placed: StudioDecorId[];
+  newlyUnlocked: StudioDecorId[];
+} {
+  const st = loadStoryState();
+  const seen = new Set(st.seenChapters);
+  const ownedSet = new Set(ctx.ownedUpgradeIds);
+  const unlockedSet = new Set<StudioDecorId>(st.unlockedDecor);
+  const newlyUnlocked: StudioDecorId[] = [];
+
+  const grant = (id: StudioDecorId, cond: boolean) => {
+    if (cond && !unlockedSet.has(id)) {
+      unlockedSet.add(id);
+      newlyUnlocked.push(id);
+    }
+  };
+
+  grant("wall_posters", ctx.shippedCount >= 1);
+  grant("lantern_garland", seen.has(2) || ctx.keepsakeCount >= 2);
+  grant("desk_bonsai", st.discoveredFieldNotes.length >= 3);
+  grant("enoden_tram", seen.has(6) || st.awardTrophies.some((t) => t.won));
+  grant("kitsune_pennant", seen.has(2) || seen.has(7) || st.jamCartridges.length >= 1);
+  grant("mikan_lantern", st.niboshiTreatsOwned || ownedSet.has("standing_desk") || ownedSet.has("studio_cat"));
+
+  if (newlyUnlocked.length > 0) {
+    st.unlockedDecor = [...unlockedSet];
+    saveStoryState(st);
+  }
+  const disabledSet = new Set<StudioDecorId>(st.disabledDecor);
+  const unlocked = [...unlockedSet];
+  const placed = unlocked.filter((id) => !disabledSet.has(id));
+  return { unlocked, placed, newlyUnlocked };
+}
+
+export function toggleStudioDecor(id: StudioDecorId): boolean {
+  const st = loadStoryState();
+  const idx = st.disabledDecor.indexOf(id);
+  let placedNow: boolean;
+  if (idx >= 0) {
+    st.disabledDecor.splice(idx, 1);
+    placedNow = true;
+  } else {
+    st.disabledDecor.push(id);
+    placedNow = false;
+  }
+  saveStoryState(st);
+  return placedNow;
 }

@@ -21,12 +21,14 @@ import {
   type BanterActorLike,
   type DayPhase,
 } from "./sceneDirector";
+import { StudioDecorLayer, type StudioPosterSpec } from "./studioDecor";
 import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
 import { WorldWidgetsController } from "./worldWidgets";
 import {
   getDiscoveredFieldNotes,
   loadStoryState,
   type FieldNoteSpec,
+  type StudioDecorId,
 } from "../ui/storyEngine";
 import type { DioramaManifest, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
@@ -54,9 +56,12 @@ export class DioramaApp {
   private readonly cameraRoot = new Container();
   private readonly worldLayer = new Container();
   private readonly ambient = new AmbientEffects();
+  private readonly decor = new StudioDecorLayer();
   private readonly bubbles = new TycoonBubbles();
   private readonly widgets: WorldWidgetsController;
   private readonly barkLayer = new Container();
+  private lastDecorIds: StudioDecorId[] = [];
+  private lastDecorPosters: StudioPosterSpec[] = [];
 
   private loaded: LoadedDiorama | null = null;
   private founder: CharacterActor | null = null;
@@ -277,6 +282,11 @@ export class DioramaApp {
     for (const occ of loaded.occluderSprites) this.worldLayer.addChild(occ);
     for (const up of loaded.upgradeSprites.values()) this.worldLayer.addChild(up);
     if (loaded.catHitbox) this.worldLayer.addChild(loaded.catHitbox);
+    if (scene === "studio") {
+      this.decor.sync(tier, this.lastDecorIds, this.lastDecorPosters);
+      this.decor.layer.zIndex = 120;
+      this.worldLayer.addChild(this.decor.layer);
+    }
     this.worldLayer.addChild(loaded.stationPins);
 
     this.ambient.configure(
@@ -551,6 +561,12 @@ export class DioramaApp {
   getZoom(): number { return this.camera.zoomTarget; }
   getActivePortalLabel(): string | null { return this.widgets.getActivePortalLabel(); }
   getTier(): 1 | 2 { return this.studioTier; }
+  syncStudioDecor(placedIds: StudioDecorId[], posters: StudioPosterSpec[]): void {
+    this.lastDecorIds = [...placedIds];
+    this.lastDecorPosters = posters.slice(0, 3);
+    if (this.currentScene === "studio") this.decor.sync(this.studioTier, this.lastDecorIds, this.lastDecorPosters);
+  }
+  getPlacedStudioDecorIds(): StudioDecorId[] { return this.decor.getPlacedIds(); }
 
   setSeasonAndWeather(season: SeasonId, weather: WeatherKind): void {
     const effectiveSeason = this.manualSeasonOverride ?? season;
@@ -938,6 +954,7 @@ export class DioramaApp {
     });
 
     this.ambient.update(dt, this.windGust);
+    if (this.currentScene === "studio") this.decor.update(this.worldAnimTime, this.ambient.getMood(), this.calmMotion);
     this.bubbles.update(dt);
     this.camera.update(this.cameraRoot, this.founder.x, this.founder.y, dt);
   }

@@ -62,6 +62,7 @@ export interface DrawerTabContext {
   handleEarlyAccess: (productId: string) => Promise<void>;
   handleEndDay: () => Promise<void>;
   handleTownDay: () => Promise<void>;
+  syncStudioDecor: () => void;
   exportStudioBackupJson: () => string;
   importStudioBackupJson: (rawJson: string) => void;
   resetStudio: () => Promise<void>;

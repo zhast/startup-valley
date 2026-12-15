@@ -2925,3 +2925,54 @@ select:focus-visible,
   animation-iteration-count: 1 !important;
   transition-duration: 0.08s !important;
 }
+
+/* Phase 2: Earnable Studio Decor & Wall Posters list */
+.decor-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.decor-item-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1.5px solid #d4bfa0;
+  background: #fffaf0;
+}
+
+.decor-item-row.locked {
+  opacity: 0.72;
+  background: #f4ebd8;
+}
+
+.decor-item-ico {
+  font-size: 16px;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.decor-item-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.decor-item-name {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.decor-item-sub {
+  font-size: 10px;
+  color: #6b4e35;
+  line-height: 1.3;
+}
+
+.decor-toggle-btn {
+  flex-shrink: 0;
+  min-width: 68px;
+}

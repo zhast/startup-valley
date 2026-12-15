@@ -44,6 +44,7 @@ import {
   CAREER_MILESTONES,
   evaluateCareerMilestones,
   evaluatePendingChapter,
+  evaluateStudioDecor,
   getDiscoveredFieldNotes,
   getRumoredCombos,
   KAMAKURA_FIELD_NOTES,
@@ -418,6 +419,7 @@ export class StudioHud {
     this.refreshMorningMail(Number(clock.day ?? 1), tycoon, weather);
     syncDailyGiftToken(Number(clock.day ?? 1));
     this.checkCareerMilestones(false);
+    this.syncStudioDecor();
     if (this.drawerOpen) this.renderDrawer();
 
     const isFreshStudio =
@@ -649,6 +651,7 @@ export class StudioHud {
       () => this.openDrawer("story"),
       () => {
         this.app.setNiboshiTreatsOwned(true);
+        this.syncStudioDecor();
         this.toast("🐟 Picked up Dried Niboshi Treats for Mikan! She'll greet you with extra hearts at the studio!");
       },
       (prod) => this.openCrtPlaytest(prod),
@@ -675,6 +678,7 @@ export class StudioHud {
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
     if (this.drawerOpen) this.renderDrawer();
     this.checkCareerMilestones(false);
+    this.syncStudioDecor();
 
     const hintMsg = candidate ? ` — 💡 Combo Rumor: ${topicName(candidate.topicId)} × ${typeName(candidate.typeId)}!` : "";
     this.toast(`✦ Field Note (${state.discoveredFieldNotes.length}/12): "${spec.caption}"${hintMsg}`);
@@ -698,6 +702,28 @@ export class StudioHud {
     return state.unlockedMilestones.length;
   }
 
+  syncStudioDecor(): void {
+    if (!this.state) return;
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const history: any[] = tycoon.history ?? [];
+    const ownedIds = (tycoon.upgrades ?? []).filter((u: any) => u.owned).map((u: any) => String(u.id));
+    const { placed } = evaluateStudioDecor({
+      shippedCount: history.length,
+      keepsakeCount: getUnlockedKeepsakes().length,
+      ownedUpgradeIds: ownedIds,
+    });
+    const posters = [...history]
+      .sort((a, b) => Number(b.review?.score ?? 0) - Number(a.review?.score ?? 0))
+      .slice(0, 3)
+      .map((p) => ({
+        productId: String(p.id || ""),
+        topicId: String(p.topicId || "gaming"),
+        title: displayProductName(p),
+        score: Number(p.review?.score ?? 0),
+      }));
+    this.app.syncStudioDecor(placed, posters);
+  }
+
   openAwardsCeremony(product?: any, markYearSeen = false): boolean {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const history: any[] = tycoon.history ?? [];
@@ -713,6 +739,7 @@ export class StudioHud {
       { studioName: this.studioName, product: best, hiredIds: (this.state?.employees ?? []).map((e: any) => String(e.id)), year, day, markYearSeen },
       (rec) => {
         this.checkCareerMilestones(true);
+        this.syncStudioDecor();
         this.toast(`🏆 "${rec.gameTitle}" trophy mounted in ${this.studioName}'s Hall of Fame!`);
       },
     );
@@ -794,6 +821,7 @@ export class StudioHud {
       handleEarlyAccess: (id) => this.handleEarlyAccess(id),
       handleEndDay: () => this.handleEndDay(),
       handleTownDay: () => this.handleTownDay(),
+      syncStudioDecor: () => this.syncStudioDecor(),
       exportStudioBackupJson: () => this.exportStudioBackupJson(),
       importStudioBackupJson: (raw) => this.importStudioBackupJson(raw),
       resetStudio: () => this.resetStudio(),
@@ -824,6 +852,7 @@ export class StudioHud {
     this.drawerTitleEl.textContent = this.studioName;
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
     this.app.setNiboshiTreatsOwned(loadStoryState().niboshiTreatsOwned);
+    this.syncStudioDecor();
     this.refreshChrome();
     if (this.drawerOpen) this.renderDrawer();
     this.app.audio.playCoin();

@@ -5,6 +5,11 @@ import {
   sanitizeText,
   upgradeView,
 } from "../japaneseTheme";
+import {
+  evaluateStudioDecor,
+  STUDIO_DECOR_CATALOG,
+  toggleStudioDecor,
+} from "../storyEngine";
 import { fmtMoney, type DrawerTabContext } from "./tabContext";
 
 export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabContext): void {
@@ -40,6 +45,60 @@ export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCo
   });
   expCard.appendChild(previewBtn);
   body.appendChild(expCard);
+
+  // 1b. Earnable In-World Studio Decor & Shipped-Game Wall Posters
+  const ownedIds = (tycoon.upgrades ?? []).filter((u: any) => u.owned).map((u: any) => String(u.id));
+  const decorEval = evaluateStudioDecor({
+    shippedCount: (tycoon.history ?? []).length,
+    keepsakeCount: 0,
+    ownedUpgradeIds: ownedIds,
+  });
+  const unlockedDecorSet = new Set(decorEval.unlocked);
+  const placedDecorSet = new Set(decorEval.placed);
+
+  const decorHdr = document.createElement("div");
+  decorHdr.className = "section-label";
+  decorHdr.style.display = "flex";
+  decorHdr.style.justifyContent = "space-between";
+  decorHdr.style.alignItems = "center";
+  decorHdr.innerHTML = `<span>✨ Studio Decor & Flair</span><span class="badge ${placedDecorSet.size > 0 ? "great" : ""}" id="decor-placed-badge">Decor: ${placedDecorSet.size} / ${STUDIO_DECOR_CATALOG.length} Placed</span>`;
+  body.appendChild(decorHdr);
+
+  const decorCard = document.createElement("div");
+  decorCard.className = "card";
+  decorCard.id = "studio-decor-card";
+  const decorList = document.createElement("div");
+  decorList.className = "decor-list";
+  for (const item of STUDIO_DECOR_CATALOG) {
+    const isUnlocked = unlockedDecorSet.has(item.id);
+    const isPlaced = placedDecorSet.has(item.id);
+    const row = document.createElement("div");
+    row.className = `decor-item-row ${isUnlocked ? "unlocked" : "locked"}`;
+    row.innerHTML = `
+      <span class="decor-item-ico">${item.icon}</span>
+      <div class="decor-item-meta">
+        <div class="decor-item-name">${item.name}</div>
+        <div class="decor-item-sub">${isUnlocked ? item.desc : `🔒 Unlock: ${item.unlockHint}`}</div>
+      </div>
+    `;
+    const toggleBtn = document.createElement("button");
+    toggleBtn.type = "button";
+    toggleBtn.className = `action-btn compact decor-toggle-btn ${isUnlocked ? (isPlaced ? "amber" : "soft") : "soft"}`;
+    toggleBtn.dataset.decorId = item.id;
+    toggleBtn.disabled = !isUnlocked;
+    toggleBtn.textContent = isUnlocked ? (isPlaced ? "Placed ✓" : "Stored") : "Locked";
+    toggleBtn.addEventListener("click", () => {
+      const nowPlaced = toggleStudioDecor(item.id);
+      ctx.app.audio.playUiClick();
+      ctx.syncStudioDecor();
+      ctx.renderDrawer();
+      ctx.toast(nowPlaced ? `${item.icon} Placed ${item.name} in your studio!` : `${item.icon} Tucked ${item.name} into storage.`);
+    });
+    row.appendChild(toggleBtn);
+    decorList.appendChild(row);
+  }
+  decorCard.appendChild(decorList);
+  body.appendChild(decorCard);
 
   // 2. Exact-ID Studio Upgrades & Furnishings
   const upHdr = document.createElement("div");
