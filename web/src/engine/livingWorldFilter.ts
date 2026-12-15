@@ -1,5 +1,5 @@
 import { Filter, GlProgram, Matrix, Sprite, UniformGroup, type FilterSystem, type RenderSurface, type Texture } from "pixi.js";
-import type { WeatherKind } from "./types";
+import type { SeasonId, WeatherKind } from "./types";
 
 const VERTEX_SRC = `
 in vec2 aPosition;
@@ -44,6 +44,7 @@ uniform vec2 uMaskScale;
 uniform float uTime;
 uniform float uGust;
 uniform float uWeatherBoost;
+uniform float uSeason;
 
 void main(void) {
     // Snap mask lookup to exact 640x360 virtual pixel centers
@@ -124,6 +125,59 @@ void main(void) {
         col.rgb = min(vec3(1.0), col.rgb + vec3(shimmer * 0.82, shimmer * 0.95, shimmer));
     }
 
+    // 4-SEASON GPU WORLD TRANSFORMATION (strictly inside foliage R & water G masks -> StaticBox stays 0px!)
+    if (col.a > 0.5) {
+        // Foliage seasonal palette transformation (gated to organic leaf/pine hues so cloth noren/awnings stay crisp!)
+        if (m.r > 0.02) {
+            float isGreen = smoothstep(-0.02, 0.08, col.g - max(col.r * 0.88, col.b * 0.96));
+            float isWarmLeaf = smoothstep(0.08, 0.22, col.r - col.b) * smoothstep(-0.02, 0.10, col.g - col.b) * (1.0 - smoothstep(0.62, 0.86, col.b));
+            float isFoliage = clamp(max(isGreen, isWarmLeaf * 0.82), 0.0, 1.0);
+            if (isFoliage > 0.04) {
+                float lum = dot(col.rgb, vec3(0.299, 0.587, 0.114));
+                float crown = smoothstep(0.28, 0.88, m.r) * smoothstep(0.20, 0.66, lum);
+                if (uSeason < 0.5) {
+                    // SPRING (0): Soft cherry-blossom pink highlights blooming lightly on upper foliage crowns + fresh spring lift
+                    vec3 sakura = vec3(0.98, 0.72, 0.81);
+                    col.rgb = mix(col.rgb, sakura, crown * isFoliage * 0.36);
+                    col.rgb = min(vec3(1.0), col.rgb + vec3(0.012, 0.022, 0.015) * isGreen);
+                } else if (uSeason < 1.5) {
+                    // SUMMER (1): Rich saturated coastal emerald foliage & sunlit canopies
+                    vec3 emerald = vec3(col.r * 0.86, min(1.0, col.g * 1.13 + 0.02), col.b * 0.86);
+                    col.rgb = mix(col.rgb, emerald, isFoliage * 0.72);
+                } else if (uSeason < 2.5) {
+                    // FALL (2): Deep warm persimmon / amber / crimson Kamakura maple grading
+                    vec3 amberLeaf = vec3(min(1.0, lum * 1.54 + 0.11), lum * 0.76 + 0.03, lum * 0.30);
+                    vec3 crimsonCrown = vec3(min(1.0, lum * 1.48 + 0.14), lum * 0.52 + 0.02, lum * 0.26);
+                    vec3 fallTarget = mix(amberLeaf, crimsonCrown, crown * 0.62);
+                    col.rgb = mix(col.rgb, fallTarget, isFoliage * (0.64 + crown * 0.22));
+                } else {
+                    // WINTER (3): Cool winter pine & crisp frost-dusted silver-blue canopy crowns
+                    vec3 coolPine = col.rgb * vec3(0.82, 0.91, 1.06);
+                    col.rgb = mix(col.rgb, coolPine, isFoliage * 0.54);
+                    vec3 frost = vec3(0.90, 0.96, 1.00);
+                    col.rgb = mix(col.rgb, frost, crown * isFoliage * 0.52);
+                }
+            }
+        }
+
+        // Ocean surf & koi pond seasonal reflection tint
+        if (m.g > 0.02) {
+            if (uSeason < 0.5) {
+                // SPRING (0): Fresh spring jade coastal water
+                col.rgb = min(vec3(1.0), col.rgb * vec3(0.95, 1.05, 1.02));
+            } else if (uSeason < 1.5) {
+                // SUMMER (1): Bright sunlit turquoise Shonan bay
+                col.rgb = min(vec3(1.0), col.rgb * vec3(0.93, 1.08, 1.12) + vec3(0.0, 0.025, 0.035));
+            } else if (uSeason < 2.5) {
+                // FALL (2): Golden copper coastal reflection tint
+                col.rgb = mix(col.rgb, min(vec3(1.0), col.rgb * vec3(1.12, 0.99, 0.86) + vec3(0.035, 0.015, 0.0)), 0.58);
+            } else {
+                // WINTER (3): Cool slate-teal winter sea
+                col.rgb = mix(col.rgb, min(vec3(1.0), col.rgb * vec3(0.80, 0.89, 1.05) + vec3(0.0, 0.01, 0.03)), 0.65);
+            }
+        }
+    }
+
     finalColor = col;
 }
 `;
@@ -148,11 +202,17 @@ export function weatherBoostFor(weather: WeatherKind): number {
   return 0.92;
 }
 
+export function seasonIndexFor(season: SeasonId): number {
+  if (season === "summer") return 1;
+  if (season === "fall") return 2;
+  if (season === "winter") return 3;
+  return 0;
+}
+
 /**
  * Custom PixiJS 8 GLSL Filter that animates foliage, cloth, ocean surf, koi pond water,
- * moored boats, and hanging lanterns on exact whole 640x360 virtual pixels.
- * Uses calculateSpriteMatrix against an invisible world-aligned maskSprite so BOTH
- * `baseSprite` and foreground foliage/cloth occluders sway in 100% lockstep!
+ * moored boats, and hanging lanterns on exact whole 640x360 virtual pixels, plus 4-season
+ * foliage & water color transformations while keeping static architecture bit-exact!
  */
 export class LivingWorldFilter extends Filter {
   private readonly maskSprite: Sprite;
@@ -166,6 +226,7 @@ export class LivingWorldFilter extends Filter {
       uTime: { value: 0, type: "f32" },
       uGust: { value: 0.25, type: "f32" },
       uWeatherBoost: { value: 1.15, type: "f32" },
+      uSeason: { value: 0, type: "f32" },
     });
 
     const glProgram = GlProgram.from({
@@ -194,11 +255,12 @@ export class LivingWorldFilter extends Filter {
     this.filterUniforms = filterUniforms;
   }
 
-  setAnimationState(elapsedSec: number, gust: number, weather: WeatherKind): void {
+  setAnimationState(elapsedSec: number, gust: number, weather: WeatherKind, season: SeasonId = "spring"): void {
     const u = this.filterUniforms.uniforms;
     u.uTime = elapsedSec;
     u.uGust = gust;
     u.uWeatherBoost = weatherBoostFor(weather);
+    u.uSeason = seasonIndexFor(season);
   }
 
   override apply(filterManager: FilterSystem, input: Texture, output: RenderSurface, clearMode: boolean): void {

@@ -1656,7 +1656,7 @@ export class StudioHud {
         .join("");
 
       const card = document.createElement("div");
-      card.className = "card";
+      card.className = "card pitch-card";
       card.innerHTML = `
         <div class="card-title"><span>Pitch Next Indie Game</span><span class="badge amber">Pre-Production</span></div>
         <div class="pitch-header-row">

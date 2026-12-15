@@ -105,6 +105,15 @@ interface FireworkBurst {
   rays: number;
 }
 
+interface SummerFirefly {
+  baseX: number;
+  baseY: number;
+  rx: number;
+  ry: number;
+  phase: number;
+  speed: number;
+}
+
 const MOOD_OVERLAY: Record<LightingMood, { color: number; alpha: number; lanternBoost: number }> = {
   morning:   { color: 0xfff5e0, alpha: 0.04, lanternBoost: 0.45 },
   afternoon: { color: 0xffe4b5, alpha: 0.06, lanternBoost: 0.55 },
@@ -140,6 +149,7 @@ export class AmbientEffects {
   private catHearts: CatHeart[] = [];
   private skyLanterns: SkyLantern[] = [];
   private fireworks: FireworkBurst[] = [];
+  private fireflies: SummerFirefly[] = [];
   private festivalActive = false;
   private fireworkTimer = 0;
   private fireworkIdx = 0;
@@ -263,6 +273,22 @@ export class AmbientEffects {
       { x: -40, y: 22, w: 96, h: 34, speed: 5.5 },
       { x: 180, y: 74, w: 78, h: 28, speed: 4.2 },
     ];
+
+    // Warm summer dusk fireflies along studio pines, shrine pond, coastal lane & expo pier
+    const ffAnchors: Array<[number, number]> =
+      sceneId === "shrine"
+        ? [[418, 242], [452, 256], [536, 198], [322, 232], [268, 206], [190, 224], [486, 218], [380, 268]]
+        : sceneId === "expo"
+        ? [[172, 196], [248, 228], [338, 184], [426, 212], [506, 236], [286, 262], [194, 246], [462, 178]]
+        : [[142, 212], [214, 268], [308, 246], [428, 252], [516, 216], [568, 266], [254, 198], [386, 286]];
+    this.fireflies = ffAnchors.map(([bx, by], idx) => ({
+      baseX: bx,
+      baseY: by,
+      rx: 10 + (idx % 3) * 6,
+      ry: 5 + (idx % 2) * 4,
+      phase: idx * 1.37,
+      speed: 0.72 + (idx % 4) * 0.22,
+    }));
 
     this.redrawMoodOverlay();
   }
@@ -410,7 +436,7 @@ export class AmbientEffects {
     const pz = this.spec.petalZone;
     const colors = SEASON_PARTICLES[this.season] ?? SEASON_PARTICLES.spring;
     this.petals = [];
-    const count = this.season === "summer" ? 8 : 14;
+    const count = this.season === "winter" ? 18 : this.season === "summer" ? 8 : 14;
     for (let i = 0; i < count; i++) {
       this.petals.push({
         x: (i * 47) % this.width,
@@ -785,7 +811,8 @@ export class AmbientEffects {
 
     // 2. FX layer: radial lantern glows + live monitors + multi-puff steam + Mikan micro-life + coastal birds + wind-synced petals/rain
     this.fxGfx.clear();
-    const lanternStrength = cfg.lanternBoost * rainBoost;
+    const winterLanternBoost = this.season === "winter" ? 1.32 : 1.0;
+    const lanternStrength = cfg.lanternBoost * rainBoost * winterLanternBoost;
     const bloomStops: Array<[number, number, number]> = [
       [26, 0xff9f38, 0.025],
       [20, 0xffad42, 0.04],
@@ -824,6 +851,18 @@ export class AmbientEffects {
 
     this.drawCoastalBirds(dt, windGust);
     this.drawFestivalLanternsAndFireworks(dt, windGust);
+
+    // Warm pulsing Summer fireflies over grass, pines, pond & pier at golden hour / dusk
+    if (this.season === "summer" && this.weather !== "rain" && (this.mood === "golden" || this.mood === "dusk")) {
+      for (const ff of this.fireflies) {
+        const pulse = Math.sin(this.elapsed * 2.6 + ff.phase) * 0.5 + 0.5;
+        if (pulse < 0.16) continue;
+        const fx = Math.round(ff.baseX + Math.sin(this.elapsed * ff.speed + ff.phase) * ff.rx);
+        const fy = Math.round(ff.baseY + Math.cos(this.elapsed * ff.speed * 1.25 + ff.phase) * ff.ry);
+        this.fxGfx.circle(fx, fy, 4).fill({ color: 0xffe478, alpha: pulse * 0.22 });
+        this.fxGfx.rect(fx, fy, 2, 2).fill({ color: 0xfff5a8, alpha: Math.min(1, pulse * 0.95) });
+      }
+    }
 
     if (this.weather === "rain") {
       for (const r of this.raindrops) {

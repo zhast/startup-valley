@@ -109,6 +109,7 @@ export class DioramaApp {
   private minuteOfDay = 480; // 08:00
   private clockSpeed: 0 | 1 | 2 = 1;
   private manualMoodOverride = false;
+  private manualSeasonOverride: SeasonId | null = null;
   private currentPhase: DayPhase = "morning";
   private lastReportedMinute = -1;
   private endDayNotified = false;
@@ -302,6 +303,12 @@ export class DioramaApp {
       },
     );
     this.loaded = loaded;
+    loaded.livingFilter?.setAnimationState(
+      this.worldAnimTime,
+      this.windGust,
+      this.ambient.getWeather(),
+      this.ambient.getSeason(),
+    );
 
     loaded.baseSprite.on("pointerdown", (ev) => {
       if (!this.loaded || !this.founder || this.modalPaused || this.dragMoved) return;
@@ -738,10 +745,28 @@ export class DioramaApp {
   }
 
   setSeasonAndWeather(season: SeasonId, weather: WeatherKind): void {
-    this.ambient.setSeason(season);
+    const effectiveSeason = this.manualSeasonOverride ?? season;
+    this.ambient.setSeason(effectiveSeason);
     this.ambient.setWeather(weather);
     this.audio.setRaining(weather === "rain");
     this.audio.setAmbientContext(this.ambient.getMood(), weather);
+    this.loaded?.livingFilter?.setAnimationState(this.worldAnimTime, this.windGust, weather, effectiveSeason);
+  }
+
+  /** Lets the player (or Photo Mode / Chronicle) preview Spring/Summer/Fall/Winter live! Pass null to restore calendar season. */
+  setSeasonPreview(season: SeasonId | null): SeasonId {
+    this.manualSeasonOverride = season;
+    const next = season ?? this.ambient.getSeason();
+    this.ambient.setSeason(next);
+    this.loaded?.livingFilter?.setAnimationState(this.worldAnimTime, this.windGust, this.ambient.getWeather(), next);
+    return next;
+  }
+
+  cycleSeasonPreview(): SeasonId {
+    const order: SeasonId[] = ["spring", "summer", "fall", "winter"];
+    const cur = this.ambient.getSeason();
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    return this.setSeasonPreview(next);
   }
 
   getWeather(): WeatherKind {
@@ -1425,10 +1450,15 @@ export class DioramaApp {
       }
     }
 
-    // 3b. Living coastal world GLSL shader (pixel-quantized wind sway, surf crawl, boat bob, lantern swing)
+    // 3b. Living coastal world GLSL shader (pixel-quantized wind sway, surf crawl, boat bob, lantern swing, 4-season grading)
     this.worldAnimTime += dt;
     this.windGust = computeWindGust(this.worldAnimTime, this.ambient.getWeather());
-    this.loaded.livingFilter?.setAnimationState(this.worldAnimTime, this.windGust, this.ambient.getWeather());
+    this.loaded.livingFilter?.setAnimationState(
+      this.worldAnimTime,
+      this.windGust,
+      this.ambient.getWeather(),
+      this.ambient.getSeason(),
+    );
     this.audio.setWindGust(this.windGust);
 
     // Subtle glint pulse on undiscovered Field Notes & playful jitter on active desk bugs
