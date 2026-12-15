@@ -1,7 +1,7 @@
 import type { StudioAudio } from "../engine/audio";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import { topicName, typeName } from "./japaneseTheme";
-import { getCrtHighScore, recordCrtHighScore } from "./storyEngine";
+import { getCrtGenreMode, getCrtHighScore, recordCrtHighScore, type CrtGenreModeId } from "./storyEngine";
 
 export interface CrtCartridgeSpec {
   id: string;
@@ -230,15 +230,27 @@ export class RetroCrtModal {
   private bgmBtn: HTMLButtonElement | null = null;
   private bgmOn = true;
 
-  // Playable mini-loop physics state
+  // Playable mini-loop state across 3 distinct 16-bit Genre Mechanics
+  private genreMode: CrtGenreModeId = "action";
   private score = 0;
   private hiScore = 0;
-  private heroY = 0; // height above ground
+  private combo = 1;
+  private hitStopTimer = 0;
+  private heroY = 0; // Action mode: height above ground
   private heroVy = 0;
   private actionFlash = 0;
   private entities: CrtEntity[] = [];
   private sparks: CrtSpark[] = [];
   private spawnTimer = 0.6;
+  // Puzzle mode: 5-column gliding rune & stack heights
+  private puzzleCursor = 0;
+  private puzzleDir = 1;
+  private puzzleTargetCol = 2;
+  private puzzleCols: number[] = [1, 0, 1, 2, 0];
+  private puzzleRuneIdx = 0;
+  // Cozy Rhythm mode: gliding tea/note/heart icons through golden ring
+  private rhythmItems: Array<{ x: number; kind: "tea" | "note" | "heart"; hit?: boolean }> = [];
+  private rhythmSpawnTimer = 0.35;
   private keyHandler: ((e: KeyboardEvent) => void) | null = null;
   private lastFocused: HTMLElement | null = null;
 
@@ -265,6 +277,10 @@ export class RetroCrtModal {
     return this.hiScore;
   }
 
+  getGenreMode(): CrtGenreModeId {
+    return this.genreMode;
+  }
+
   open(spec: CrtCartridgeSpec): void {
     const prevFocus = document.activeElement instanceof HTMLElement && !this.overlay.contains(document.activeElement)
       ? document.activeElement
@@ -275,9 +291,13 @@ export class RetroCrtModal {
     this.activeSpec = spec;
 
     const pal = THEME_PALETTES[spec.topicId] ?? THEME_PALETTES.gaming;
+    const modeSpec = getCrtGenreMode(spec.typeId);
+    this.genreMode = modeSpec.id;
     const scoreKey = spec.id || `${spec.topicId}:${spec.typeId}`;
     this.score = 0;
     this.hiScore = getCrtHighScore(scoreKey);
+    this.combo = 1;
+    this.hitStopTimer = 0;
     this.heroY = 0;
     this.heroVy = 0;
     this.actionFlash = 0;
@@ -287,6 +307,17 @@ export class RetroCrtModal {
       { x: 112, y: GROUND_Y - 12, vx: -42, kind: "bonus", seed: 1 },
       { x: 152, y: GROUND_Y, vx: -46, kind: "obstacle", seed: 2 },
     ];
+    this.puzzleCursor = 0;
+    this.puzzleDir = 1;
+    this.puzzleTargetCol = 2;
+    this.puzzleCols = [1, 0, 1, 2, 0];
+    this.puzzleRuneIdx = 0;
+    this.rhythmItems = [
+      { x: 46, kind: "tea" },
+      { x: 94, kind: "note" },
+      { x: 138, kind: "heart" },
+    ];
+    this.rhythmSpawnTimer = 0.7;
     this.sparks = [];
 
     const boxUrl = renderBoxArtDataUrl({
@@ -303,6 +334,7 @@ export class RetroCrtModal {
       spec.score != null
         ? `<span class="badge ${spec.score >= 8 ? "great" : "amber"}">★ ${spec.score}/10 Critic Seal</span>`
         : `<span class="badge amber">🧪 Live Playtest Build</span>`;
+    const modeBadgeHtml = `<span class="crt-mode-pill mode-${modeSpec.id}" id="crt-mode-badge">${modeSpec.badge}</span>`;
 
     this.overlay.innerHTML = `
       <div class="crt-cabinet" id="crt-demo-modal" role="dialog" aria-modal="true" aria-label="16-Bit Retro CRT Playtest">
@@ -313,7 +345,7 @@ export class RetroCrtModal {
             </span>
             <div>
               <div class="crt-title">${spec.title}</div>
-              <div class="crt-sub">${topicName(spec.topicId)} · ${typeName(spec.typeId)} ${scoreBadge}</div>
+              <div class="crt-sub">${topicName(spec.topicId)} · ${typeName(spec.typeId)} ${modeBadgeHtml} ${scoreBadge}</div>
             </div>
           </div>
           <button class="drawer-close" id="btn-crt-close" aria-label="Eject Cartridge">×</button>
@@ -326,19 +358,20 @@ export class RetroCrtModal {
             <div class="crt-vignette" aria-hidden="true"></div>
             <div class="crt-hud-overlay">
               <span>SCORE <strong id="crt-score-val">0000</strong></span>
+              <span id="crt-combo-val" style="color:#ffe478">×1</span>
               <span>HI <strong id="crt-hiscore-val">${String(this.hiScore).padStart(4, "0")}</strong></span>
             </div>
           </div>
           <div class="crt-bezel-foot">
-            <span class="crt-brand-plate">SHONAN TRINITRON · 16-BIT RGB</span>
+            <span class="crt-brand-plate">SHONAN TRINITRON · ${modeSpec.badge} MODE</span>
             <span class="crt-led-dot" title="Power On"></span>
           </div>
         </div>
 
-        <div class="crt-tagline">${pal.tagline}</div>
+        <div class="crt-tagline">${modeSpec.hint}</div>
 
         <div class="crt-controls-row">
-          <button type="button" class="action-btn amber" id="btn-crt-action">🕹 ${pal.actionVerb} (Space / Tap)</button>
+          <button type="button" class="action-btn amber" id="btn-crt-action">🕹 ${modeSpec.id === "action" ? pal.actionVerb : modeSpec.actionLabel} (Space / Tap)</button>
           <button type="button" class="action-btn soft compact" id="btn-crt-bgm">♪ 8-Bit BGM: On</button>
           <button type="button" class="action-btn soft compact" id="btn-crt-eject">Eject</button>
         </div>
@@ -409,23 +442,89 @@ export class RetroCrtModal {
     }
   }
 
-  /** Interactive 1-button jump / serve / dash action (Space / Click / Tap). */
+  /** Interactive 1-button mechanic dispatched cleanly by Genre Mode (Action / Puzzle / Cozy Rhythm). */
   triggerAction(): void {
     if (!this.activeSpec) return;
+    const pal = THEME_PALETTES[this.activeSpec.topicId] ?? THEME_PALETTES.gaming;
+    this.actionFlash = 0.28;
+
+    if (this.genreMode === "puzzle") {
+      const col = Math.max(0, Math.min(4, Math.round(this.puzzleCursor)));
+      const bx = 46 + col * 17;
+      const by = 66 - this.puzzleCols[col] * 7;
+      if (col === this.puzzleTargetCol) {
+        this.combo = Math.min(4, this.combo + 1);
+        const pts = 30 * this.combo;
+        this.puzzleCols[col] = Math.max(0, this.puzzleCols[col] - 1);
+        this.puzzleTargetCol = (this.puzzleTargetCol + 2 + (this.puzzleRuneIdx % 2)) % 5;
+        this.puzzleRuneIdx += 1;
+        this.hitStopTimer = 0.045;
+        this.audio.playRetroCoin();
+        this.addScore(pts);
+        this.sparks.push({ x: bx, y: by - 4, vx: 0, vy: -18, age: 0, life: 0.7, color: "#ffe966", label: `CHAIN +${pts}` });
+      } else {
+        this.combo = 1;
+        this.puzzleCols[col] = (this.puzzleCols[col] + 1) % 4;
+        this.puzzleRuneIdx += 1;
+        this.audio.playRetroJump();
+        this.addScore(15);
+        this.sparks.push({ x: bx, y: by - 2, vx: 0, vy: -14, age: 0, life: 0.55, color: "#9cf0e6", label: "+15" });
+      }
+      this.syncComboBadge();
+      return;
+    }
+
+    if (this.genreMode === "rhythm") {
+      const ringX = 44;
+      let bestItem: { x: number; kind: "tea" | "note" | "heart"; hit?: boolean } | null = null;
+      let bestDist = 999;
+      for (const it of this.rhythmItems) {
+        if (it.hit) continue;
+        const d = Math.abs(it.x - ringX);
+        if (d < bestDist) {
+          bestDist = d;
+          bestItem = it;
+        }
+      }
+      if (bestItem && bestDist <= 14) {
+        bestItem.hit = true;
+        this.combo = Math.min(4, this.combo + 1);
+        const perfect = bestDist <= 7;
+        const pts = (perfect ? 40 : 20) * this.combo;
+        this.hitStopTimer = perfect ? 0.04 : 0;
+        this.audio.playRetroCoin();
+        this.addScore(pts);
+        this.sparks.push({
+          x: ringX,
+          y: 42,
+          vx: 0,
+          vy: -16,
+          age: 0,
+          life: 0.65,
+          color: perfect ? "#ffe966" : "#9cf0a6",
+          label: perfect ? `PERFECT! +${pts}` : `GOOD +${pts}`,
+        });
+      } else {
+        this.combo = 1;
+        this.audio.playRetroJump();
+        this.addScore(10);
+        this.sparks.push({ x: ringX, y: 46, vx: 0, vy: -14, age: 0, life: 0.5, color: "#ffd2e0", label: "♪ +10" });
+      }
+      this.syncComboBadge();
+      return;
+    }
+
+    // ACTION mode: crisp jump + double-spark dash + Combo Streak multiplier!
     if (this.heroY <= 4) {
       this.heroVy = 108;
     } else if (this.heroVy < 35) {
-      // Crisp double-hop / air-boost so rapid taps always feel snappy!
       this.heroVy = 76;
     }
-    this.actionFlash = 0.28;
     this.audio.playRetroJump();
     this.addScore(10);
 
-    // Spawn tactile action burst particles at hero position
     const hx = 34;
     const hy = GROUND_Y - Math.round(this.heroY) - 6;
-    const pal = THEME_PALETTES[this.activeSpec.topicId] ?? THEME_PALETTES.gaming;
     for (let i = 0; i < 6; i++) {
       const ang = (i / 6) * Math.PI * 2;
       this.sparks.push({
@@ -438,12 +537,14 @@ export class RetroCrtModal {
         color: i % 2 === 0 ? pal.accent : "#ffffff",
       });
     }
-    // Check generous immediate pickup radius for nearby bonus stars/bowls/coins
     for (const ent of this.entities) {
       if (!ent.collected && ent.kind === "bonus" && Math.abs(ent.x - hx) < 28) {
         ent.collected = true;
+        this.combo = Math.min(4, this.combo + 1);
+        this.hitStopTimer = 0.04;
+        const pts = 50 * this.combo;
         this.audio.playRetroCoin();
-        this.addScore(50);
+        this.addScore(pts);
         this.sparks.push({
           x: ent.x,
           y: ent.y - 6,
@@ -452,10 +553,16 @@ export class RetroCrtModal {
           age: 0,
           life: 0.65,
           color: "#ffe866",
-          label: "+50",
+          label: `×${this.combo} +${pts}`,
         });
       }
     }
+    this.syncComboBadge();
+  }
+
+  private syncComboBadge(): void {
+    const el = this.overlay.querySelector<HTMLElement>("#crt-combo-val");
+    if (el) el.textContent = `×${this.combo}`;
   }
 
   private addScore(points: number): void {
@@ -481,72 +588,89 @@ export class RetroCrtModal {
   private update(dt: number): void {
     this.elapsed += dt;
     if (this.actionFlash > 0) this.actionFlash = Math.max(0, this.actionFlash - dt);
-
-    // Jump gravity arc
-    if (this.heroY > 0 || this.heroVy > 0) {
-      this.heroY += this.heroVy * dt;
-      this.heroVy -= 310 * dt;
-      if (this.heroY <= 0) {
-        this.heroY = 0;
-        this.heroVy = 0;
-      }
+    if (this.hitStopTimer > 0) {
+      this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
+      return;
     }
 
-    // Spawn scrolling obstacles & collectibles
-    this.spawnTimer -= dt;
-    if (this.spawnTimer <= 0) {
-      this.spawnTimer = 1.05 + (Math.sin(this.elapsed * 3.1) * 0.25 + 0.25);
-      const isBonus = Math.floor(this.elapsed * 2.7) % 2 === 0;
-      this.entities.push({
-        x: CRT_W + 12,
-        y: isBonus ? GROUND_Y - 12 - (Math.floor(this.elapsed * 7) % 14) : GROUND_Y,
-        vx: -44 - Math.min(22, this.score * 0.04),
-        kind: isBonus ? "bonus" : "obstacle",
-        seed: Math.floor(this.elapsed * 100),
-      });
-    }
-
-    const hx = 34;
-    const hy = GROUND_Y - this.heroY;
-    for (let i = this.entities.length - 1; i >= 0; i--) {
-      const e = this.entities[i];
-      e.x += e.vx * dt;
-      if (e.x < -20 || e.collected) {
-        this.entities.splice(i, 1);
-        continue;
+    if (this.genreMode === "puzzle") {
+      const speed = 3.2 + Math.min(2.2, this.score * 0.004);
+      this.puzzleCursor += this.puzzleDir * speed * dt;
+      if (this.puzzleCursor >= 4) {
+        this.puzzleCursor = 4;
+        this.puzzleDir = -1;
+      } else if (this.puzzleCursor <= 0) {
+        this.puzzleCursor = 0;
+        this.puzzleDir = 1;
       }
-      if (e.kind === "bonus") {
-        if (Math.abs(e.x - hx) < 11 && Math.abs(e.y - (hy - 6)) < 14) {
-          e.collected = true;
-          this.audio.playRetroCoin();
-          this.addScore(50);
-          this.sparks.push({
-            x: e.x,
-            y: e.y - 4,
-            vx: 0,
-            vy: -16,
-            age: 0,
-            life: 0.6,
-            color: "#ffe966",
-            label: "+50",
-          });
+    } else if (this.genreMode === "rhythm") {
+      this.rhythmSpawnTimer -= dt;
+      if (this.rhythmSpawnTimer <= 0) {
+        this.rhythmSpawnTimer = 0.85;
+        const kinds: Array<"tea" | "note" | "heart"> = ["tea", "note", "heart"];
+        this.rhythmItems.push({ x: CRT_W + 10, kind: kinds[Math.floor(this.elapsed * 3) % 3] });
+      }
+      for (let i = this.rhythmItems.length - 1; i >= 0; i--) {
+        const it = this.rhythmItems[i];
+        it.x -= 48 * dt;
+        if (it.x < -12 || it.hit) this.rhythmItems.splice(i, 1);
+      }
+    } else {
+      // Action Jump gravity arc + scrolling hazards/coins
+      if (this.heroY > 0 || this.heroVy > 0) {
+        this.heroY += this.heroVy * dt;
+        this.heroVy -= 310 * dt;
+        if (this.heroY <= 0) {
+          this.heroY = 0;
+          this.heroVy = 0;
         }
-      } else if (e.kind === "obstacle" && !e.collected && e.x < hx - 8) {
-        // Successfully leaped over an obstacle!
-        e.collected = true;
-        if (this.heroY > 6) {
-          this.addScore(25);
-          this.audio.playRetroCoin();
-          this.sparks.push({
-            x: hx,
-            y: hy - 14,
-            vx: 0,
-            vy: -16,
-            age: 0,
-            life: 0.55,
-            color: "#9cf0a6",
-            label: "+25",
-          });
+      }
+
+      this.spawnTimer -= dt;
+      if (this.spawnTimer <= 0) {
+        this.spawnTimer = 1.05 + (Math.sin(this.elapsed * 3.1) * 0.25 + 0.25);
+        const isBonus = Math.floor(this.elapsed * 2.7) % 2 === 0;
+        this.entities.push({
+          x: CRT_W + 12,
+          y: isBonus ? GROUND_Y - 12 - (Math.floor(this.elapsed * 7) % 14) : GROUND_Y,
+          vx: -44 - Math.min(22, this.score * 0.04),
+          kind: isBonus ? "bonus" : "obstacle",
+          seed: Math.floor(this.elapsed * 100),
+        });
+      }
+
+      const hx = 34;
+      const hy = GROUND_Y - this.heroY;
+      for (let i = this.entities.length - 1; i >= 0; i--) {
+        const e = this.entities[i];
+        e.x += e.vx * dt;
+        if (e.x < -20 || e.collected) {
+          this.entities.splice(i, 1);
+          continue;
+        }
+        if (e.kind === "bonus") {
+          if (Math.abs(e.x - hx) < 11 && Math.abs(e.y - (hy - 6)) < 14) {
+            e.collected = true;
+            this.combo = Math.min(4, this.combo + 1);
+            const pts = 50 * this.combo;
+            this.audio.playRetroCoin();
+            this.addScore(pts);
+            this.syncComboBadge();
+            this.sparks.push({ x: e.x, y: e.y - 4, vx: 0, vy: -16, age: 0, life: 0.6, color: "#ffe966", label: `×${this.combo} +${pts}` });
+          }
+        } else if (e.kind === "obstacle" && !e.collected && e.x < hx - 8) {
+          e.collected = true;
+          if (this.heroY > 6) {
+            this.combo = Math.min(4, this.combo + 1);
+            const pts = 25 * this.combo;
+            this.addScore(pts);
+            this.syncComboBadge();
+            this.audio.playRetroCoin();
+            this.sparks.push({ x: hx, y: hy - 14, vx: 0, vy: -16, age: 0, life: 0.55, color: "#9cf0a6", label: `+${pts}` });
+          } else {
+            this.combo = 1;
+            this.syncComboBadge();
+          }
         }
       }
     }
@@ -602,23 +726,31 @@ export class RetroCrtModal {
       }
     }
 
-    // 4. Entities (slimes, waves, customers, coins, stars, ramen bowls)
-    for (const e of this.entities) {
-      const ex = Math.round(e.x);
-      const ey = Math.round(e.y);
-      if (e.kind === "bonus") {
-        const bob = Math.round(Math.sin(t * 7 + e.seed) * 2);
-        ctx.fillStyle = pal.bonus;
-        ctx.fillRect(ex - 2, ey - 3 + bob, 5, 5);
-        ctx.fillStyle = "#ffffff";
-        ctx.fillRect(ex - 1, ey - 2 + bob, 2, 2);
-      } else {
-        this.drawThemeObstacle(ctx, spec.topicId, pal, ex, ey, t, e.seed);
+    // 4 & 5. Genre-specific interactive 16-bit foreground!
+    if (this.genreMode === "puzzle") {
+      this.drawPuzzleBoard(ctx, pal, t);
+    } else if (this.genreMode === "rhythm") {
+      this.drawCozyRhythmTrack(ctx, pal, t);
+    } else {
+      for (const e of this.entities) {
+        const ex = Math.round(e.x);
+        const ey = Math.round(e.y);
+        if (e.kind === "bonus") {
+          const bob = Math.round(Math.sin(t * 7 + e.seed) * 2);
+          ctx.fillStyle = pal.bonus;
+          ctx.fillRect(ex - 2, ey - 3 + bob, 5, 5);
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(ex - 1, ey - 2 + bob, 2, 2);
+        } else {
+          this.drawThemeObstacle(ctx, spec.topicId, pal, ex, ey, t, e.seed);
+        }
       }
+      this.drawThemeHero(ctx, spec.topicId, pal, 34, Math.round(GROUND_Y - this.heroY), t);
     }
-
-    // 5. Playable Hero Sprite (Theme-matched 16-bit pixel character!)
-    this.drawThemeHero(ctx, spec.topicId, pal, 34, Math.round(GROUND_Y - this.heroY), t);
+    if (this.hitStopTimer > 0) {
+      ctx.fillStyle = "rgba(255, 250, 224, 0.24)";
+      ctx.fillRect(0, 0, CRT_W, CRT_H);
+    }
 
     // 6. Sparks & floating score popups
     ctx.font = "bold 7px monospace";
@@ -858,5 +990,88 @@ export class RetroCrtModal {
       ctx.fillStyle = pal.accent;
       ctx.fillRect(x - 3, y - 7, 6, 2);
     }
+  }
+
+  /** PUZZLE / STRATEGY genre mechanic: 5-column gliding rune & golden target chain board! */
+  private drawPuzzleBoard(ctx: CanvasRenderingContext2D, pal: ThemePalette, t: number): void {
+    const bx = 36;
+    const by = 22;
+    const colW = 17;
+    const bw = colW * 5 + 4;
+    const bh = 54;
+    ctx.fillStyle = "rgba(18, 14, 28, 0.84)";
+    ctx.fillRect(bx - 2, by - 2, bw, bh);
+    ctx.strokeStyle = pal.accent;
+    ctx.lineWidth = 1;
+    ctx.strokeRect(bx - 1.5, by - 1.5, bw - 1, bh - 1);
+
+    const runeCols = ["#ffcf56", "#53e0cb", "#ff7c98", "#8cb6ff", "#a4eb7c"];
+    for (let c = 0; c < 5; c++) {
+      const cx = bx + 2 + c * colW;
+      const isTarget = c === this.puzzleTargetCol;
+      ctx.fillStyle = isTarget ? "rgba(255, 224, 102, 0.25)" : "rgba(255, 255, 255, 0.05)";
+      ctx.fillRect(cx, by + 10, colW - 3, 40);
+      if (isTarget) {
+        ctx.strokeStyle = Math.floor(t * 6) % 2 === 0 ? "#ffe966" : "#ffae42";
+        ctx.strokeRect(cx + 0.5, by + 10.5, colW - 4, 39);
+      }
+      // Stacked locked runes
+      const h = this.puzzleCols[c];
+      for (let r = 0; r < h; r++) {
+        const ry = by + 43 - r * 7;
+        ctx.fillStyle = runeCols[(c + r) % runeCols.length];
+        ctx.fillRect(cx + 2, ry, colW - 7, 5);
+        ctx.fillStyle = "#ffffff";
+        ctx.fillRect(cx + 3, ry + 1, 3, 1);
+      }
+    }
+
+    // Gliding active pixel rune along top rail
+    const curX = Math.round(bx + 2 + this.puzzleCursor * colW);
+    ctx.fillStyle = runeCols[this.puzzleRuneIdx % runeCols.length];
+    ctx.fillRect(curX + 1, by + 1, colW - 5, 7);
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(curX + 3, by + 2, 4, 2);
+  }
+
+  /** COZY SIM / NARRATIVE genre mechanic: Kamakura Tea, Music & Heart Rhythm Catch! */
+  private drawCozyRhythmTrack(ctx: CanvasRenderingContext2D, pal: ThemePalette, t: number): void {
+    const laneY = 52;
+    ctx.fillStyle = "rgba(24, 16, 26, 0.78)";
+    ctx.fillRect(10, laneY - 11, CRT_W - 20, 22);
+    ctx.fillStyle = "rgba(255, 232, 168, 0.22)";
+    ctx.fillRect(12, laneY, CRT_W - 24, 1);
+
+    // Pulsing golden Catch Target Ring at x=44
+    const ringX = 44;
+    const pulse = this.actionFlash > 0 ? 1 : Math.floor(t * 5) % 2;
+    ctx.strokeStyle = this.actionFlash > 0 ? "#ffffff" : "#ffe26a";
+    ctx.lineWidth = 1;
+    ctx.strokeRect(ringX - 6.5 - pulse, laneY - 6.5 - pulse, 13 + pulse * 2, 13 + pulse * 2);
+
+    // Gliding pixel matcha cups, notes & hearts
+    for (const it of this.rhythmItems) {
+      const ix = Math.round(it.x);
+      if (it.kind === "tea") {
+        ctx.fillStyle = "#f7eed4";
+        ctx.fillRect(ix - 3, laneY - 3, 7, 6);
+        ctx.fillStyle = "#4eb862";
+        ctx.fillRect(ix - 2, laneY - 2, 5, 2);
+      } else if (it.kind === "note") {
+        ctx.fillStyle = "#ffe066";
+        ctx.fillRect(ix - 2, laneY + 1, 3, 3);
+        ctx.fillRect(ix, laneY - 5, 1, 7);
+        ctx.fillRect(ix + 1, laneY - 5, 3, 2);
+      } else {
+        ctx.fillStyle = "#ff7c98";
+        ctx.fillRect(ix - 3, laneY - 3, 2, 2);
+        ctx.fillRect(ix + 1, laneY - 3, 2, 2);
+        ctx.fillRect(ix - 3, laneY - 1, 6, 2);
+        ctx.fillRect(ix - 1, laneY + 1, 2, 2);
+      }
+    }
+
+    // Mini hero cheering gently on left edge of rhythm lane
+    this.drawThemeHero(ctx, this.activeSpec?.topicId || "dating", pal, 22, GROUND_Y, t);
   }
 }

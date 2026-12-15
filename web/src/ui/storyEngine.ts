@@ -1783,3 +1783,96 @@ export function toggleStudioDecor(id: StudioDecorId): boolean {
   saveStoryState(st);
   return placedNow;
 }
+
+export type CrtGenreModeId = "action" | "puzzle" | "rhythm";
+
+export interface CrtGenreModeSpec {
+  id: CrtGenreModeId;
+  badge: string;
+  actionLabel: string;
+  hint: string;
+}
+
+export function getCrtGenreMode(typeId: string): CrtGenreModeSpec {
+  if (typeId === "template_pack" || typeId === "coaching") {
+    return {
+      id: "puzzle",
+      badge: "PUZZLE",
+      actionLabel: "DROP & LOCK",
+      hint: "Tap Space / Click when the gliding pixel rune aligns with the glowing target column for Chain Clears!",
+    };
+  }
+  if (typeId === "community" || typeId === "newsletter") {
+    return {
+      id: "rhythm",
+      badge: "COZY RHYTHM",
+      actionLabel: "CATCH ON BEAT",
+      hint: "Tap Space / Click as matcha cups, notes & hearts pass through the golden ring for PERFECT! streaks!",
+    };
+  }
+  return {
+    id: "action",
+    badge: "ACTION",
+    actionLabel: "JUMP & DASH",
+    hint: "Tap Space / Click to leap hazards & chain coin pickups for ×2 / ×3 Action Combo multipliers!",
+  };
+}
+
+export interface ArcadeLeaderboardEntry {
+  id: string;
+  title: string;
+  topicId: string;
+  typeId: string;
+  modeBadge: string;
+  hiScore: number;
+  isJam: boolean;
+  product: any;
+}
+
+/** Builds a sorted Studio Arcade High-Score Leaderboard across all shipped & Pier Jam cartridges. */
+export function getArcadeLeaderboard(history: any[], jamCarts?: JamCartridgeRecord[]): ArcadeLeaderboardEntry[] {
+  const st = loadStoryState();
+  const scores = st.crtHighScores ?? {};
+  const jams = jamCarts ?? st.jamCartridges ?? [];
+  const entries: ArcadeLeaderboardEntry[] = [];
+
+  for (const p of history) {
+    const id = String(p.id || `${p.topicId}:${p.typeId}`);
+    const fallbackKey = `${p.topicId}:${p.typeId}`;
+    const hi = Math.max(Number(scores[id] ?? 0), Number(scores[fallbackKey] ?? 0));
+    if (hi <= 0) continue;
+    entries.push({
+      id,
+      title: displayProductName(p),
+      topicId: String(p.topicId || "gaming"),
+      typeId: String(p.typeId || "course"),
+      modeBadge: getCrtGenreMode(String(p.typeId || "course")).badge,
+      hiScore: hi,
+      isJam: false,
+      product: p,
+    });
+  }
+  for (const j of jams) {
+    const hi = Number(scores[j.id] ?? 0);
+    if (hi <= 0) continue;
+    entries.push({
+      id: j.id,
+      title: j.title,
+      topicId: j.topicId,
+      typeId: j.typeId,
+      modeBadge: getCrtGenreMode(j.typeId).badge,
+      hiScore: hi,
+      isJam: true,
+      product: {
+        id: j.id,
+        name: j.title,
+        topicId: j.topicId,
+        typeId: j.typeId,
+        review: { score: j.score },
+        shellId: j.shellId,
+        stickerId: j.stickerId,
+      },
+    });
+  }
+  return entries.sort((a, b) => b.hiScore - a.hiScore).slice(0, 6);
+}

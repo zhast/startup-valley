@@ -10,6 +10,7 @@ import {
 } from "../japaneseTheme";
 import {
   CAREER_MILESTONES,
+  getArcadeLeaderboard,
   getRumoredCombos,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
@@ -324,6 +325,28 @@ export function renderTrophyHall(
     </div>
   `;
 
+  const arcadeBoard = getArcadeLeaderboard(history, jamCarts);
+  const arcadeHtml =
+    arcadeBoard.length > 0
+      ? `<div class="section-label">🕹 Shonan Trinitron Arcade High Scores (${arcadeBoard.length})</div>
+         <div class="arcade-board-grid" id="arcade-leaderboard-grid">
+           ${arcadeBoard
+             .map(
+               (row, idx) => `
+               <div class="arcade-row">
+                 <span class="arcade-rank">#${idx + 1}</span>
+                 <div class="arcade-meta">
+                   <div class="arcade-title">${row.title} ${row.isJam ? `<span class="badge">⚡ Jam</span>` : ""}</div>
+                   <div class="arcade-sub">${row.modeBadge} · HI-SCORE <strong>${String(row.hiScore).padStart(4, "0")}</strong></div>
+                 </div>
+                 ${onPlayCrt ? `<button type="button" class="action-btn compact amber btn-arcade-beat" data-arcade-id="${escAttr(row.id)}">▶ Beat Score</button>` : ""}
+               </div>
+             `,
+             )
+             .join("")}
+         </div>`
+      : "";
+
   const milestonesHtml = `
     <div class="section-label">🏅 Studio Career Milestones (${unlockedSet.size} / ${CAREER_MILESTONES.length})</div>
     <div class="milestone-grid" id="career-milestone-grid">
@@ -357,6 +380,7 @@ export function renderTrophyHall(
       <div class="modal-body">
         ${trophiesHtml}
         ${analyticsHtml}
+        ${arcadeHtml}
         <div class="section-label">Pixel Cartridge Collection (${history.length + jamCarts.length})</div>
         ${cartridgesHtml}
         ${milestonesHtml}
@@ -434,6 +458,15 @@ export function renderTrophyHall(
             shellId: jam.shellId,
             stickerId: jam.stickerId,
           });
+        }
+      });
+    });
+    host.overlay.querySelectorAll<HTMLButtonElement>(".btn-arcade-beat").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const entry = arcadeBoard.find((r) => r.id === btn.dataset.arcadeId);
+        if (entry) {
+          host.close();
+          onPlayCrt(entry.product);
         }
       });
     });

@@ -2976,3 +2976,69 @@ select:focus-visible,
   flex-shrink: 0;
   min-width: 68px;
 }
+
+/* Phase 3: 3 CRT Genre Mode Pills & Studio Arcade High-Score Leaderboard */
+.crt-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.crt-mode-pill.mode-action { background: #c4402f; color: #fff7e6; }
+.crt-mode-pill.mode-puzzle { background: #2c7873; color: #fff7e6; }
+.crt-mode-pill.mode-rhythm { background: #b84b7a; color: #fff7e6; }
+
+.arcade-board-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.arcade-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #241f31 0%, #1d2d38 100%);
+  border: 1.5px solid #4f858d;
+  color: #f8efd9;
+}
+
+.arcade-rank {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffcf56;
+  min-width: 22px;
+}
+
+.arcade-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.arcade-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fff6e0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arcade-sub {
+  font-size: 10px;
+  color: #9be8dc;
+  margin-top: 1px;
+}
+
+@media (max-width: 768px) {
+  .arcade-board-grid {
+    grid-template-columns: 1fr;
+  }
+}
