@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { StudioAudio } from "../engine/audio";
-import type { SceneId, SeasonId } from "../engine/types";
+import type { FestivalAtmosphereId, SceneId, SeasonId } from "../engine/types";
 import type { MorningMailItem } from "./japaneseTheme";
 import type {
   AwardTrophyRecord,
@@ -26,6 +26,7 @@ import type { DayLedgerData, ModalHost } from "./modals/modalShell";
 import {
   renderExpoBooth,
   renderGameShop,
+  renderPostcardPreview,
   renderShrineModal,
   renderStudioGuide,
   renderWorldMap,
@@ -200,8 +201,14 @@ export class StudioModals {
     activeSeason?: SeasonId,
     onPreviewSeason?: (season: SeasonId) => void,
     onLaunchPierJam?: () => void,
+    activeFestival?: FestivalAtmosphereId,
+    onSelectFestival?: (mode: FestivalAtmosphereId) => void,
   ): void {
-    renderStoryJournal(this.host, ctx, onReplayChapter, onReplayHeart, activeSeason, onPreviewSeason, onLaunchPierJam);
+    renderStoryJournal(this.host, ctx, onReplayChapter, onReplayHeart, activeSeason, onPreviewSeason, onLaunchPierJam, activeFestival, onSelectFestival);
+  }
+
+  showPostcardPreview(dataUrl: string, meta: { headerLine: string; subLine: string; filename: string }): void {
+    renderPostcardPreview(this.host, dataUrl, meta);
   }
 
   showStudioGuide(opts?: { calmMotion?: boolean; onToggleCalmMotion?: () => boolean }): void {

@@ -1,9 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DayPhase, DioramaApp } from "../engine/dioramaApp";
-import type { LightingMood, SceneId, SeasonId, WeatherKind } from "../engine/types";
+import type { FestivalAtmosphereId, LightingMood, SceneId, SeasonId, WeatherKind } from "../engine/types";
 import { applyStudioBackup, parseAndValidateBackup, serializeStudioBackup } from "./backupCodec";
 import { RetroCrtModal } from "./crtDemo";
 import { PortraitDialogueBox } from "./dialogueBox";
+import { renderKamakuraPostcardDataUrl } from "./postcard";
 import {
   giveGiftFlow,
   openCharacterDialogueFlow,
@@ -42,6 +43,7 @@ import {
 import { StudioModals } from "./modals";
 import {
   CAREER_MILESTONES,
+  computeStudioMotto,
   evaluateCareerMilestones,
   evaluatePendingChapter,
   evaluateStudioDecor,
@@ -222,8 +224,19 @@ export class StudioHud {
     this.root.querySelector("#btn-photo-season")!.addEventListener("click", () => {
       this.app.audio.playUiClick();
       const next = this.app.cycleSeasonPreview();
-      this.updatePhotoSeasonBtn(next);
+      this.updatePhotoModeBtns(next, this.app.getFestivalAtmosphere());
       this.refreshChrome();
+    });
+    this.root.querySelector("#btn-photo-festival")!.addEventListener("click", () => {
+      this.app.audio.playUiClick();
+      const nextFest = this.app.cycleFestivalAtmosphere();
+      if (nextFest === "summer_fireworks" || nextFest === "tsukimi_moon" || nextFest === "sakura_night") {
+        this.app.setMood("dusk", true);
+      }
+      this.updatePhotoModeBtns(this.app.getSeason(), nextFest);
+    });
+    this.root.querySelector("#btn-photo-postcard")!.addEventListener("click", () => {
+      void this.captureAndPreviewPostcard();
     });
 
     bindHudKeyboardShortcuts({
@@ -262,11 +275,40 @@ export class StudioHud {
     this.photoMode = on;
     this.hudLayerEl.classList.toggle("photo-mode", on);
     if (on) {
-      this.updatePhotoSeasonBtn(this.app.getSeason());
+      this.updatePhotoModeBtns(this.app.getSeason(), this.app.getFestivalAtmosphere());
       this.app.audio.playShutter();
     } else {
       this.app.audio.playUiClick();
     }
+  }
+
+  async captureAndPreviewPostcard(): Promise<{ dataUrl: string; filename: string }> {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const clock = this.state?.clock ?? { day: 1 };
+    const history: any[] = tycoon.history ?? [];
+    const top = history.reduce<any | null>((b, p) => (!b || (p.review?.score ?? 0) > (b.review?.score ?? 0) ? p : b), null);
+    const canvas = this.app.captureLiveCanvas();
+    const { dataUrl, meta } = await renderKamakuraPostcardDataUrl(canvas, {
+      studioName: this.studioName,
+      season: this.app.getSeason(),
+      year: Number(tycoon?.calendar?.year ?? Math.max(1, Math.ceil(Number(clock.day ?? 1) / 28))),
+      day: Number(clock.day ?? 1),
+      scene: this.app.getScene(),
+      tier: this.app.getTier(),
+      motto: computeStudioMotto(loadStoryState().storyFlags),
+      festivalAtmosphere: this.app.getFestivalAtmosphere(),
+      topGame: top
+        ? {
+            id: String(top.id || ""),
+            title: displayProductName(top),
+            topicId: String(top.topicId || "gaming"),
+            typeId: String(top.typeId || "course"),
+            score: Number(top.review?.score ?? 0),
+          }
+        : null,
+    });
+    this.modals.showPostcardPreview(dataUrl, meta);
+    return { dataUrl, filename: meta.filename };
   }
 
   private spawnDeltaPopup(text: string, kind: "cash-pos" | "cash-neg" | "fans-pos"): void {
@@ -373,6 +415,15 @@ export class StudioHud {
     const season = (tycoon?.calendar?.season ?? "spring") as SeasonId;
     const weather = weatherForDay(Number(clock.day ?? 1), season);
     this.app.setSeasonAndWeather(season, weather);
+    if (tycoon?.calendar?.event && this.app.getFestivalAtmosphere() === "none") {
+      const bySeason: Record<SeasonId, FestivalAtmosphereId> = {
+        spring: "sakura_night",
+        summer: "summer_fireworks",
+        fall: "tsukimi_moon",
+        winter: "winter_lanterns",
+      };
+      this.app.setFestivalAtmosphere(bySeason[season] ?? "sakura_night");
+    }
     this.app.setCurrentDay(Number(clock.day ?? 1));
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
     this.app.setNiboshiTreatsOwned(loadStoryState().niboshiTreatsOwned);
@@ -551,16 +602,19 @@ export class StudioHud {
     this.toast(`Arrived at ${names[scene]}.`);
   }
 
-  private updatePhotoSeasonBtn(season: SeasonId): void {
-    const btn = this.root.querySelector<HTMLButtonElement>("#btn-photo-season");
-    if (!btn) return;
-    const names: Record<SeasonId, string> = {
-      spring: "🌸 Spring",
-      summer: "☀ Summer",
-      fall: "🍁 Fall",
-      winter: "❄ Winter",
+  private updatePhotoModeBtns(season: SeasonId, fest: FestivalAtmosphereId): void {
+    const sBtn = this.root.querySelector<HTMLButtonElement>("#btn-photo-season");
+    const names: Record<SeasonId, string> = { spring: "🌸 Spring", summer: "☀ Summer", fall: "🍁 Fall", winter: "❄ Winter" };
+    if (sBtn) sBtn.textContent = `${names[season]} · Season`;
+    const fBtn = this.root.querySelector<HTMLButtonElement>("#btn-photo-festival");
+    const fNames: Record<FestivalAtmosphereId, string> = {
+      none: "🌤 Sky: Clear",
+      sakura_night: "🌸 Sakura Night",
+      summer_fireworks: "🎆 Hanabi Sky",
+      tsukimi_moon: "🌕 Tsukimi Moon",
+      winter_lanterns: "❄ Snow Lanterns",
     };
-    btn.textContent = `${names[season]} · Cycle Season`;
+    if (fBtn) fBtn.textContent = fNames[fest];
   }
 
   openStoryJournal(): void {
@@ -573,11 +627,17 @@ export class StudioHud {
       this.app.getSeason(),
       (season) => {
         this.app.setSeasonPreview(season);
-        this.updatePhotoSeasonBtn(season);
+        this.updatePhotoModeBtns(season, this.app.getFestivalAtmosphere());
         this.refreshChrome();
         this.toast(`Previewing Kamakura in ${SEASON_ICON[season]} ${season.charAt(0).toUpperCase() + season.slice(1)}!`);
       },
       () => this.openPierGameJam(),
+      this.app.getFestivalAtmosphere(),
+      (fest) => {
+        this.app.setFestivalAtmosphere(fest);
+        if (fest === "summer_fireworks" || fest === "tsukimi_moon" || fest === "sakura_night") this.app.setMood("dusk", true);
+        this.updatePhotoModeBtns(this.app.getSeason(), fest);
+      },
     );
   }
 

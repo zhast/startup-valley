@@ -530,3 +530,39 @@ export function renderStudioGuide(
   host.overlay.querySelector("#btn-guide-close")!.addEventListener("click", closeFn);
   host.overlay.querySelector("#btn-guide-done")!.addEventListener("click", closeFn);
 }
+
+export function renderPostcardPreview(
+  host: ModalHost,
+  dataUrl: string,
+  meta: { headerLine: string; subLine: string; filename: string },
+): void {
+  host.beginOpen();
+  host.overlay.innerHTML = `
+    <div class="modal-card wide" id="postcard-preview-modal">
+      <div class="modal-header" style="background:linear-gradient(135deg,#2b5a58 0%,#4c3120 100%)">
+        <div>
+          <h3>📷 Kamakura Seaside Postcard</h3>
+          <div style="font-size:11.5px;opacity:0.88;margin-top:2px">${meta.subLine} · 100% Offline Pixel Export</div>
+        </div>
+        <button class="drawer-close" id="btn-postcard-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="postcard-preview-frame">
+          <img id="postcard-preview-img" src="${dataUrl}" alt="${escAttr(meta.headerLine)}" />
+        </div>
+        <div class="btn-grid-2">
+          <a class="action-btn amber" id="btn-postcard-download" href="${dataUrl}" download="${escAttr(meta.filename)}" style="text-align:center;text-decoration:none">⬇ Download Postcard (.png)</a>
+          <button type="button" class="action-btn soft" id="btn-postcard-done">Back to Kamakura</button>
+        </div>
+      </div>
+    </div>
+  `;
+  host.present("Kamakura Seaside Postcard Preview");
+  host.audio.playShutter();
+  const closeFn = () => {
+    host.audio.playUiClick();
+    host.close();
+  };
+  host.overlay.querySelector("#btn-postcard-close")!.addEventListener("click", closeFn);
+  host.overlay.querySelector("#btn-postcard-done")!.addEventListener("click", closeFn);
+}

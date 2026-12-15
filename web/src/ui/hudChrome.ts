@@ -68,8 +68,10 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
       <div class="hud-bottom-left" id="avatar-dock"></div>
       <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
       <div class="photo-mode-bar" id="photo-mode-bar">
-        <button class="photo-mode-pill" id="btn-photo-season">🌸 Spring · Cycle Season</button>
-        <button class="photo-mode-pill" id="btn-exit-photo">📷 Photo Mode — Press P or click to show HUD</button>
+        <button class="photo-mode-pill" id="btn-photo-season">🌸 Spring</button>
+        <button class="photo-mode-pill" id="btn-photo-festival">✨ Sky: Clear</button>
+        <button class="photo-mode-pill amber" id="btn-photo-postcard">📷 Save Postcard</button>
+        <button class="photo-mode-pill" id="btn-exit-photo">✕ Exit Photo Mode</button>
       </div>
       <div class="hud-toast" id="hud-toast"></div>
       <aside class="studio-drawer" id="studio-drawer">

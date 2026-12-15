@@ -30,7 +30,7 @@ import {
   type FieldNoteSpec,
   type StudioDecorId,
 } from "../ui/storyEngine";
-import type { DioramaManifest, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
+import type { DioramaManifest, FestivalAtmosphereId, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
 export const VIRTUAL_W = 640;
 export const VIRTUAL_H = 360;
@@ -121,6 +121,7 @@ export class DioramaApp {
       resolution: 1,
       antialias: false,
       roundPixels: true,
+      preserveDrawingBuffer: true,
       backgroundColor: 0x1a1512,
     });
 
@@ -556,6 +557,18 @@ export class DioramaApp {
   getWeather(): WeatherKind { return this.ambient.getWeather(); }
   getSeason(): SeasonId { return this.ambient.getSeason(); }
   getMood(): LightingMood { return this.ambient.getMood(); }
+  getFestivalAtmosphere(): FestivalAtmosphereId { return this.ambient.getFestivalAtmosphere(); }
+  setFestivalAtmosphere(mode: FestivalAtmosphereId): void { this.ambient.setFestivalAtmosphere(mode); }
+  cycleFestivalAtmosphere(): FestivalAtmosphereId {
+    const order: FestivalAtmosphereId[] = ["none", "sakura_night", "summer_fireworks", "tsukimi_moon", "winter_lanterns"];
+    const next = order[(order.indexOf(this.ambient.getFestivalAtmosphere()) + 1) % order.length];
+    this.ambient.setFestivalAtmosphere(next);
+    return next;
+  }
+  captureLiveCanvas(): HTMLCanvasElement {
+    this.app.renderer.render(this.app.stage);
+    return this.app.canvas;
+  }
   toggleZoom(): number { return this.camera.toggleZoom(); }
   setZoom(z: number): void { this.camera.setZoom(z); }
   getZoom(): number { return this.camera.zoomTarget; }

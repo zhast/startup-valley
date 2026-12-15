@@ -1,5 +1,5 @@
 import { Container, Graphics } from "pixi.js";
-import type { AmbientSpec, CatSpotSpec, LightingMood, SceneId, SeasonId, WeatherKind } from "./types";
+import type { AmbientSpec, CatSpotSpec, FestivalAtmosphereId, LightingMood, SceneId, SeasonId, WeatherKind } from "./types";
 
 interface Petal {
   x: number;
@@ -151,6 +151,9 @@ export class AmbientEffects {
   private fireworks: FireworkBurst[] = [];
   private fireflies: SummerFirefly[] = [];
   private festivalActive = false;
+  private festivalAtmosphere: FestivalAtmosphereId = "none";
+  private skyFwTimer = 0.6;
+  private skyFireworks: FireworkBurst[] = [];
   private fireworkTimer = 0;
   private fireworkIdx = 0;
   private onFireworkPop?: () => void;
@@ -308,6 +311,23 @@ export class AmbientEffects {
 
   isCalmMotion(): boolean {
     return this.calmMotion;
+  }
+
+  setFestivalAtmosphere(mode: FestivalAtmosphereId): void {
+    this.festivalAtmosphere = mode;
+    if (mode === "summer_fireworks") {
+      this.skyFireworks = [
+        { cx: 74, cy: 36, age: 0.2, life: 1.8, color: 0xffdf6b, accent: 0xfff8dc, rays: 10 },
+        { cx: 146, cy: 48, age: 0.55, life: 1.8, color: 0xff82a6, accent: 0xffe4ee, rays: 10 },
+      ];
+      this.skyFwTimer = 0.7;
+    } else {
+      this.skyFireworks = [];
+    }
+  }
+
+  getFestivalAtmosphere(): FestivalAtmosphereId {
+    return this.festivalAtmosphere;
   }
 
   setProjectActive(active: boolean): void {
@@ -822,7 +842,7 @@ export class AmbientEffects {
 
     // 2. FX layer: radial lantern glows + live monitors + multi-puff steam + Mikan micro-life + coastal birds + wind-synced petals/rain
     this.fxGfx.clear();
-    const winterLanternBoost = this.season === "winter" ? 1.32 : 1.0;
+    const winterLanternBoost = this.season === "winter" || this.festivalAtmosphere === "winter_lanterns" ? 1.42 : 1.0;
     const lanternStrength = cfg.lanternBoost * rainBoost * winterLanternBoost;
     const bloomStops: Array<[number, number, number]> = [
       [26, 0xff9f38, 0.025],
@@ -862,6 +882,7 @@ export class AmbientEffects {
 
     this.drawCoastalBirds(effDt, effGust);
     this.drawFestivalLanternsAndFireworks(effDt, effGust);
+    this.drawFestivalSkyAtmosphere(effDt, effGust);
 
     // Warm pulsing Summer fireflies over grass, pines, pond & pier at golden hour / dusk
     if (this.season === "summer" && this.weather !== "rain" && (this.mood === "golden" || this.mood === "dusk")) {
@@ -903,6 +924,101 @@ export class AmbientEffects {
         }
         if (this.calmMotion && i % 2 === 1) continue;
         this.fxGfx.rect(Math.round(pt.x), Math.round(pt.y), 2, 2).fill({ color: pt.color, alpha: 0.88 });
+      }
+    }
+  }
+
+  /** Renders the 4 seasonal Festival Sky atmospheres cleanly over the coastal bay & sky, respecting Calm Motion! */
+  private drawFestivalSkyAtmosphere(dt: number, windGust: number): void {
+    const mode = this.festivalAtmosphere;
+    if (mode === "none") return;
+
+    if (mode === "sakura_night") {
+      // Soft backlit pink-gold blossom gusts drifting over the bay & veranda (kept clear of static wall box!)
+      const count = this.calmMotion ? 10 : 20;
+      for (let i = 0; i < count; i++) {
+        const speed = 14 + (i % 4) * 5;
+        const px = Math.round(((i * 39 + 280 - this.elapsed * speed * (1 + windGust * 0.5)) % 360 + 360) % 360);
+        const py = Math.round((i * 23 + this.elapsed * (6 + (i % 3) * 2) + Math.sin(this.elapsed * 2 + i) * 5) % 280);
+        this.fxGfx.circle(px, py, 3).fill({ color: 0xffb3cf, alpha: 0.16 });
+        this.fxGfx.rect(px, py, 2, 1).fill({ color: i % 2 === 0 ? 0xffd2e4 : 0xffdf99, alpha: 0.92 });
+      }
+      return;
+    }
+
+    if (mode === "summer_fireworks") {
+      // Distant crisp pixel starburst fireworks blooming over the upper-left bay horizon + water shimmer reflections!
+      this.skyFwTimer -= dt;
+      if (this.skyFwTimer <= 0) {
+        this.skyFwTimer = this.calmMotion ? 2.1 : 1.15;
+        const spots: Array<[number, number, number, number]> = [
+          [66, 32, 0xffdf6b, 0xfff8dc],
+          [138, 42, 0xff82a6, 0xffe0ec],
+          [98, 24, 0x7ce8ff, 0xe8fbff],
+          [176, 36, 0xffa654, 0xffe8c2],
+        ];
+        const [cx, cy, color, accent] = spots[this.fireworkIdx++ % spots.length];
+        this.skyFireworks.push({ cx, cy, age: 0, life: 1.85, color, accent, rays: this.calmMotion ? 8 : 12 });
+      }
+      for (let i = this.skyFireworks.length - 1; i >= 0; i--) {
+        const fw = this.skyFireworks[i];
+        fw.age += dt;
+        if (fw.age >= fw.life) {
+          this.skyFireworks.splice(i, 1);
+          continue;
+        }
+        const t = fw.age / fw.life;
+        const radius = 3 + Math.pow(t, 0.55) * 22;
+        const alpha = Math.max(0, 1 - Math.pow(t, 1.7));
+        if (t < 0.32) {
+          this.fxGfx.circle(fw.cx, fw.cy, 10 * (1 - t * 2.2)).fill({ color: fw.accent, alpha: 0.35 });
+        }
+        for (let r = 0; r < fw.rays; r++) {
+          const ang = (r / fw.rays) * Math.PI * 2;
+          const px = Math.round(fw.cx + Math.cos(ang) * radius);
+          const py = Math.round(fw.cy + Math.sin(ang) * radius + t * t * 7);
+          this.fxGfx.rect(px, py, 2, 2).fill({ color: fw.color, alpha });
+          const tx = Math.round(fw.cx + Math.cos(ang) * radius * 0.65);
+          const ty = Math.round(fw.cy + Math.sin(ang) * radius * 0.65 + t * t * 4);
+          this.fxGfx.rect(tx, ty, 1, 1).fill({ color: fw.accent, alpha: alpha * 0.85 });
+        }
+        // Subtle reflected fireworks sparkle on the Kamakura bay water below!
+        this.waterGfx.rect(Math.round(fw.cx - 8), Math.round(fw.cy + 46), 16, 1).fill({ color: fw.color, alpha: alpha * 0.42 });
+        this.waterGfx.rect(Math.round(fw.cx - 4), Math.round(fw.cy + 52), 9, 1).fill({ color: fw.accent, alpha: alpha * 0.32 });
+      }
+      return;
+    }
+
+    if (mode === "tsukimi_moon") {
+      // Luminous golden harvest moon + stepped shimmering coastal sea reflection!
+      const mx = 74;
+      const my = 32;
+      const pulse = 0.92 + Math.sin(this.elapsed * 1.4) * 0.08;
+      this.fxGfx.circle(mx, my, 24 * pulse).fill({ color: 0xffd26a, alpha: 0.14 });
+      this.fxGfx.circle(mx, my, 15 * pulse).fill({ color: 0xffe89e, alpha: 0.24 });
+      // Crisp pixel full harvest moon disc
+      this.fxGfx.rect(mx - 6, my - 8, 13, 17).fill({ color: 0xfff3c4, alpha: 0.96 });
+      this.fxGfx.rect(mx - 8, my - 6, 17, 13).fill({ color: 0xfff3c4, alpha: 0.96 });
+      this.fxGfx.rect(mx - 4, my - 5, 4, 3).fill({ color: 0xf2d282, alpha: 0.55 });
+      this.fxGfx.rect(mx + 2, my + 1, 3, 4).fill({ color: 0xf2d282, alpha: 0.45 });
+      // Stepped moonbeam shimmer dancing across the coastal sea below
+      for (let b = 0; b < 7; b++) {
+        const w = Math.max(4, 22 - b * 2);
+        const shimmerX = Math.round(mx - w / 2 + Math.sin(this.elapsed * 1.8 + b * 1.1) * (this.calmMotion ? 1 : 3));
+        const shimmerY = my + 24 + b * 8;
+        this.waterGfx.rect(shimmerX, shimmerY, w, 2).fill({ color: 0xffe89e, alpha: 0.48 - b * 0.04 });
+      }
+      return;
+    }
+
+    if (mode === "winter_lanterns") {
+      // Crystalline snow flurries across the coastal bay & warm amber snow-globe atmosphere
+      const count = this.calmMotion ? 12 : 26;
+      for (let i = 0; i < count; i++) {
+        const sx = Math.round(((i * 47 + Math.sin(this.elapsed * 1.4 + i) * 10 - this.elapsed * 7) % 360 + 360) % 360);
+        const sy = Math.round((i * 29 + this.elapsed * (12 + (i % 3) * 4)) % this.height);
+        const sz = i % 3 === 0 ? 2 : 1;
+        this.fxGfx.rect(sx, sy, sz, sz).fill({ color: 0xf0f8ff, alpha: 0.88 });
       }
     }
   }

@@ -3042,3 +3042,25 @@ select:focus-visible,
     grid-template-columns: 1fr;
   }
 }
+
+/* Phase 4: Photo Mode Postcard Pill & Preview Modal */
+.photo-mode-pill.amber {
+  background: linear-gradient(180deg, #d8952e 0%, #b7741a 100%);
+  border-color: #ffe39e;
+  color: #fffaf0;
+}
+
+.postcard-preview-frame {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #57331e;
+  background: #2b1c12;
+  box-shadow: 0 8px 24px rgba(24, 12, 6, 0.35);
+}
+
+#postcard-preview-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}

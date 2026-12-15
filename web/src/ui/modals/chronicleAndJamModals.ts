@@ -1,5 +1,5 @@
 import { JUKEBOX_TRACKS, type JukeboxTrackId } from "../../engine/audio";
-import type { SeasonId } from "../../engine/types";
+import type { FestivalAtmosphereId, SeasonId } from "../../engine/types";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "../boxArt";
 import {
   getFriendship,
@@ -31,6 +31,8 @@ export function renderStoryJournal(
   activeSeason?: SeasonId,
   onPreviewSeason?: (season: SeasonId) => void,
   onLaunchPierJam?: () => void,
+  activeFestival?: FestivalAtmosphereId,
+  onSelectFestival?: (mode: FestivalAtmosphereId) => void,
 ): void {
   host.beginOpen();
 
@@ -155,7 +157,7 @@ export function renderStoryJournal(
 
         ${
           onPreviewSeason
-            ? `<div class="section-label">🌸☀🍁❄ Kamakura 4-Season Coastal Preview</div>
+            ? `<div class="section-label">🌸☀🍁❄ Kamakura 4-Season & Festival Sky Preview</div>
                <div class="season-preview-row">
                  ${(
                    [
@@ -168,6 +170,26 @@ export function renderStoryJournal(
                    .map(
                      ([sid, lbl]) =>
                        `<button type="button" class="action-btn compact ${activeSeason === sid ? "amber" : "soft"} btn-preview-season" data-season="${sid}">${lbl}</button>`,
+                   )
+                   .join("")}
+               </div>`
+            : ""
+        }
+        ${
+          onSelectFestival
+            ? `<div class="season-preview-row" style="margin-top:4px">
+                 ${(
+                   [
+                     ["none", "🌤 Clear Sky"],
+                     ["sakura_night", "🌸 Sakura Night"],
+                     ["summer_fireworks", "🎆 Summer Hanabi"],
+                     ["tsukimi_moon", "🌕 Tsukimi Moon"],
+                     ["winter_lanterns", "❄ Snow Lanterns"],
+                   ] as Array<[FestivalAtmosphereId, string]>
+                 )
+                   .map(
+                     ([fid, lbl]) =>
+                       `<button type="button" class="action-btn compact ${(activeFestival ?? "none") === fid ? "amber" : "soft"} btn-preview-festival" data-festival="${fid}">${lbl}</button>`,
                    )
                    .join("")}
                </div>`
@@ -226,6 +248,20 @@ export function renderStoryJournal(
         onPreviewSeason(sid);
         host.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-season").forEach((b) => {
           const isSel = b.dataset.season === sid;
+          b.classList.toggle("amber", isSel);
+          b.classList.toggle("soft", !isSel);
+        });
+      });
+    });
+  }
+  if (onSelectFestival) {
+    host.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-festival").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const fid = (btn.dataset.festival || "none") as FestivalAtmosphereId;
+        host.audio.playUiClick();
+        onSelectFestival(fid);
+        host.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-festival").forEach((b) => {
+          const isSel = b.dataset.festival === fid;
           b.classList.toggle("amber", isSel);
           b.classList.toggle("soft", !isSel);
         });

@@ -3,6 +3,7 @@ export type LightingMood = "morning" | "afternoon" | "golden" | "dusk";
 export type SeasonId = "spring" | "summer" | "fall" | "winter";
 export type WeatherKind = "sunny" | "breeze" | "rain";
 export type SceneId = "studio" | "town" | "shrine" | "expo";
+export type FestivalAtmosphereId = "none" | "sakura_night" | "summer_fireworks" | "tsukimi_moon" | "winter_lanterns";
 export type Point2 = [number, number];
 
 export interface OccluderSpec {
