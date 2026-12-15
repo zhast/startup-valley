@@ -1,0 +1,782 @@
+{
+  "id": "tier2-studio-loft",
+  "title": "Kamakura Expanded Studio Loft",
+  "tier": 2,
+  "width": 640,
+  "height": 360,
+  "basePlate": "base_plate.png",
+  "spawn": {
+    "x": 356,
+    "y": 212
+  },
+  "founderSeat": {
+    "x": 300,
+    "y": 162,
+    "facing": "NW"
+  },
+  "doorwayWaypoint": [
+    298,
+    206
+  ],
+  "catSpot": {
+    "x": 536,
+    "y": 188,
+    "w": 36,
+    "h": 28,
+    "requiresUpgrade": false
+  },
+  "lunchSpots": [
+    {
+      "x": 224,
+      "y": 196,
+      "facing": "SE"
+    },
+    {
+      "x": 266,
+      "y": 218,
+      "facing": "SW"
+    },
+    {
+      "x": 248,
+      "y": 176,
+      "facing": "SE"
+    }
+  ],
+  "walkablePolygons": [
+    [
+      [
+        284,
+        178
+      ],
+      [
+        434,
+        108
+      ],
+      [
+        588,
+        188
+      ],
+      [
+        472,
+        266
+      ],
+      [
+        336,
+        206
+      ]
+    ],
+    [
+      [
+        118,
+        168
+      ],
+      [
+        220,
+        120
+      ],
+      [
+        312,
+        168
+      ],
+      [
+        344,
+        224
+      ],
+      [
+        254,
+        242
+      ],
+      [
+        118,
+        180
+      ]
+    ],
+    [
+      [
+        116,
+        256
+      ],
+      [
+        192,
+        224
+      ],
+      [
+        238,
+        254
+      ],
+      [
+        218,
+        304
+      ],
+      [
+        116,
+        268
+      ]
+    ]
+  ],
+  "seats": [
+    {
+      "id": "desk-1",
+      "employee": "mira",
+      "x": 334,
+      "y": 150,
+      "facing": "NW"
+    },
+    {
+      "id": "desk-2",
+      "employee": "theo",
+      "x": 374,
+      "y": 132,
+      "facing": "NW"
+    },
+    {
+      "id": "desk-3",
+      "employee": "creative",
+      "x": 414,
+      "y": 112,
+      "facing": "NW"
+    }
+  ],
+  "stations": [
+    {
+      "id": "dev-desks",
+      "label": "4-Desk Dev Bay",
+      "icon": "code",
+      "x": 362,
+      "y": 108,
+      "action": "projects"
+    },
+    {
+      "id": "collab-table",
+      "label": "Design Table",
+      "icon": "plan",
+      "x": 402,
+      "y": 168,
+      "action": "story"
+    },
+    {
+      "id": "coffee-bar",
+      "label": "Matcha & Espresso Bar",
+      "icon": "coffee",
+      "x": 484,
+      "y": 134,
+      "action": "upgrades"
+    },
+    {
+      "id": "playtest-lounge",
+      "label": "CRT Playtest Nook",
+      "icon": "game",
+      "x": 524,
+      "y": 228,
+      "action": "team"
+    }
+  ],
+  "npcPatrols": [
+    {
+      "id": "haru",
+      "name": "Haru",
+      "role": "Coffee Roaster",
+      "points": [
+        [
+          240,
+          194
+        ],
+        [
+          272,
+          210
+        ]
+      ],
+      "barks": [
+        "Expanded espresso bar is humming!",
+        "Two-tier seaside deck\u2014best studio!",
+        "Fans are hyped for your release!"
+      ]
+    },
+    {
+      "id": "ren",
+      "name": "Ren",
+      "role": "Chiptune Composer",
+      "points": [
+        [
+          260,
+          232
+        ],
+        [
+          326,
+          254
+        ]
+      ],
+      "barks": [
+        "Waves + golden maple = good tunes.",
+        "Retro CRT playtest nook rules!",
+        "Launch fanfare is mastered!"
+      ]
+    },
+    {
+      "id": "kaito",
+      "name": "Kaito",
+      "role": "Coastal Courier",
+      "points": [
+        [
+          174,
+          278
+        ],
+        [
+          216,
+          300
+        ]
+      ],
+      "barks": [
+        "Boxed editions flying off shelves!",
+        "Fresh Uji matcha delivered!",
+        "Making waves along the coast!"
+      ]
+    }
+  ],
+  "ambient": {
+    "waterZones": [
+      {
+        "x": 0,
+        "y": 0,
+        "w": 220,
+        "h": 150
+      },
+      {
+        "x": 0,
+        "y": 270,
+        "w": 108,
+        "h": 90
+      }
+    ],
+    "lanterns": [
+      {
+        "x": 116,
+        "y": 132
+      },
+      {
+        "x": 216,
+        "y": 120
+      },
+      {
+        "x": 472,
+        "y": 78
+      },
+      {
+        "x": 314,
+        "y": 266
+      },
+      {
+        "x": 196,
+        "y": 284
+      }
+    ],
+    "steam": [
+      {
+        "x": 468,
+        "y": 116
+      },
+      {
+        "x": 160,
+        "y": 152
+      }
+    ],
+    "monitors": [
+      {
+        "x": 272,
+        "y": 126,
+        "w": 32,
+        "h": 16
+      },
+      {
+        "x": 308,
+        "y": 110,
+        "w": 36,
+        "h": 16
+      },
+      {
+        "x": 348,
+        "y": 90,
+        "w": 36,
+        "h": 16
+      },
+      {
+        "x": 388,
+        "y": 72,
+        "w": 36,
+        "h": 16
+      }
+    ],
+    "petalZone": {
+      "x": 360,
+      "y": 200,
+      "w": 140,
+      "h": 140
+    }
+  },
+  "occluders": [
+    {
+      "id": "loft_shoji_left_00",
+      "file": "occluders/loft_shoji_left_00.png",
+      "x": 248,
+      "y": 126,
+      "w": 16,
+      "h": 70,
+      "zY": 194
+    },
+    {
+      "id": "loft_shoji_left_01",
+      "file": "occluders/loft_shoji_left_01.png",
+      "x": 264,
+      "y": 134,
+      "w": 16,
+      "h": 70,
+      "zY": 202
+    },
+    {
+      "id": "loft_shoji_left_02",
+      "file": "occluders/loft_shoji_left_02.png",
+      "x": 280,
+      "y": 142,
+      "w": 5,
+      "h": 65,
+      "zY": 205
+    },
+    {
+      "id": "loft_shoji_right_00",
+      "file": "occluders/loft_shoji_right_00.png",
+      "x": 314,
+      "y": 162,
+      "w": 16,
+      "h": 69,
+      "zY": 229
+    },
+    {
+      "id": "loft_shoji_right_01",
+      "file": "occluders/loft_shoji_right_01.png",
+      "x": 330,
+      "y": 170,
+      "w": 16,
+      "h": 68,
+      "zY": 236
+    },
+    {
+      "id": "loft_shoji_right_02",
+      "file": "occluders/loft_shoji_right_02.png",
+      "x": 346,
+      "y": 178,
+      "w": 5,
+      "h": 63,
+      "zY": 239
+    },
+    {
+      "id": "loft_collab_table_00",
+      "file": "occluders/loft_collab_table_00.png",
+      "x": 358,
+      "y": 148,
+      "w": 16,
+      "h": 43,
+      "zY": 189
+    },
+    {
+      "id": "loft_collab_table_01",
+      "file": "occluders/loft_collab_table_01.png",
+      "x": 374,
+      "y": 154,
+      "w": 16,
+      "h": 42,
+      "zY": 194
+    },
+    {
+      "id": "loft_collab_table_02",
+      "file": "occluders/loft_collab_table_02.png",
+      "x": 390,
+      "y": 159,
+      "w": 16,
+      "h": 42,
+      "zY": 199
+    },
+    {
+      "id": "loft_collab_table_03",
+      "file": "occluders/loft_collab_table_03.png",
+      "x": 406,
+      "y": 165,
+      "w": 16,
+      "h": 40,
+      "zY": 203
+    },
+    {
+      "id": "loft_collab_table_04",
+      "file": "occluders/loft_collab_table_04.png",
+      "x": 422,
+      "y": 170,
+      "w": 16,
+      "h": 40,
+      "zY": 208
+    },
+    {
+      "id": "loft_collab_table_05",
+      "file": "occluders/loft_collab_table_05.png",
+      "x": 438,
+      "y": 176,
+      "w": 15,
+      "h": 39,
+      "zY": 213
+    },
+    {
+      "id": "loft_lounge_crt_00",
+      "file": "occluders/loft_lounge_crt_00.png",
+      "x": 462,
+      "y": 194,
+      "w": 16,
+      "h": 66,
+      "zY": 258
+    },
+    {
+      "id": "loft_lounge_crt_01",
+      "file": "occluders/loft_lounge_crt_01.png",
+      "x": 478,
+      "y": 198,
+      "w": 16,
+      "h": 66,
+      "zY": 262
+    },
+    {
+      "id": "loft_lounge_crt_02",
+      "file": "occluders/loft_lounge_crt_02.png",
+      "x": 494,
+      "y": 202,
+      "w": 16,
+      "h": 66,
+      "zY": 266
+    },
+    {
+      "id": "loft_lounge_crt_03",
+      "file": "occluders/loft_lounge_crt_03.png",
+      "x": 510,
+      "y": 206,
+      "w": 16,
+      "h": 66,
+      "zY": 270
+    },
+    {
+      "id": "loft_lounge_crt_04",
+      "file": "occluders/loft_lounge_crt_04.png",
+      "x": 526,
+      "y": 210,
+      "w": 16,
+      "h": 66,
+      "zY": 274
+    },
+    {
+      "id": "loft_lounge_crt_05",
+      "file": "occluders/loft_lounge_crt_05.png",
+      "x": 542,
+      "y": 214,
+      "w": 16,
+      "h": 66,
+      "zY": 278
+    },
+    {
+      "id": "loft_lounge_crt_06",
+      "file": "occluders/loft_lounge_crt_06.png",
+      "x": 558,
+      "y": 218,
+      "w": 16,
+      "h": 66,
+      "zY": 282
+    },
+    {
+      "id": "loft_lounge_crt_07",
+      "file": "occluders/loft_lounge_crt_07.png",
+      "x": 574,
+      "y": 222,
+      "w": 9,
+      "h": 65,
+      "zY": 285
+    },
+    {
+      "id": "loft_autumn_maple",
+      "file": "occluders/loft_autumn_maple.png",
+      "x": 374,
+      "y": 226,
+      "w": 97,
+      "h": 101,
+      "zY": 316
+    },
+    {
+      "id": "loft_upper_railing_00",
+      "file": "occluders/loft_upper_railing_00.png",
+      "x": 88,
+      "y": 152,
+      "w": 16,
+      "h": 40,
+      "zY": 188
+    },
+    {
+      "id": "loft_upper_railing_01",
+      "file": "occluders/loft_upper_railing_01.png",
+      "x": 104,
+      "y": 159,
+      "w": 16,
+      "h": 40,
+      "zY": 195
+    },
+    {
+      "id": "loft_upper_railing_02",
+      "file": "occluders/loft_upper_railing_02.png",
+      "x": 120,
+      "y": 166,
+      "w": 16,
+      "h": 41,
+      "zY": 203
+    },
+    {
+      "id": "loft_upper_railing_03",
+      "file": "occluders/loft_upper_railing_03.png",
+      "x": 136,
+      "y": 173,
+      "w": 16,
+      "h": 42,
+      "zY": 211
+    },
+    {
+      "id": "loft_upper_railing_04",
+      "file": "occluders/loft_upper_railing_04.png",
+      "x": 152,
+      "y": 180,
+      "w": 16,
+      "h": 42,
+      "zY": 218
+    },
+    {
+      "id": "loft_upper_railing_05",
+      "file": "occluders/loft_upper_railing_05.png",
+      "x": 168,
+      "y": 188,
+      "w": 16,
+      "h": 42,
+      "zY": 226
+    },
+    {
+      "id": "loft_upper_railing_06",
+      "file": "occluders/loft_upper_railing_06.png",
+      "x": 184,
+      "y": 195,
+      "w": 16,
+      "h": 42,
+      "zY": 233
+    },
+    {
+      "id": "loft_upper_railing_07",
+      "file": "occluders/loft_upper_railing_07.png",
+      "x": 200,
+      "y": 202,
+      "w": 7,
+      "h": 39,
+      "zY": 237
+    },
+    {
+      "id": "loft_mid_railing_00",
+      "file": "occluders/loft_mid_railing_00.png",
+      "x": 244,
+      "y": 232,
+      "w": 16,
+      "h": 51,
+      "zY": 279
+    },
+    {
+      "id": "loft_mid_railing_01",
+      "file": "occluders/loft_mid_railing_01.png",
+      "x": 260,
+      "y": 233,
+      "w": 16,
+      "h": 51,
+      "zY": 280
+    },
+    {
+      "id": "loft_mid_railing_02",
+      "file": "occluders/loft_mid_railing_02.png",
+      "x": 276,
+      "y": 234,
+      "w": 16,
+      "h": 51,
+      "zY": 281
+    },
+    {
+      "id": "loft_mid_railing_03",
+      "file": "occluders/loft_mid_railing_03.png",
+      "x": 292,
+      "y": 235,
+      "w": 16,
+      "h": 50,
+      "zY": 281
+    },
+    {
+      "id": "loft_mid_railing_04",
+      "file": "occluders/loft_mid_railing_04.png",
+      "x": 308,
+      "y": 235,
+      "w": 16,
+      "h": 51,
+      "zY": 282
+    },
+    {
+      "id": "loft_mid_railing_05",
+      "file": "occluders/loft_mid_railing_05.png",
+      "x": 324,
+      "y": 236,
+      "w": 16,
+      "h": 51,
+      "zY": 283
+    },
+    {
+      "id": "loft_mid_railing_06",
+      "file": "occluders/loft_mid_railing_06.png",
+      "x": 340,
+      "y": 237,
+      "w": 16,
+      "h": 50,
+      "zY": 283
+    },
+    {
+      "id": "loft_mid_railing_07",
+      "file": "occluders/loft_mid_railing_07.png",
+      "x": 356,
+      "y": 237,
+      "w": 16,
+      "h": 51,
+      "zY": 284
+    },
+    {
+      "id": "loft_mid_railing_08",
+      "file": "occluders/loft_mid_railing_08.png",
+      "x": 372,
+      "y": 238,
+      "w": 13,
+      "h": 51,
+      "zY": 285
+    },
+    {
+      "id": "loft_lower_railing_00",
+      "file": "occluders/loft_lower_railing_00.png",
+      "x": 88,
+      "y": 254,
+      "w": 16,
+      "h": 44,
+      "zY": 294
+    },
+    {
+      "id": "loft_lower_railing_01",
+      "file": "occluders/loft_lower_railing_01.png",
+      "x": 104,
+      "y": 262,
+      "w": 16,
+      "h": 43,
+      "zY": 301
+    },
+    {
+      "id": "loft_lower_railing_02",
+      "file": "occluders/loft_lower_railing_02.png",
+      "x": 120,
+      "y": 270,
+      "w": 16,
+      "h": 43,
+      "zY": 309
+    },
+    {
+      "id": "loft_lower_railing_03",
+      "file": "occluders/loft_lower_railing_03.png",
+      "x": 136,
+      "y": 278,
+      "w": 16,
+      "h": 43,
+      "zY": 317
+    },
+    {
+      "id": "loft_lower_railing_04",
+      "file": "occluders/loft_lower_railing_04.png",
+      "x": 152,
+      "y": 286,
+      "w": 16,
+      "h": 42,
+      "zY": 324
+    },
+    {
+      "id": "loft_lower_railing_05",
+      "file": "occluders/loft_lower_railing_05.png",
+      "x": 168,
+      "y": 294,
+      "w": 16,
+      "h": 42,
+      "zY": 332
+    },
+    {
+      "id": "loft_lower_railing_06",
+      "file": "occluders/loft_lower_railing_06.png",
+      "x": 184,
+      "y": 302,
+      "w": 16,
+      "h": 41,
+      "zY": 339
+    },
+    {
+      "id": "loft_lower_railing_07",
+      "file": "occluders/loft_lower_railing_07.png",
+      "x": 200,
+      "y": 310,
+      "w": 16,
+      "h": 41,
+      "zY": 347
+    },
+    {
+      "id": "loft_lower_railing_08",
+      "file": "occluders/loft_lower_railing_08.png",
+      "x": 216,
+      "y": 318,
+      "w": 16,
+      "h": 40,
+      "zY": 354
+    },
+    {
+      "id": "loft_lower_railing_09",
+      "file": "occluders/loft_lower_railing_09.png",
+      "x": 232,
+      "y": 326,
+      "w": 5,
+      "h": 34,
+      "zY": 356
+    }
+  ],
+  "upgrades": [
+    {
+      "id": "deck_arcade",
+      "file": "upgrades/deck_arcade.png",
+      "x": 187,
+      "y": 132,
+      "w": 35,
+      "h": 56,
+      "zY": 186,
+      "upgradeId": "ring_light"
+    },
+    {
+      "id": "award_pedestal",
+      "file": "upgrades/award_pedestal.png",
+      "x": 569,
+      "y": 188,
+      "w": 36,
+      "h": 42,
+      "zY": 236,
+      "upgradeId": "checkout_page"
+    },
+    {
+      "id": "devkit_rig",
+      "file": "upgrades/devkit_rig.png",
+      "x": 410,
+      "y": 106,
+      "w": 28,
+      "h": 49,
+      "zY": 152,
+      "upgradeId": "second_monitor"
+    }
+  ]
+}
