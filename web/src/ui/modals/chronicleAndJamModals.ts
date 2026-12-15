@@ -1,0 +1,579 @@
+import { JUKEBOX_TRACKS, type JukeboxTrackId } from "../../engine/audio";
+import type { SeasonId } from "../../engine/types";
+import { isGoldBoxArt, renderBoxArtDataUrl } from "../boxArt";
+import {
+  getFriendship,
+  getUnlockedHeartScenes,
+  staffName,
+  staffPortrait,
+} from "../japaneseTheme";
+import {
+  CAREER_MILESTONES,
+  CHAPTER_CATALOG,
+  computeStudioMotto,
+  getActiveChapterProgress,
+  KAMAKURA_FIELD_NOTES,
+  loadStoryState,
+  PIER_JAM_MODIFIERS,
+  recordJamCartridge,
+  type ChapterNum,
+  type CutsceneBeat,
+  type JamCartridgeRecord,
+  type StoryRuntimeContext,
+} from "../storyEngine";
+import { escAttr, type ModalHost } from "./modalShell";
+
+export function renderStoryJournal(
+  host: ModalHost,
+  ctx: StoryRuntimeContext,
+  onReplayChapter: (chapter: ChapterNum) => void,
+  onReplayHeart: (charId: string, level: 2 | 4, title: string, beats: CutsceneBeat[]) => void,
+  activeSeason?: SeasonId,
+  onPreviewSeason?: (season: SeasonId) => void,
+  onLaunchPierJam?: () => void,
+): void {
+  host.beginOpen();
+
+  const storyState = loadStoryState();
+  const active = getActiveChapterProgress(ctx, storyState);
+  const motto = computeStudioMotto(storyState.storyFlags);
+  const seenSet = new Set(storyState.seenChapters);
+  const unlockedHearts = getUnlockedHeartScenes();
+
+  const chaptersHtml = CHAPTER_CATALOG.map((ch) => {
+    const seen = seenSet.has(ch.chapter);
+    const isCurrent = ch.chapter === active.chapter;
+    const badge = seen
+      ? `<span class="badge great">✓ Experienced</span>`
+      : isCurrent
+      ? `<span class="badge amber">★ Active Chapter</span>`
+      : `<span class="badge">🔒 Upcoming</span>`;
+    return `
+      <div class="journal-chapter-card ${seen ? "seen" : isCurrent ? "current" : "locked"}">
+        <div class="card-title">
+          <span>Ch. ${ch.chapter} · ${ch.title}</span>
+          ${badge}
+        </div>
+        <div class="card-sub">${ch.subtitle}</div>
+        <div class="journal-chapter-foot">
+          <span class="journal-hint">${seen ? "Unlocked in Chronicle" : `Milestone: ${ch.milestoneHint}`}</span>
+          ${
+            seen
+              ? `<button class="action-btn compact amber btn-replay-chapter" data-chapter="${ch.chapter}">▶ Replay Cutscene</button>`
+              : ""
+          }
+        </div>
+      </div>
+    `;
+  }).join("");
+
+  const decisionsHtml =
+    storyState.decisions.length === 0
+      ? `<div class="card-sub">Your defining studio decisions from Chapters 2 & 4 and afternoon veranda visitors will be inked here!</div>`
+      : storyState.decisions
+          .map(
+            (d) => `
+            <div class="journal-decision-row">
+              <div class="journal-decision-top">
+                <strong>${d.label}</strong>
+                <span class="badge">Day ${d.day}</span>
+              </div>
+              <div class="card-sub" style="margin:2px 0 0">${d.summary}</div>
+            </div>
+          `,
+          )
+          .join("");
+
+  const friendIds = ["mira", "theo", "creative", "haru", "ren", "kaito", "aoi", "kenji", "mei"];
+  const friendsHtml = friendIds
+    .map((id) => {
+      const rec = getFriendship(id);
+      const heartsStr = "♥".repeat(rec.hearts) + "♡".repeat(Math.max(0, 5 - rec.hearts));
+      const replays = unlockedHearts.filter((h) => h.charId === id);
+      return `
+        <div class="journal-friend-card">
+          <img src="${staffPortrait(id)}" alt="${staffName(id)}" />
+          <div class="journal-friend-info">
+            <div class="journal-friend-name">${staffName(id)}</div>
+            <div class="hearts-row" style="font-size:11px">${heartsStr}</div>
+            ${
+              replays.length > 0
+                ? `<div class="journal-heart-replays">${replays
+                    .map(
+                      (r) =>
+                        `<button class="action-btn compact soft btn-replay-heart" data-char="${r.charId}" data-level="${r.level}">▶ ${r.level}♥ Scene</button>`,
+                    )
+                    .join("")}</div>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+
+  host.overlay.innerHTML = `
+    <div class="modal-card wide" id="story-journal-modal">
+      <div class="modal-header">
+        <div>
+          <h3>📖 ${ctx.studioName} — Kamakura Studio Chronicle</h3>
+          <div style="font-size:11.5px;opacity:0.9;margin-top:2px">
+            ${active.title} · <em>${motto}</em>
+          </div>
+        </div>
+        <button class="drawer-close" id="btn-journal-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" style="max-height:74vh;overflow-y:auto">
+        ${
+          storyState.scrapbookUnlocked
+            ? `<div class="journal-scrapbook-banner">🏆 <strong>Kamakura Year 1 Scrapbook Keepsake Unlocked!</strong> Signed by all 10 friends under the swaying lanterns of Enoshima Pier.</div>`
+            : `<div class="card-sub" style="margin-bottom:4px"><strong>Next Narrative Milestone:</strong> ${active.shortGoal}</div>`
+        }
+
+        ${
+          storyState.awardTrophies.length > 0
+            ? `<div class="section-label">🏆 Golden Cartridge Trophies (${storyState.awardTrophies.length})</div>
+               <div class="btn-row-wrap" style="margin-bottom:4px">${storyState.awardTrophies
+                 .map((t) => `<span class="trophy-ribbon-chip ${t.won ? "won" : ""}">🏆 ${t.category}: "${t.gameTitle}"</span>`)
+                 .join("")}</div>`
+            : ""
+        }
+
+        <div class="section-label">7-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / ${CHAPTER_CATALOG.length} Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes · 🏅 ${storyState.unlockedMilestones.length} / ${CAREER_MILESTONES.length} Milestones)</div>
+        ${
+          onLaunchPierJam && (storyState.seenChapters.includes(7) || storyState.jamCartridges.length > 0)
+            ? `<button class="action-btn amber" id="btn-journal-pier-jam">⚡ Launch 48-Hour Enoshima Pier Game Jam (${storyState.jamCartridges.length} Jam Cart${storyState.jamCartridges.length === 1 ? "" : "s"} Built)</button>`
+            : ""
+        }
+        <div class="journal-chapters-list">${chaptersHtml}</div>
+
+        <div class="section-label">Key Story Decisions (${storyState.decisions.length})</div>
+        <div class="journal-decisions-list">${decisionsHtml}</div>
+
+        <div class="section-label">Kamakura Friendships & Heart Cutscenes (${unlockedHearts.length} Unlocked)</div>
+        <div class="journal-friends-grid">${friendsHtml}</div>
+
+        ${
+          onPreviewSeason
+            ? `<div class="section-label">🌸☀🍁❄ Kamakura 4-Season Coastal Preview</div>
+               <div class="season-preview-row">
+                 ${(
+                   [
+                     ["spring", "🌸 Spring"],
+                     ["summer", "☀ Summer"],
+                     ["fall", "🍁 Fall"],
+                     ["winter", "❄ Winter"],
+                   ] as Array<[SeasonId, string]>
+                 )
+                   .map(
+                     ([sid, lbl]) =>
+                       `<button type="button" class="action-btn compact ${activeSeason === sid ? "amber" : "soft"} btn-preview-season" data-season="${sid}">${lbl}</button>`,
+                   )
+                   .join("")}
+               </div>`
+            : ""
+        }
+
+        <button class="action-btn" id="btn-journal-done">Back to Kamakura</button>
+      </div>
+    </div>
+  `;
+
+  host.present();
+  host.audio.playUiClick();
+
+  const closeModal = () => {
+    host.audio.playUiClick();
+    host.close();
+  };
+  host.overlay.querySelector("#btn-journal-close")!.addEventListener("click", closeModal);
+  host.overlay.querySelector("#btn-journal-done")!.addEventListener("click", closeModal);
+
+  host.overlay.querySelectorAll<HTMLButtonElement>(".btn-replay-chapter").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const ch = Number(btn.dataset.chapter) as ChapterNum;
+      host.close();
+      onReplayChapter(ch);
+    });
+  });
+
+  host.overlay.querySelectorAll<HTMLButtonElement>(".btn-replay-heart").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const charId = btn.dataset.char || "";
+      const lvl = Number(btn.dataset.level) as 2 | 4;
+      const found = unlockedHearts.find((h) => h.charId === charId && h.level === lvl);
+      if (found) {
+        host.close();
+        onReplayHeart(found.charId, found.level, found.title, found.richBeats);
+      }
+    });
+  });
+
+  const jJamBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-journal-pier-jam");
+  if (jJamBtn && onLaunchPierJam) {
+    jJamBtn.addEventListener("click", () => {
+      host.audio.playUiClick();
+      host.close();
+      onLaunchPierJam();
+    });
+  }
+
+  if (onPreviewSeason) {
+    host.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-season").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const sid = (btn.dataset.season || "spring") as SeasonId;
+        host.audio.playUiClick();
+        onPreviewSeason(sid);
+        host.overlay.querySelectorAll<HTMLButtonElement>(".btn-preview-season").forEach((b) => {
+          const isSel = b.dataset.season === sid;
+          b.classList.toggle("amber", isSel);
+          b.classList.toggle("soft", !isSel);
+        });
+      });
+    });
+  }
+}
+
+export function renderPierGameJam(
+  host: ModalHost,
+  opts: { studioName: string; day: number },
+  onComplete?: (jam: JamCartridgeRecord) => void,
+  onPlayJamCrt?: (jam: JamCartridgeRecord) => void,
+): void {
+  host.beginOpen();
+
+  let step: 0 | 1 | 2 = 0;
+  let pickedMod = PIER_JAM_MODIFIERS[0];
+  let pickedCrisis: { id: string; label: string; bonus: number; speakerId: string; reaction: string } | null = null;
+  let mintedJam: JamCartridgeRecord | null = null;
+
+  const render = () => {
+    let bodyHtml = "";
+    if (step === 0) {
+      bodyHtml = `
+        <div class="jam-clock-pill">⏱ HOUR 00 / 48 · ENOSHIMA LANTERN PIER</div>
+        <div class="shop-keeper-note">
+          <img src="${staffPortrait("mei")}" alt="Mei" />
+          <div><strong>Mei (Kitsune Softworks):</strong> "Lanterns are lit and twelve CRTs are humming! Draw a wild coastal jam modifier for ${opts.studioName}'s 48-hour sprint!"</div>
+        </div>
+        <div class="jam-choice-grid">
+          ${PIER_JAM_MODIFIERS.map((m) => {
+            const art = renderBoxArtDataUrl({
+              topicId: m.topicId,
+              typeId: m.typeId,
+              title: m.title,
+              shellId: m.shellId,
+              stickerId: m.stickerId,
+            });
+            return `
+              <button type="button" class="jam-choice-card" data-jam-mod="${m.id}">
+                <span class="box-art-wrap"><img class="box-art-img" src="${art}" alt="${escAttr(m.title)}" /></span>
+                <div style="flex:1;text-align:left">
+                  <div class="jam-choice-title">${m.icon} ${m.label}</div>
+                  <div class="jam-choice-sub"><strong>${m.title}</strong> — ${m.pitch}</div>
+                </div>
+              </button>
+            `;
+          }).join("")}
+        </div>
+      `;
+    } else if (step === 1) {
+      bodyHtml = `
+        <div class="jam-clock-pill">🌙 HOUR 24 / 48 · MIDNIGHT RAMEN & SYNTH CRISIS</div>
+        <div class="shop-keeper-note">
+          <img src="${staffPortrait("mira")}" alt="Mina" />
+          <div><strong>Mina & Theo:</strong> "Whoa—'${pickedMod.title}' already plays like magic, but the crowd at the taiyaki stall is peeking over our shoulders! What's our midnight finishing move?"</div>
+        </div>
+        <div class="jam-crisis-grid">
+          <button type="button" class="jam-crisis-btn" data-crisis="synth">
+            <img src="${staffPortrait("ren")}" alt="Ren" />
+            <div>
+              <strong>♪ Let Ren Drop a 16-Bit FM Boss Track</strong>
+              <div class="card-sub">Sample the Enoden crossing bell + pier waves for unforgettable festival hype!</div>
+            </div>
+          </button>
+          <button type="button" class="jam-crisis-btn" data-crisis="shader">
+            <img src="${staffPortrait("theo")}" alt="Theo" />
+            <div>
+              <strong>⚡ Let Theo Write a 60fps Pixel Shader Trick</strong>
+              <div class="card-sub">Lock razor-sharp scanline parallax & silky screen-shake for pure arcade feel!</div>
+            </div>
+          </button>
+        </div>
+      `;
+    } else if (mintedJam) {
+      const jamArt = renderBoxArtDataUrl({
+        productId: mintedJam.id,
+        topicId: mintedJam.topicId,
+        typeId: mintedJam.typeId,
+        title: mintedJam.title,
+        score: mintedJam.score,
+        shellId: mintedJam.shellId,
+        stickerId: mintedJam.stickerId,
+      });
+      bodyHtml = `
+        <div class="jam-clock-pill complete">🌅 HOUR 48 / 48 · PIER SHOWCASE COMPLETE!</div>
+        <div class="jam-reveal-card">
+          <span class="box-art-wrap ${isGoldBoxArt(mintedJam.score) ? "gold-foil" : ""}">
+            <img class="box-art-img lg" src="${jamArt}" alt="${escAttr(mintedJam.title)}" />
+          </span>
+          <div style="flex:1">
+            <div class="awards-winner-banner" style="text-align:left;padding:6px 10px;font-size:13px">
+              ⚡ JAM EDITION: "${mintedJam.title}" · ★ ${mintedJam.score}/10
+            </div>
+            <div class="card-sub" style="margin-top:6px">
+              <strong>Prompt:</strong> ${mintedJam.modifierLabel}<br/>
+              <strong>Midnight Spark:</strong> ${mintedJam.crisisLabel}
+            </div>
+            <div class="card-sub" style="margin-top:4px;color:#1f5c31;font-weight:700">
+              ✓ Permanently mounted in your Hall of Fame & playable on the 16-Bit CRT!
+            </div>
+          </div>
+        </div>
+        ${
+          pickedCrisis
+            ? `<div class="shop-keeper-note">
+                 <img src="${staffPortrait(pickedCrisis.speakerId)}" alt="${staffName(pickedCrisis.speakerId)}" />
+                 <div><strong>${staffName(pickedCrisis.speakerId)}:</strong> "${pickedCrisis.reaction}"</div>
+               </div>`
+            : ""
+        }
+        <div class="btn-grid-2">
+          <button type="button" class="action-btn amber" id="btn-jam-play-crt">▶ Play Jam Cart on 16-Bit CRT</button>
+          <button type="button" class="action-btn" id="btn-jam-done">Mount in Hall of Fame 🏆</button>
+        </div>
+      `;
+    }
+
+    host.overlay.innerHTML = `
+      <div class="modal-card wide" id="pier-game-jam-modal">
+        <div class="awards-stage-header" style="background:linear-gradient(135deg,#1d4547 0%,#263759 100%);border-bottom-color:#7ce8ff">
+          <div>
+            <div class="awards-kicker">SHONAN YEAR 2 SPECIAL EVENT · ENOSHIMA PIER</div>
+            <h3>⚡ 48-Hour Enoshima Pier Game Jam</h3>
+          </div>
+          <button class="drawer-close" id="btn-jam-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">${bodyHtml}</div>
+      </div>
+    `;
+    host.applyDialogAttrs("48-Hour Enoshima Pier Game Jam");
+
+    host.overlay.querySelector("#btn-jam-close")!.addEventListener("click", () => {
+      host.audio.playUiClick();
+      host.close();
+    });
+
+    host.overlay.querySelectorAll<HTMLButtonElement>(".jam-choice-card").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = PIER_JAM_MODIFIERS.find((m) => m.id === btn.dataset.jamMod);
+        if (!found) return;
+        pickedMod = found;
+        step = 1;
+        host.audio.playUiClick();
+        render();
+      });
+    });
+
+    host.overlay.querySelectorAll<HTMLButtonElement>(".jam-crisis-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const kind = btn.dataset.crisis;
+        pickedCrisis =
+          kind === "synth"
+            ? {
+                id: "synth",
+                label: "Ren's 16-Bit FM Boss Track",
+                bonus: 1,
+                speakerId: "ren",
+                reaction: "Every single passerby on the pier started clapping on the downbeat! Best all-nighter in Kamakura!",
+              }
+            : {
+                id: "shader",
+                label: "Theo's 60fps Pixel Shader Trick",
+                bonus: 1,
+                speakerId: "theo",
+                reaction: "Locked 60fps on the pier CRT with zero frame drops—Mei asked to peek at our shader notes!",
+              };
+        mintedJam = {
+          id: `jam_${pickedMod.id}_d${opts.day}`,
+          title: pickedMod.title,
+          topicId: pickedMod.topicId,
+          typeId: pickedMod.typeId,
+          modifierLabel: pickedMod.label,
+          crisisLabel: pickedCrisis.label,
+          score: 9,
+          shellId: pickedMod.shellId,
+          stickerId: pickedMod.stickerId,
+          day: opts.day,
+        };
+        recordJamCartridge(mintedJam);
+        step = 2;
+        host.audio.playMilestoneFanfare();
+        onComplete?.(mintedJam);
+        render();
+      });
+    });
+
+    const playBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-jam-play-crt");
+    if (playBtn && mintedJam) {
+      const jamSnap = mintedJam;
+      playBtn.addEventListener("click", () => {
+        host.audio.playUiClick();
+        host.close();
+        onPlayJamCrt?.(jamSnap);
+      });
+    }
+    const doneBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-jam-done");
+    if (doneBtn) {
+      doneBtn.addEventListener("click", () => {
+        host.audio.playUiClick();
+        host.close();
+      });
+    }
+  };
+
+  host.present("48-Hour Enoshima Pier Game Jam");
+  host.audio.playUiClick();
+  render();
+}
+
+export function renderJukebox(host: ModalHost, onTrackChange?: (label: string) => void): void {
+  host.beginOpen();
+
+  const startEqLoop = () => {
+    host.clearEqRaf();
+    const tick = (nowMs: number) => {
+      const canvas = host.overlay.querySelector<HTMLCanvasElement>("#jukebox-eq-canvas");
+      if (!canvas || !host.isOpen()) {
+        host.setEqRaf(null);
+        return;
+      }
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        const W = canvas.width;
+        const H = canvas.height;
+        ctx.fillStyle = "#17232c";
+        ctx.fillRect(0, 0, W, H);
+        const levels = host.audio.getEqLevels(nowMs / 1000);
+        const barW = 8;
+        const gap = 3;
+        const startX = 6;
+        for (let i = 0; i < levels.length; i++) {
+          const x = startX + i * (barW + gap);
+          const segs = Math.max(1, Math.round(levels[i] * 8));
+          for (let s = 0; s < 8; s++) {
+            const y = H - 5 - s * 5;
+            ctx.fillStyle =
+              s < segs
+                ? s >= 6
+                  ? "#ffcf56"
+                  : s >= 3
+                  ? "#53d8c4"
+                  : "#2e9c92"
+                : "rgba(83, 216, 196, 0.14)";
+            ctx.fillRect(x, y, barW, 3);
+          }
+        }
+      }
+      host.setEqRaf(window.requestAnimationFrame(tick));
+    };
+    host.setEqRaf(window.requestAnimationFrame(tick));
+  };
+
+  const renderInner = () => {
+    const selected = host.audio.getJukeboxTrack();
+    const effective = host.audio.getEffectiveTrackMeta();
+    const musicOn = host.audio.isMusicEnabled() && !host.audio.isMuted();
+    const sfxOn = host.audio.isSfxEnabled() && !host.audio.isMuted();
+
+    host.overlay.innerHTML = `
+      <div class="modal-card" id="jukebox-modal">
+        <div class="modal-header" style="background:linear-gradient(135deg,#243b4a 0%,#3a2f4d 100%)">
+          <div>
+            <h3>♪ Ren's Coastal Jukebox</h3>
+            <div style="font-size:11.5px;opacity:0.86;margin-top:2px">Pure Web Audio Coastal Synth · Zero External Files</div>
+          </div>
+          <button class="drawer-close" id="btn-jukebox-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body">
+          <div class="jukebox-now-playing">
+            <img src="${staffPortrait("ren")}" alt="Ren" class="jukebox-ren-img" />
+            <div style="flex:1;min-width:0">
+              <div class="jukebox-np-kicker">${musicOn ? "● NOW PLAYING" : "⏸ MUSIC PAUSED"}</div>
+              <div class="jukebox-np-title" id="jukebox-np-title">${effective.icon} ${effective.title}</div>
+              <div class="jukebox-np-sub">${selected === "auto" ? "Auto-following current Kamakura scene" : effective.subtitle} · ${effective.bpm} BPM</div>
+            </div>
+            <div class="jukebox-eq-wrap">
+              <canvas id="jukebox-eq-canvas" width="96" height="44"></canvas>
+            </div>
+          </div>
+
+          <div class="btn-grid-2">
+            <button type="button" class="action-btn compact ${musicOn ? "amber" : "soft"}" id="btn-jukebox-music">
+              ${musicOn ? "♪ Music: ON" : "♪ Music: OFF"}
+            </button>
+            <button type="button" class="action-btn compact ${sfxOn ? "amber" : "soft"}" id="btn-jukebox-sfx">
+              ${sfxOn ? "🔊 SFX: ON" : "🔇 SFX: OFF"}
+            </button>
+          </div>
+
+          <div class="section-label">Coastal Tape Deck (6 Tracks + Auto)</div>
+          <div class="jukebox-track-list" id="jukebox-track-list">
+            ${JUKEBOX_TRACKS.map((t) => {
+              const isActive = t.id === selected;
+              return `
+                <button type="button" class="jukebox-track-btn ${isActive ? "active" : ""}" data-track="${t.id}">
+                  <span class="jukebox-track-ico">${t.icon}</span>
+                  <span class="jukebox-track-meta">
+                    <span class="jukebox-track-name">${t.title}</span>
+                    <span class="jukebox-track-sub">${t.subtitle}</span>
+                  </span>
+                  <span class="jukebox-track-badge">${isActive ? "▶ Active" : `${t.bpm} BPM`}</span>
+                </button>
+              `;
+            }).join("")}
+          </div>
+        </div>
+      </div>
+    `;
+
+    host.overlay.querySelector("#btn-jukebox-close")!.addEventListener("click", () => {
+      host.audio.playUiClick();
+      host.close();
+    });
+    host.applyDialogAttrs("Ren's Coastal Jukebox");
+
+    host.overlay.querySelector("#btn-jukebox-music")!.addEventListener("click", () => {
+      if (host.audio.isMuted()) host.audio.setMuted(false);
+      host.audio.setMusicEnabled(!host.audio.isMusicEnabled());
+      host.audio.playUiClick();
+      renderInner();
+    });
+
+    host.overlay.querySelector("#btn-jukebox-sfx")!.addEventListener("click", () => {
+      if (host.audio.isMuted()) host.audio.setMuted(false);
+      host.audio.setSfxEnabled(!host.audio.isSfxEnabled());
+      host.audio.playUiClick();
+      renderInner();
+    });
+
+    host.overlay.querySelectorAll<HTMLButtonElement>(".jukebox-track-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const id = btn.dataset.track as JukeboxTrackId;
+        if (host.audio.isMuted()) host.audio.setMuted(false);
+        if (!host.audio.isMusicEnabled()) host.audio.setMusicEnabled(true);
+        host.audio.setJukeboxTrack(id);
+        host.audio.playUiClick();
+        const meta = host.audio.getEffectiveTrackMeta();
+        onTrackChange?.(`${meta.icon} ${meta.title}`);
+        renderInner();
+      });
+    });
+
+    startEqLoop();
+  };
+
+  host.present("Ren's Coastal Jukebox");
+  host.audio.playUiClick();
+  renderInner();
+}
