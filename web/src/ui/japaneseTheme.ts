@@ -8,12 +8,30 @@
 
 import {
   BESPOKE_HEART_SCENES,
-  TAKEDA_CREST_PORTRAIT,
   clearStoryState,
   getStoryFlags,
   loadStoryState,
   type CutsceneBeat,
 } from "./storyEngine";
+
+/** Crisp 16-bit crimson wax-seal crest SVG for Director Takeda's Kurogane Corp letters (defined locally to avoid circular-import init order). */
+export const TAKEDA_CREST_PORTRAIT =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 16 16" shape-rendering="crispEdges">` +
+      `<rect width="16" height="16" fill="#241b24"/>` +
+      `<rect x="1" y="1" width="14" height="14" fill="#352530"/>` +
+      `<rect x="2" y="2" width="12" height="12" fill="#f3e6cf"/>` +
+      `<rect x="3" y="3" width="10" height="10" fill="#e6d3b3"/>` +
+      `<rect x="5" y="5" width="6" height="6" fill="#9c2626"/>` +
+      `<rect x="6" y="4" width="4" height="8" fill="#b83030"/>` +
+      `<rect x="4" y="6" width="8" height="4" fill="#b83030"/>` +
+      `<rect x="6" y="6" width="4" height="4" fill="#d94a38"/>` +
+      `<rect x="7" y="6" width="2" height="4" fill="#f7d07a"/>` +
+      `<rect x="6" y="7" width="4" height="2" fill="#f7d07a"/>` +
+      `<rect x="7" y="7" width="2" height="2" fill="#9c2626"/>` +
+    `</svg>`,
+  );
 
 export interface LabelSpec {
   name: string;
