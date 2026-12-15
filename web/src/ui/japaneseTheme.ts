@@ -261,6 +261,12 @@ export function sanitizeText(raw: string): string {
     .replace(/TownSquare/gi, "Kamakura")
     .replace(/Garage Loft/gi, "Kamakura Seaside Studio")
     .replace(/Open Floor/gi, "Two-Tier Ocean Loft")
+    .replace(/\bWhop\b/gi, "Kamakura")
+    .replace(/\bShopify\b/gi, "Enoshima Shop")
+    .replace(/\bStripe\b/gi, "Credit Union")
+    .replace(/\bDiscord\b/gi, "Town Board")
+    .replace(/\bGumroad\b/gi, "Indie Stall")
+    .replace(/\bPatreon\b/gi, "Fan Club")
     .replace(/\bCreative\b/g, "Sora")
     .replace(/Spanish edition/gi, "Global EN + JP Edition");
 }
@@ -345,11 +351,17 @@ export function saveCustomGameTitle(productId: string, title: string): void {
 
 export function displayProductName(product: any): string {
   if (!product) return "Untitled Build";
-  const custom = readTitleMap()[product.id];
+  const titles = readTitleMap();
+  const custom = titles[product.id];
   if (custom) return custom;
+  const isSeq = Boolean(product.sequel?.isSequel);
+  const parentTitle = product.sequel?.fromId ? titles[product.sequel.fromId] : null;
+  if (isSeq && parentTitle) {
+    return parentTitle.endsWith(" II") ? `${parentTitle.slice(0, -3)} III` : `${parentTitle} II`;
+  }
   const t = topicName(product.topicId, product.topicName);
   const g = typeName(product.typeId, product.typeName);
-  return `${t} ${g}`;
+  return isSeq ? `${t} ${g} II` : `${t} ${g}`;
 }
 
 const TITLE_PREFIXES: Record<string, string[]> = {

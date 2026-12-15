@@ -1,0 +1,192 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import {
+  officeBlurb,
+  officeName,
+  sanitizeText,
+  upgradeView,
+} from "../japaneseTheme";
+import { fmtMoney, type DrawerTabContext } from "./tabContext";
+
+export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabContext): void {
+  // 1. Studio Tier Expansion Card
+  const office = tycoon.office ?? { level: 1, next: null };
+  const expCard = document.createElement("div");
+  expCard.className = "card";
+  expCard.innerHTML = `
+    <div class="card-title"><span>${officeName(office.level)}</span><span class="badge">Tier ${office.level}</span></div>
+    <div class="card-sub">${officeBlurb(office.level)}</div>
+    ${office.next ? `<div class="card-sub"><strong>Next Tier:</strong> ${officeName(2)} (${fmtMoney(office.next.costCents)})</div>` : ""}
+  `;
+  if (office.next) {
+    const btn = document.createElement("button");
+    btn.className = "action-btn amber";
+    btn.textContent = office.next.enabled ? `Expand to ${officeName(2)} (${fmtMoney(office.next.costCents)})` : sanitizeText(office.next.reason);
+    btn.disabled = !office.next.enabled;
+    btn.addEventListener("click", () =>
+      void ctx.runAction(() => ctx.worker.expandOffice(), `Expanded to the ${officeName(2)}!`),
+    );
+    expCard.appendChild(btn);
+  }
+  const previewBtn = document.createElement("button");
+  previewBtn.className = "action-btn soft";
+  previewBtn.textContent = ctx.app.getTier() === 1 ? "Preview Two-Tier Ocean Loft" : "Return to Seaside Studio";
+  previewBtn.addEventListener("click", async () => {
+    ctx.app.audio.playUiClick();
+    const nextTier: 1 | 2 = ctx.app.getTier() === 1 ? 2 : 1;
+    await ctx.app.loadTier(nextTier);
+    ctx.refreshChrome();
+    ctx.renderDrawer();
+    ctx.toast(`Viewing ${officeName(nextTier)}`);
+  });
+  expCard.appendChild(previewBtn);
+  body.appendChild(expCard);
+
+  // 2. Exact-ID Studio Upgrades & Furnishings
+  const upHdr = document.createElement("div");
+  upHdr.className = "section-label";
+  upHdr.textContent = "Studio Upgrades & Furnishings";
+  body.appendChild(upHdr);
+
+  const upgrades: any[] = tycoon.upgrades ?? [];
+  for (const u of upgrades) {
+    const view = upgradeView(u);
+    const canBuy = Boolean(u.affordable);
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="card-title">
+        <span>${view.name}</span>
+        <span class="badge ${u.owned ? "great" : "amber"}">${u.owned ? "Installed ✓" : fmtMoney(u.priceCents)}</span>
+      </div>
+      <div class="card-sub">${view.blurb}</div>
+      <div class="stat-chips"><span class="stat-chip">${view.effect}</span></div>
+    `;
+    if (!u.owned) {
+      const btn = document.createElement("button");
+      btn.className = "action-btn";
+      btn.dataset.upgradeId = u.id;
+      btn.textContent = canBuy ? `Install (${fmtMoney(u.priceCents)})` : `Need ${fmtMoney(u.priceCents)}`;
+      btn.disabled = !canBuy;
+      btn.addEventListener("click", () =>
+        void ctx.runAction(
+          () => ctx.worker.buyUpgrade(u.id),
+          `Installed ${view.name}! Look around the studio!`,
+          () => {
+            ctx.app.audio.playCoin();
+            if (u.id === "standing_desk") ctx.app.petCat();
+          },
+        ),
+      );
+      card.appendChild(btn);
+    }
+    body.appendChild(card);
+  }
+
+  // 3. Finances, Loans, Publisher Deal Quick-Access & Studio Save Backup Controls
+  const pay = tycoon.payroll;
+  const pCard = document.createElement("div");
+  pCard.className = "card";
+  pCard.innerHTML = `
+    <div class="card-title"><span>Studio Finances & Save Backup</span><span class="badge" id="payroll-amount">${fmtMoney(pay?.cents ?? 0)} / Season</span></div>
+    <div class="card-sub">Next payday: <strong>${pay?.payday || "Season Day 28"}</strong>. Keep a cash cushion for team salaries & patches!</div>
+    ${pay?.notice ? `<div class="card-sub" style="color:#8a2626"><strong>Recent:</strong> ${sanitizeText(pay.notice)}</div>` : ""}
+  `;
+
+  if (tycoon.developing?.publisher && !tycoon.developing.publisher.signed) {
+    const pub = tycoon.developing.publisher;
+    const pubBtn = document.createElement("button");
+    pubBtn.className = "action-btn soft";
+    pubBtn.textContent = `Publisher Deal (+${fmtMoney(pub.advanceCents)} advance, ${pub.cutPercent}% cut)`;
+    pubBtn.addEventListener("click", () =>
+      void ctx.runAction(
+        () => ctx.worker.signPublisher(),
+        `Signed with Indie Collective! (+${fmtMoney(pub.advanceCents)} advance)`,
+        () => ctx.app.audio.playCoin(),
+      ),
+    );
+    pCard.appendChild(pubBtn);
+  }
+
+  if (tycoon.loan) {
+    const out = Boolean(tycoon.loan.outstanding);
+    const lb = document.createElement("button");
+    lb.className = "action-btn soft";
+    lb.textContent = out
+      ? `Loan Outstanding (${fmtMoney(tycoon.loan.repayCents)} due ${tycoon.loan.due})`
+      : `Credit Union Loan (+${fmtMoney(tycoon.loan.amountCents)}, repay ${fmtMoney(tycoon.loan.repayCents)})`;
+    lb.disabled = out;
+    lb.title = out
+      ? `Repays automatically on ${tycoon.loan.due}.`
+      : `Borrow ${fmtMoney(tycoon.loan.amountCents)} now; repay ${fmtMoney(tycoon.loan.repayCents)} on ${tycoon.loan.due}.`;
+    lb.addEventListener("click", () =>
+      void ctx.runAction(
+        () => ctx.worker.takeLoan(),
+        "Received Kamakura Credit Union bridge loan.",
+        () => ctx.app.audio.playCoin(),
+      ),
+    );
+    pCard.appendChild(lb);
+  }
+
+  const backupRow = document.createElement("div");
+  backupRow.className = "btn-grid-2";
+  const exportBtn = document.createElement("button");
+  exportBtn.className = "action-btn soft";
+  exportBtn.id = "btn-export-backup";
+  exportBtn.textContent = "💾 Export Backup (.json)";
+  exportBtn.addEventListener("click", () => {
+    ctx.app.audio.playUiClick();
+    const json = ctx.exportStudioBackupJson();
+    const blob = new Blob([json], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${ctx.studioName.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "kamakura-studio"}-backup.json`;
+    a.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    ctx.toast("💾 Exported Kamakura Studio Chronicle & metadata backup (.json)!");
+  });
+
+  const importBtn = document.createElement("button");
+  importBtn.className = "action-btn soft";
+  importBtn.id = "btn-import-backup";
+  importBtn.textContent = "📂 Import Backup (.json)";
+  const fileInp = document.createElement("input");
+  fileInp.type = "file";
+  fileInp.accept = "application/json,.json";
+  fileInp.style.display = "none";
+  fileInp.addEventListener("change", async () => {
+    const f = fileInp.files?.[0];
+    if (!f) return;
+    try {
+      const text = await f.text();
+      ctx.importStudioBackupJson(text);
+    } catch (err: any) {
+      ctx.toast(`Could not import backup: ${err?.message || "Invalid file"}`);
+    }
+    fileInp.value = "";
+  });
+  importBtn.addEventListener("click", () => {
+    ctx.app.audio.playUiClick();
+    fileInp.click();
+  });
+  backupRow.append(exportBtn, importBtn, fileInp);
+  pCard.appendChild(backupRow);
+
+  const resetBtn = document.createElement("button");
+  resetBtn.className = "action-btn soft";
+  resetBtn.id = "btn-new-studio";
+  resetBtn.textContent = ctx.getConfirmNewStudio() ? "Confirm: Erase & Start New Studio" : "Start New Studio";
+  resetBtn.title = "Start a brand-new Kamakura studio from Day 1.";
+  resetBtn.addEventListener("click", async () => {
+    if (!ctx.getConfirmNewStudio()) {
+      ctx.setConfirmNewStudio(true);
+      ctx.renderDrawer();
+      return;
+    }
+    ctx.setConfirmNewStudio(false);
+    await ctx.resetStudio();
+  });
+  pCard.appendChild(resetBtn);
+  body.appendChild(pCard);
+}

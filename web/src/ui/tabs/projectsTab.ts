@@ -1,0 +1,820 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { isGoldBoxArt, renderBoxArtDataUrl } from "../boxArt";
+import {
+  buildKamakuraFanPosts,
+  displayProductName,
+  generateCozyGameTitle,
+  sanitizeText,
+  saveCustomGameTitle,
+  topicIcon,
+  topicName,
+  typeIcon,
+  typeName,
+} from "../japaneseTheme";
+import { getRumoredCombos } from "../storyEngine";
+import { fmtMoney, type DrawerTabContext } from "./tabContext";
+
+export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTabContext): void {
+  const cashCents = Number(ctx.state?.journey?.company?.cashCents ?? 0);
+  const active = tycoon.developing;
+  if (active) {
+    const pct = Math.min(100, Math.round((active.devDays / Math.max(1, active.devDaysRequired)) * 100));
+    const bugs = typeof active.bugs === "object" && active.bugs ? active.bugs : null;
+    const bugsRem = bugs ? Number(bugs.count ?? 0) : 0;
+    const curPlan = active.dayPlan?.stat ?? "even";
+    const playtest = active.playtest;
+    const playtestBand = playtest?.band as "high" | "mid" | "low" | null;
+    const showForecast = Boolean(playtestBand && (ctx.playtestedIds.has(active.id) || playtestBand));
+    const forecastText =
+      playtestBand === "high"
+        ? "High (8–10/10)"
+        : playtestBand === "mid"
+        ? "Mid (5–7/10)"
+        : playtestBand === "low"
+        ? "Low (1–4/10)"
+        : "";
+    const prodTitle = displayProductName(active);
+    const isRenaming = ctx.getRenamingProductId() === active.id;
+
+    const card = document.createElement("div");
+    card.className = "card";
+    card.innerHTML = `
+      <div class="card-title">
+        ${
+          isRenaming
+            ? `<div class="inline-rename-row" style="flex:1"><input type="text" id="inp-inline-rename" maxlength="40" value="${prodTitle.replace(/"/g, "&quot;")}" /><button type="button" class="icon-mini-btn" id="btn-save-rename">✓</button></div>`
+            : `<span style="display:inline-flex;align-items:center;gap:5px">${prodTitle} <button type="button" class="icon-mini-btn" id="btn-edit-title" title="Rename build" style="padding:2px 5px;font-size:11px">✏️</button></span>`
+        }
+        <span class="badge">${active.devDays}/${active.devDaysRequired} days</span>
+      </div>
+      <div class="card-sub">${topicName(active.topicId, active.topicName)} · ${typeName(active.typeId, active.typeName)}${active.sequel?.isSequel ? " · Sequel" : ""}${active.publisher?.signed ? " · Published" : ""}</div>
+      <div class="stat-chips">
+        <span class="stat-chip">Design ${active.design ?? 0}</span>
+        <span class="stat-chip">Code ${active.tech ?? 0}</span>
+        <span class="stat-chip">Hype ${active.hype ?? 0}</span>
+        ${bugsRem > 0 ? `<span class="badge danger">🐞 ${bugsRem} Bug${bugsRem === 1 ? "" : "s"}</span>` : `<span class="badge great">✓ Clean Build</span>`}
+      </div>
+      <div class="progress-bar"><span style="width:${pct}%"></span></div>
+      ${
+        showForecast && playtestBand && ctx.playtestedIds.has(active.id)
+          ? `<div class="forecast-pill ${playtestBand}" id="playtest-forecast-pill"><span>Playtest Review Forecast</span><span>${forecastText}</span></div>`
+          : ""
+      }
+    `;
+
+    const editTitleBtn = card.querySelector("#btn-edit-title");
+    if (editTitleBtn) {
+      editTitleBtn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        ctx.setRenamingProductId(active.id);
+        ctx.renderDrawer();
+      });
+    }
+    const saveRenameBtn = card.querySelector("#btn-save-rename");
+    const renameInput = card.querySelector<HTMLInputElement>("#inp-inline-rename");
+    if (saveRenameBtn && renameInput) {
+      const commitRename = () => {
+        const v = renameInput.value.trim();
+        if (v) saveCustomGameTitle(active.id, v);
+        ctx.setRenamingProductId(null);
+        ctx.refreshChrome();
+        ctx.renderDrawer();
+      };
+      saveRenameBtn.addEventListener("click", commitRename);
+      renameInput.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") commitRename();
+        if (e.key === "Escape") {
+          ctx.setRenamingProductId(null);
+          ctx.renderDrawer();
+        }
+      });
+    }
+
+    const planLabel = document.createElement("div");
+    planLabel.className = "section-label";
+    planLabel.textContent = "Today's Focus Plan";
+    card.appendChild(planLabel);
+
+    const pillGroup = document.createElement("div");
+    pillGroup.className = "pill-group";
+    for (const opt of [
+      { id: "even", label: "Balanced" },
+      { id: "design", label: "Design" },
+      { id: "tech", label: "Code" },
+      { id: "hype", label: "Hype" },
+    ]) {
+      const b = document.createElement("button");
+      b.className = `pill-opt ${curPlan === opt.id ? "active" : ""}`;
+      b.textContent = opt.label;
+      b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.setDayPlan(opt.id), `Today's studio focus: ${opt.label}`));
+      pillGroup.appendChild(b);
+    }
+    card.appendChild(pillGroup);
+
+    const tactGrid = document.createElement("div");
+    tactGrid.className = "btn-grid-2";
+
+    if (bugs && (bugsRem > 0 || bugs.fixing)) {
+      const bugBtn = document.createElement("button");
+      bugBtn.className = "action-btn danger";
+      bugBtn.textContent = bugs.fixing ? "Bug Pass Armed ✓" : `Squash Bugs (${bugsRem})`;
+      bugBtn.disabled = Boolean(bugs.fixing);
+      bugBtn.title = bugs.fixing ? "Tomorrow's work pass will squash bugs." : "Spend next work day clearing bugs for a cleaner review.";
+      bugBtn.addEventListener("click", () =>
+        void ctx.runAction(
+          () => ctx.worker.fixBugs(),
+          "Bug-squash pass scheduled! Team is hunting glitches.",
+          () => ctx.app.burstBugSquash(),
+        ),
+      );
+      tactGrid.appendChild(bugBtn);
+    }
+
+    if (playtest) {
+      const alreadyRan = ctx.playtestedIds.has(active.id) && Boolean(playtestBand);
+      const ptBtn = document.createElement("button");
+      ptBtn.className = "action-btn soft";
+      ptBtn.textContent = alreadyRan ? `Forecast: ${playtestBand?.toUpperCase()}` : playtest.enabled ? "Run Playtest" : "Playtest (Day 1+)";
+      ptBtn.disabled = !playtest.enabled;
+      ptBtn.title = playtest.enabled
+        ? "Preview your likely critic review band before launch."
+        : sanitizeText(playtest.reason || "Complete at least 1 dev day first.");
+      ptBtn.addEventListener("click", () =>
+        void ctx.runAction(
+          () => ctx.worker.playtest(),
+          `Playtest complete! Forecast: ${playtestBand === "high" ? "High (8–10)" : playtestBand === "mid" ? "Mid (5–7)" : "Low (1–4)"}`,
+          () => {
+            ctx.playtestedIds.add(active.id);
+            ctx.renderDrawer();
+          },
+        ),
+      );
+      tactGrid.appendChild(ptBtn);
+    }
+
+    if (active.feature) {
+      const ftBtn = document.createElement("button");
+      ftBtn.className = "action-btn soft";
+      const added = Boolean(active.feature.added);
+      ftBtn.textContent = added ? "Side-Quest Added ✓" : "+Side-Quest (+1d, +10%)";
+      ftBtn.disabled = added;
+      ftBtn.title = added ? "Bonus Side-Quest DLC already added." : "Adds 1 build day and +10% launch demand (free).";
+      ftBtn.addEventListener("click", () => void ctx.runAction(() => ctx.worker.addFeature(), "Added Bonus Side-Quest! (+10% launch demand)"));
+      tactGrid.appendChild(ftBtn);
+    }
+
+    if (active.pressDemo) {
+      const shown = Boolean(active.pressDemo.shown);
+      const cost = Number(active.pressDemo.costCents ?? 3000);
+      const canAfford = cashCents >= cost;
+      const pdBtn = document.createElement("button");
+      pdBtn.className = "action-btn soft";
+      pdBtn.textContent = shown ? "Press Demo Shown ✓" : `Press Demo (${fmtMoney(cost)})`;
+      pdBtn.disabled = shown || !canAfford;
+      pdBtn.title = shown ? "Already previewed for press." : canAfford ? "Show early build to press for +4 Fans." : `Need ${fmtMoney(cost)} cash.`;
+      pdBtn.addEventListener("click", () => void ctx.runAction(() => ctx.worker.showPressDemo(), "Press Demo impressed reviewers! (+4 Fans)"));
+      tactGrid.appendChild(pdBtn);
+    }
+
+    if (active.crunch) {
+      const st = active.crunch.state as "idle" | "armed" | "resting";
+      const crBtn = document.createElement("button");
+      crBtn.className = "action-btn soft";
+      crBtn.textContent = st === "armed" ? "Sprint Armed ✓" : st === "resting" ? "Resting Tomorrow" : "Focus Sprint";
+      crBtn.disabled = st !== "idle";
+      crBtn.title = st === "idle" ? "Push an extra craft burst on the next dev day (+1 bug risk, then 1 rest day)." : st === "armed" ? "Focus sprint armed for next dev day." : "Team is recovering from a sprint.";
+      crBtn.addEventListener("click", () => void ctx.runAction(() => ctx.worker.crunch(), "Evening sprint armed—extra craft points today!"));
+      tactGrid.appendChild(crBtn);
+    }
+
+    if (active.publisher) {
+      const signed = Boolean(active.publisher.signed);
+      const pubBtn = document.createElement("button");
+      pubBtn.className = "action-btn soft";
+      pubBtn.textContent = signed ? "Publisher Signed ✓" : `Publisher (+${fmtMoney(active.publisher.advanceCents)})`;
+      pubBtn.disabled = signed;
+      pubBtn.title = signed
+        ? `Indie Collective takes ${active.publisher.cutPercent}% of sales.`
+        : `Receive +${fmtMoney(active.publisher.advanceCents)} advance cash now (${active.publisher.cutPercent}% launch sales cut).`;
+      pubBtn.addEventListener("click", () =>
+        void ctx.runAction(
+          () => ctx.worker.signPublisher(),
+          `Signed with Indie Collective! (+${fmtMoney(active.publisher.advanceCents)} advance)`,
+          () => ctx.app.audio.playCoin(),
+        ),
+      );
+      tactGrid.appendChild(pubBtn);
+    }
+
+    if (active.researchSpike) {
+      const rs = active.researchSpike;
+      const rsBtn = document.createElement("button");
+      rsBtn.className = "action-btn soft";
+      rsBtn.id = "btn-research-spike";
+      rsBtn.textContent = rs.used
+        ? `Spike (+${rs.points} RP ✓)`
+        : rs.pending
+        ? "Research Spike Armed ✓"
+        : "Research Spike (+RP)";
+      rsBtn.disabled = !rs.enabled || rs.pending || rs.used;
+      rsBtn.title = sanitizeText(rs.reason || "Convert next dev day's personal craft into Research Points.");
+      rsBtn.addEventListener("click", () =>
+        void ctx.runAction(() => ctx.worker.researchSpike(), "Research Spike armed! Tomorrow's craft converts to RP."),
+      );
+      tactGrid.appendChild(rsBtn);
+    }
+
+    if (active.slip) {
+      const sl = active.slip;
+      const slBtn = document.createElement("button");
+      slBtn.className = "action-btn soft";
+      slBtn.textContent = sl.pending ? "Day Held ✓" : "Hold Day (+1d Buffer)";
+      slBtn.disabled = !sl.enabled || sl.pending;
+      slBtn.title = sanitizeText(sl.reason || "Pause crafting tomorrow to keep cash/schedule flexible.");
+      slBtn.addEventListener("click", () =>
+        void ctx.runAction(() => ctx.worker.slipDay(), "Held tomorrow's dev day."),
+      );
+      tactGrid.appendChild(slBtn);
+    }
+
+    if (active.pivot && !active.pivot.used) {
+      const pv = active.pivot;
+      const pvBtn = document.createElement("button");
+      pvBtn.className = "action-btn soft";
+      pvBtn.id = "btn-toggle-pivot";
+      pvBtn.textContent = ctx.getPivotOpen() ? "Hide Pivot" : "Creative Pivot";
+      pvBtn.disabled = !pv.enabled;
+      pvBtn.title = sanitizeText(pv.reason || "Change Theme or Genre mid-build once if playtest looks rough.");
+      pvBtn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        ctx.setPivotOpen(!ctx.getPivotOpen());
+        ctx.renderDrawer();
+      });
+      tactGrid.appendChild(pvBtn);
+    }
+
+    if (active.earlyAccess && !active.ready) {
+      const ea = active.earlyAccess;
+      const eaBtn = document.createElement("button");
+      eaBtn.className = "action-btn soft";
+      eaBtn.textContent = ea.enabled ? `Early Access (-${ea.penalty}★)` : "Early Access";
+      eaBtn.disabled = !ea.enabled;
+      eaBtn.title = ea.enabled
+        ? `Ship ${ea.daysLeft}d early for immediate cash (-${ea.penalty} review score penalty).`
+        : sanitizeText(ea.reason || "Work at least 1 day before shipping Early Access.");
+      eaBtn.addEventListener("click", () => void ctx.handleEarlyAccess(active.id));
+      tactGrid.appendChild(eaBtn);
+    }
+
+    if (tactGrid.children.length > 0) card.appendChild(tactGrid);
+
+    if (ctx.getPivotOpen() && active.pivot?.enabled) {
+      const pvTopics = (active.pivot.options?.topics ?? []).filter((t: any) => t.unlocked !== false);
+      const pvTypes = (active.pivot.options?.types ?? []).filter((t: any) => t.unlocked !== false);
+      const pvBox = document.createElement("div");
+      pvBox.className = "card";
+      pvBox.style.background = "#f5ebda";
+      pvBox.innerHTML = `
+        <div class="card-title"><span>Pivot Theme / Genre (Once)</span></div>
+        <div class="field-grid-2">
+          <div class="field-row"><label>New Theme</label><select id="sel-pivot-topic">${pvTopics.map((t: any) => `<option value="${t.id}" ${t.id === active.topicId ? "selected" : ""}>${topicName(t.id, t.name)}</option>`).join("")}</select></div>
+          <div class="field-row"><label>New Genre</label><select id="sel-pivot-type">${pvTypes.map((t: any) => `<option value="${t.id}" ${t.id === active.typeId ? "selected" : ""}>${typeName(t.id, t.name)}</option>`).join("")}</select></div>
+        </div>
+        <button class="action-btn amber" id="btn-confirm-pivot">Confirm Creative Pivot</button>
+      `;
+      pvBox.querySelector("#btn-confirm-pivot")!.addEventListener("click", () => {
+        const nt = (pvBox.querySelector("#sel-pivot-topic") as HTMLSelectElement).value;
+        const ng = (pvBox.querySelector("#sel-pivot-type") as HTMLSelectElement).value;
+        ctx.setPivotOpen(false);
+        void ctx.runAction(() => ctx.worker.pivot(nt, ng), `Pivoted build to ${topicName(nt)} ${typeName(ng)}!`);
+      });
+      card.appendChild(pvBox);
+    }
+
+    if (active.ready) {
+      const btn = document.createElement("button");
+      btn.className = "action-btn amber";
+      btn.id = "btn-ship-release";
+      btn.textContent = "🚀 Ship Release & View Critic Reviews!";
+      btn.addEventListener("click", () => void ctx.handleRelease(active.id));
+      card.appendChild(btn);
+    } else {
+      const btn = document.createElement("button");
+      btn.className = "action-btn";
+      btn.textContent = "Work & End Day";
+      btn.addEventListener("click", () => void ctx.handleEndDay());
+      card.appendChild(btn);
+    }
+
+    if (active.cancel?.enabled) {
+      const cancelBtn = document.createElement("button");
+      cancelBtn.className = "action-btn soft compact";
+      cancelBtn.style.alignSelf = "flex-end";
+      cancelBtn.textContent = ctx.getConfirmCancelBuild() ? "Confirm Cancel Build?" : "Cancel Build";
+      cancelBtn.addEventListener("click", () => {
+        if (!ctx.getConfirmCancelBuild()) {
+          ctx.setConfirmCancelBuild(true);
+          ctx.renderDrawer();
+          return;
+        }
+        ctx.setConfirmCancelBuild(false);
+        void ctx.runAction(() => ctx.worker.cancelBuild(), "Shelved current prototype.");
+      });
+      card.appendChild(cancelBtn);
+    }
+    body.appendChild(card);
+  } else {
+    const pitch = ctx.pitch;
+    const topics: any[] = (tycoon.topics ?? []).filter((t: any) => t.unlocked !== false);
+    const types: any[] = (tycoon.types ?? []).filter((t: any) => t.unlocked !== false);
+    if (topics.length && !topics.some((t) => t.id === pitch.selectedTopic)) pitch.selectedTopic = topics[0].id;
+    if (types.length && !types.some((t) => t.id === pitch.selectedType)) pitch.selectedType = types[0].id;
+    if (!pitch.customTitle) pitch.customTitle = generateCozyGameTitle(pitch.selectedTopic, pitch.selectedType);
+
+    const discoveredKey = `${pitch.selectedTopic}:${pitch.selectedType}`;
+    const shippedHistory: any[] = tycoon.history ?? [];
+    const discoveredByKey = new Map<string, string>();
+    for (const p of shippedHistory) {
+      if (p.fit) discoveredByKey.set(`${p.topicId}:${p.typeId}`, p.fit);
+    }
+    const rumoredSet = getRumoredCombos();
+    const favoredIds = new Set<string>((tycoon.calendar?.favoredTopics ?? []).map((ft: any) => ft.id));
+    const rivalTopicId: string | null = tycoon.rival?.topicId ?? null;
+
+    const discoveredFit = discoveredByKey.get(discoveredKey) ?? null;
+    const isRumored = !discoveredFit && rumoredSet.has(discoveredKey);
+    const isFavored = favoredIds.has(pitch.selectedTopic);
+    const isRivalTopic = rivalTopicId === pitch.selectedTopic;
+
+    let fitBadge = `<span class="badge">New Combo — Discover on Launch</span>`;
+    if (discoveredFit === "great") fitBadge = `<span class="badge great">★ Discovered Great Combo!</span>`;
+    else if (discoveredFit === "good") fitBadge = `<span class="badge">✓ Good Fit</span>`;
+    else if (discoveredFit === "okay") fitBadge = `<span class="badge amber">Okay Fit</span>`;
+    else if (discoveredFit === "bad") fitBadge = `<span class="badge danger">Tough Match</span>`;
+    else if (isRumored) fitBadge = `<span class="badge rumor">💡 Rumored Great Fit! (Field Note)</span>`;
+
+    const sizes: any[] = tycoon.sizeOptions ?? [{ id: "catalog", label: "Standard" }, { id: "short", label: "Mini (-1d)" }, { id: "long", label: "Epic (+1d)" }];
+    const focuses: any[] = tycoon.focusOptions ?? [{ id: "balanced", label: "Balanced" }, { id: "design", label: "Design" }, { id: "tech", label: "Code" }, { id: "hype", label: "Hype" }];
+    const audiences: any[] = tycoon.audienceOptions ?? [{ id: "everyone", label: "Everyone" }, { id: "regulars", label: "Series Fans" }, { id: "newcomers", label: "New Players" }];
+    const prices: any[] = tycoon.priceSteps ?? [{ percent: 80, label: "-20% Indie" }, { percent: 100, label: "Standard" }, { percent: 120, label: "+20% Deluxe" }];
+    const mktOpts: any[] = tycoon.marketingOptions ?? [{ id: "none", label: "Word of Mouth", costCents: 0, enabled: true }];
+    const engineOwned = Boolean(tycoon.engine?.owned);
+
+    const selTypeObj = types.find((t) => t.id === pitch.selectedType) ?? types[0];
+    const baseDays = Number(selTypeObj?.devDays ?? 3);
+    const estDays = Math.max(2, baseDays + (pitch.selectedSize === "short" ? -1 : pitch.selectedSize === "long" ? 1 : 0));
+    const teamCount = 1 + (ctx.state?.employees?.length ?? 0);
+
+    const pitchBoxUrl = renderBoxArtDataUrl({
+      topicId: pitch.selectedTopic,
+      typeId: pitch.selectedType,
+      title: pitch.customTitle,
+    });
+
+    const topicChipsHtml = topics
+      .map((t) => {
+        const activeChip = t.id === pitch.selectedTopic;
+        const trendTag = favoredIds.has(t.id) ? `<span class="chip-tag trend" title="Season Trend +20%">🔥</span>` : "";
+        const rivalTag = rivalTopicId === t.id ? `<span class="chip-tag rival" title="Rival Clash -10%">⚠</span>` : "";
+        const hasRumor = types.some((g) => !discoveredByKey.has(`${t.id}:${g.id}`) && rumoredSet.has(`${t.id}:${g.id}`));
+        const rumorTag = hasRumor ? `<span class="chip-tag rumor" title="Field Note Rumor">💡</span>` : "";
+        return `<button type="button" class="pitch-chip ${activeChip ? "selected" : ""}" data-topic="${t.id}">
+          <span class="chip-ico">${topicIcon(t.id)}</span>
+          <span class="chip-lbl">${topicName(t.id, t.name)}</span>
+          ${trendTag}${rivalTag}${rumorTag}
+        </button>`;
+      })
+      .join("");
+
+    const typeChipsHtml = types
+      .map((g) => {
+        const activeChip = g.id === pitch.selectedType;
+        const pairKey = `${pitch.selectedTopic}:${g.id}`;
+        const knownFit = discoveredByKey.get(pairKey);
+        const pairRumored = !knownFit && rumoredSet.has(pairKey);
+        const fitTag =
+          knownFit === "great"
+            ? `<span class="chip-tag great" title="Discovered Great Fit">★</span>`
+            : pairRumored
+            ? `<span class="chip-tag rumor" title="Rumored Great Fit">💡</span>`
+            : "";
+        return `<button type="button" class="pitch-chip ${activeChip ? "selected" : ""}" data-type="${g.id}">
+          <span class="chip-ico">${typeIcon(g.id)}</span>
+          <span class="chip-lbl">${typeName(g.id, g.name)}</span>
+          <span class="chip-days">${g.devDays}d</span>
+          ${fitTag}
+        </button>`;
+      })
+      .join("");
+
+    const card = document.createElement("div");
+    card.className = "card pitch-card";
+    card.innerHTML = `
+      <div class="card-title"><span>Pitch Next Indie Game</span><span class="badge amber">Pre-Production</span></div>
+      <div class="pitch-header-row">
+        <span class="box-art-wrap"><img class="box-art-img" id="pitch-box-preview" src="${pitchBoxUrl}" alt="Game Box Art" /></span>
+        <div class="field-row" style="flex:1">
+          <label for="inp-game-title">Game Title</label>
+          <div class="title-input-wrap">
+            <input type="text" id="inp-game-title" maxlength="40" value="${pitch.customTitle.replace(/"/g, "&quot;")}" placeholder="Name your game…" />
+            <button type="button" class="icon-mini-btn" id="btn-roll-title" title="Generate cozy Japanese indie title">🎲</button>
+          </div>
+          <div class="pitch-rhythm-strip">
+            <span>⏱ ${estDays}d Build</span>
+            <span>👥 ${teamCount} Dev${teamCount === 1 ? "" : "s"}</span>
+            <span>${isFavored ? "🔥 +20% Trend" : isRivalTopic ? "⚠ -10% Rival" : "🌊 Cozy Indie"}</span>
+          </div>
+        </div>
+      </div>
+      <div class="field-row">
+        <label>Theme <span style="opacity:0.7;font-weight:500">(🔥 Trend +20% · ⚠ Rival -10% · 💡 Rumor)</span></label>
+        <div class="pitch-chip-grid" id="pitch-topic-chips">${topicChipsHtml}</div>
+      </div>
+      <div class="field-row">
+        <label>Genre <span style="opacity:0.7;font-weight:500">(★ Discovered Great · 💡 Field Note Hint)</span></label>
+        <div class="pitch-chip-grid" id="pitch-type-chips">${typeChipsHtml}</div>
+      </div>
+      <div class="btn-row-wrap">
+        ${fitBadge}
+        ${isFavored ? `<span class="badge great">🔥 Season Trend +20%</span>` : ""}
+        ${isRivalTopic ? `<span class="badge danger">⚠ Rival Clash (-10%)</span>` : ""}
+      </div>
+      <div class="field-grid-2">
+        <div class="field-row">
+          <label for="sel-size">Scope</label>
+          <select id="sel-size">${sizes.map((s) => `<option value="${s.id}" ${s.id === pitch.selectedSize ? "selected" : ""}>${s.label}</option>`).join("")}</select>
+        </div>
+        <div class="field-row">
+          <label for="sel-focus">Craft Focus</label>
+          <select id="sel-focus">${focuses.map((f) => `<option value="${f.id}" ${f.id === pitch.selectedFocus ? "selected" : ""}>${f.label}</option>`).join("")}</select>
+        </div>
+        <div class="field-row">
+          <label for="sel-audience">Audience</label>
+          <select id="sel-audience">${audiences.map((a) => `<option value="${a.id}" ${a.id === pitch.selectedAudience ? "selected" : ""}>${a.label}</option>`).join("")}</select>
+        </div>
+        <div class="field-row">
+          <label for="sel-price">Launch Price</label>
+          <select id="sel-price">${prices.map((p) => `<option value="${p.percent}" ${Number(p.percent) === pitch.selectedPrice ? "selected" : ""}>${p.label}</option>`).join("")}</select>
+        </div>
+      </div>
+      <div class="field-grid-2">
+        <div class="field-row">
+          <label for="sel-mkt">Launch Promo</label>
+          <select id="sel-mkt">${mktOpts.map((m) => `<option value="${m.id}" ${m.id === pitch.selectedMarketing ? "selected" : ""} ${m.enabled === false ? "disabled" : ""}>${m.label}${m.costCents ? ` (${fmtMoney(m.costCents)})` : ""}</option>`).join("")}</select>
+        </div>
+        <div class="field-row">
+          <label for="sel-engine">Game Engine</label>
+          <select id="sel-engine">
+            <option value="" ${pitch.selectedEngine === "" ? "selected" : ""}>Hand-Rolled</option>
+            ${engineOwned ? `<option value="${tycoon.engine.id}" ${pitch.selectedEngine === tycoon.engine.id ? "selected" : ""}>Kuma2D (+1 Score)</option>` : `<option value="" disabled>Kuma2D (Unlock in Board)</option>`}
+          </select>
+        </div>
+      </div>
+    `;
+
+    const titleInput = card.querySelector<HTMLInputElement>("#inp-game-title")!;
+    const previewImg = card.querySelector<HTMLImageElement>("#pitch-box-preview");
+    const updatePitchArt = () => {
+      if (!previewImg) return;
+      previewImg.src = renderBoxArtDataUrl({
+        topicId: pitch.selectedTopic,
+        typeId: pitch.selectedType,
+        title: pitch.customTitle || "Untitled",
+      });
+    };
+    titleInput.addEventListener("input", () => {
+      pitch.customTitle = titleInput.value;
+      updatePitchArt();
+    });
+    card.querySelector("#btn-roll-title")!.addEventListener("click", () => {
+      ctx.app.audio.playUiClick();
+      pitch.customTitle = generateCozyGameTitle(pitch.selectedTopic, pitch.selectedType);
+      titleInput.value = pitch.customTitle;
+      updatePitchArt();
+    });
+    card.querySelectorAll<HTMLButtonElement>("#pitch-topic-chips .pitch-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        pitch.selectedTopic = btn.dataset.topic || pitch.selectedTopic;
+        pitch.customTitle = generateCozyGameTitle(pitch.selectedTopic, pitch.selectedType);
+        ctx.renderDrawer();
+      });
+    });
+    card.querySelectorAll<HTMLButtonElement>("#pitch-type-chips .pitch-chip").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        pitch.selectedType = btn.dataset.type || pitch.selectedType;
+        pitch.customTitle = generateCozyGameTitle(pitch.selectedTopic, pitch.selectedType);
+        ctx.renderDrawer();
+      });
+    });
+    card.querySelector<HTMLSelectElement>("#sel-size")!.addEventListener("change", (e) => {
+      pitch.selectedSize = (e.target as HTMLSelectElement).value;
+      ctx.renderDrawer();
+    });
+
+    const startBtn = document.createElement("button");
+    startBtn.className = shippedHistory.length === 0 ? "action-btn onboard-pulse" : "action-btn";
+    startBtn.id = "btn-start-dev";
+    startBtn.textContent = "Start Development";
+    startBtn.addEventListener("click", async () => {
+      ctx.app.audio.playUiClick();
+      pitch.selectedSize = (card.querySelector("#sel-size") as HTMLSelectElement).value;
+      pitch.selectedFocus = (card.querySelector("#sel-focus") as HTMLSelectElement).value;
+      pitch.selectedAudience = (card.querySelector("#sel-audience") as HTMLSelectElement).value;
+      pitch.selectedPrice = Number((card.querySelector("#sel-price") as HTMLSelectElement).value || 100);
+      pitch.selectedMarketing = (card.querySelector("#sel-mkt") as HTMLSelectElement).value;
+      pitch.selectedEngine = (card.querySelector("#sel-engine") as HTMLSelectElement).value;
+      const chosenTitle = titleInput.value.trim() || generateCozyGameTitle(pitch.selectedTopic, pitch.selectedType);
+      const staffIds = ["founder", ...(ctx.state.employees ?? []).map((e: any) => e.id)];
+      try {
+        await ctx.worker.startProject({
+          topicId: pitch.selectedTopic,
+          typeId: pitch.selectedType,
+          staffIds,
+          size: pitch.selectedSize,
+          focus: pitch.selectedFocus,
+          audience: pitch.selectedAudience,
+          pricePercent: pitch.selectedPrice,
+          marketing: pitch.selectedMarketing,
+          engine: pitch.selectedEngine || undefined,
+        });
+        const boot = await ctx.worker.bootstrap();
+        const newId = boot?.journey?.tycoon?.developing?.id;
+        if (newId) saveCustomGameTitle(newId, chosenTitle);
+        pitch.customTitle = "";
+        await ctx.syncFromBootstrap(boot);
+        ctx.app.spawnWorkBubblesNow();
+        ctx.toast(`Development started on "${chosenTitle}"!`);
+      } catch (e: any) {
+        ctx.toast(sanitizeText(e.message || "Could not start game build"));
+      }
+    });
+    card.appendChild(startBtn);
+    body.appendChild(card);
+  }
+
+  // Combo Discovery Almanac
+  const discoveredMap = new Map<string, { topicId: string; typeId: string; fit: string }>();
+  for (const p of (tycoon.history ?? []) as any[]) {
+    const k = `${p.topicId}:${p.typeId}`;
+    if (!discoveredMap.has(k) && p.fit) {
+      discoveredMap.set(k, { topicId: p.topicId, typeId: p.typeId, fit: p.fit });
+    }
+  }
+  const discoveredFits = [...discoveredMap.values()];
+  const alm = document.createElement("details");
+  alm.className = "almanac-card";
+  alm.id = "combo-almanac";
+  const fitBadgeCls = (f: string) => (f === "great" ? "great" : f === "bad" ? "danger" : f === "okay" ? "amber" : "");
+  alm.innerHTML = `
+    <summary><span>📖 Combo Discovery Almanac</span><span class="badge">${discoveredFits.length} / 60 Found</span></summary>
+    <div class="almanac-list">
+      ${
+        discoveredFits.length === 0
+          ? `<div class="card-sub">Ship games to discover Theme × Genre synergies (Great / Good / Okay / Tough) and hunt for 10/10 hits!</div>`
+          : discoveredFits
+              .map(
+                (f) =>
+                  `<span class="badge ${fitBadgeCls(f.fit)}">${topicName(f.topicId)} × ${typeName(f.typeId)}: ${f.fit}</span>`,
+              )
+              .join("")
+      }
+    </div>
+  `;
+  body.appendChild(alm);
+
+  // Hall of Fame & 10x6 Combo Matrix Showcase launcher
+  const trophyBtn = document.createElement("button");
+  trophyBtn.className = "action-btn soft";
+  trophyBtn.id = "btn-open-trophy-hall";
+  trophyBtn.textContent = `🏆 Studio Hall of Fame & 10×6 Combo Matrix (${discoveredFits.length}/60)`;
+  trophyBtn.addEventListener("click", () => {
+    ctx.toggleDrawer(false);
+    ctx.modals.showTrophyHall(
+      ctx.studioName,
+      tycoon,
+      ctx.state?.journey?.company ?? {},
+      undefined,
+      (prod) => ctx.openCrtPlaytest(prod),
+      (prod) => ctx.openAwardsCeremony(prod),
+    );
+  });
+  body.appendChild(trophyBtn);
+
+  // Released Games Shelf
+  const shipped: any[] = tycoon.history ?? [];
+  if (shipped.length > 0) {
+    const hdr = document.createElement("div");
+    hdr.className = "section-label";
+    hdr.textContent = `Released Games Shelf (${shipped.length})`;
+    body.appendChild(hdr);
+
+    for (const prod of shipped.slice(0, 8)) {
+      const pCard = document.createElement("div");
+      pCard.className = "card";
+      const origName = displayProductName(prod);
+      const baseScore = Number(prod.review?.score ?? 0);
+      const patched = Boolean(prod.patch?.applied);
+      const score = baseScore ? `${baseScore}/10` : "Released";
+      const scoreCls = baseScore >= 8 ? "great" : "amber";
+      const salesTxt =
+        prod.status === "released"
+          ? `Selling Day ${prod.salesDays}/${prod.salesDaysTotal}`
+          : "Sales Complete";
+
+      const boxUrl = renderBoxArtDataUrl({
+        topicId: prod.topicId,
+        typeId: prod.typeId,
+        title: origName,
+        score: baseScore,
+        isSequel: Boolean(prod.sequel?.isSequel),
+      });
+      const sDays = Math.max(1, Number(prod.salesDays ?? 1));
+      const sTot = Math.max(1, Number(prod.salesDaysTotal ?? 4));
+      const sparkBars = [8, 13, 10, 6]
+        .slice(0, sTot)
+        .map((h, i) => `<span style="height:${i < sDays ? h : 3}px;opacity:${i < sDays ? 1 : 0.3}"></span>`)
+        .join("");
+
+      const fanQuote = buildKamakuraFanPosts(prod)[0] ?? "";
+      pCard.innerHTML = `
+        <div class="shelf-card-row">
+          <span class="box-art-wrap ${isGoldBoxArt(baseScore) ? "gold-foil" : ""}">
+            <img class="box-art-img" src="${boxUrl}" alt="${origName}" />
+          </span>
+          <div style="flex:1;display:flex;flex-direction:column;gap:5px">
+            <div class="card-title">
+              <span>${origName}</span>
+              <span class="badge ${scoreCls}">★ ${score}</span>
+            </div>
+            <div class="card-sub">${topicName(prod.topicId, prod.topicName)} ${typeName(prod.typeId, prod.typeName)} · ${salesTxt}</div>
+            <div class="stat-chips" style="align-items:center">
+              <span class="mini-spark" title="4-day launch sales curve">${sparkBars}</span>
+              <span class="stat-chip">Sales ${fmtMoney(prod.salesCents ?? 0)}</span>
+              <span class="stat-chip">+${prod.fans ?? 0} Fans</span>
+              ${prod.fit ? `<span class="stat-chip">Fit: ${prod.fit}</span>` : ""}
+              ${patched ? `<span class="badge great">Patched (+1 sales)</span>` : ""}
+            </div>
+            ${fanQuote ? `<div class="card-sub" style="font-style:italic;margin:0">💬 ${fanQuote}</div>` : ""}
+          </div>
+        </div>
+      `;
+
+      const actionsRow = document.createElement("div");
+      actionsRow.className = "btn-row-wrap";
+
+      const addPostBtn = (label: string, enabled: boolean, reason: string, fn: () => Promise<any>, msg: string) => {
+        const b = document.createElement("button");
+        b.className = "action-btn soft compact";
+        b.textContent = label;
+        b.disabled = !enabled;
+        if (reason) b.title = sanitizeText(reason);
+        b.addEventListener("click", () => void ctx.runAction(fn, msg));
+        actionsRow.appendChild(b);
+      };
+
+      if (prod.patch && !prod.patch.applied && prod.status === "released") {
+        const atMax = baseScore >= 10;
+        addPostBtn(
+          atMax ? "Patch (10/10 Max)" : `Patch (${fmtMoney(prod.patch.costCents)})`,
+          !atMax && Boolean(prod.patch.enabled),
+          atMax ? "Already a 10/10 masterpiece!" : prod.patch.reason || `Spend ${fmtMoney(prod.patch.costCents)} for +1 sales score on remaining days.`,
+          () => ctx.worker.patch(prod.id),
+          "Shipped day-one quality patch! (+1 sales score on remaining days)",
+        );
+      }
+      if (prod.trailer && !prod.trailer.made && prod.status === "released") {
+        const cost = Number(prod.trailer.costCents ?? 2500);
+        const ok = cashCents >= cost;
+        addPostBtn(
+          `Trailer (${fmtMoney(cost)})`,
+          ok,
+          ok ? `Cut launch gameplay trailer (+${prod.trailer.fans ?? 6} Fans).` : `Need ${fmtMoney(cost)} cash.`,
+          () => ctx.worker.makeTrailer(prod.id),
+          "Released launch gameplay trailer! (+6 Fans)",
+        );
+      }
+      if (prod.salePrice && prod.salePrice.enabled && !prod.salePrice.used && prod.status === "released") {
+        const nextPct = Number(prod.salePrice.currentPercent) === 80 ? 120 : 80;
+        const lbl = nextPct === 80 ? "Flash Sale (−20%)" : "Deluxe Price (+20%)";
+        addPostBtn(
+          lbl,
+          true,
+          nextPct === 80 ? "Cut price 20% for +20% unit volume on remaining sales days." : "Raise price 20% for higher revenue per copy.",
+          () => ctx.worker.salePrice(prod.id, nextPct),
+          `Updated launch pricing (${nextPct === 80 ? "−20% Flash Sale" : "+20% Deluxe"})!`,
+        );
+      }
+      if (prod.diary && !prod.diary.written && prod.status === "complete") {
+        const cost = Number(prod.diary.costCents ?? 1500);
+        const ok = cashCents >= cost;
+        addPostBtn(
+          `Dev Diary (${fmtMoney(cost)})`,
+          ok,
+          ok ? `Publish studio post-mortem (+${prod.diary.fans ?? 1} Fan).` : `Need ${fmtMoney(cost)} cash.`,
+          () => ctx.worker.writeDiary(prod.id),
+          "Published behind-the-scenes dev diary! (+1 Fan)",
+        );
+      }
+      if (prod.port && prod.port.phase === "" && prod.status === "complete") {
+        addPostBtn(
+          `Handheld Port (${fmtMoney(prod.port.costCents)})`,
+          Boolean(prod.port.enabled),
+          prod.port.reason || "Ship handheld console port for an extra sales day.",
+          () => ctx.worker.port(prod.id),
+          "Launched Handheld Console Port!",
+        );
+      }
+      if (prod.localization && prod.localization.phase === "" && prod.status === "complete") {
+        addPostBtn(
+          `Localize (${fmtMoney(prod.localization.costCents)})`,
+          Boolean(prod.localization.enabled),
+          prod.localization.reason || "Ship Global EN + JP Edition.",
+          () => ctx.worker.localize(prod.id),
+          "Shipped Global EN + JP Edition!",
+        );
+      }
+      if (prod.award && !prod.award.entered && prod.status === "complete") {
+        const awBtn = document.createElement("button");
+        awBtn.className = "action-btn amber compact";
+        awBtn.textContent = `🏆 Enter Awards (${fmtMoney(prod.award.costCents)})`;
+        awBtn.disabled = !prod.award.enabled;
+        awBtn.title = sanitizeText(prod.award.reason || "Enter Kamakura Golden Cartridge Awards for bonus fans & trophy!");
+        awBtn.addEventListener("click", () =>
+          void ctx.runAction(
+            () => ctx.worker.award(prod.id),
+            "Entered Kamakura Golden Cartridge Awards!",
+            () => ctx.openAwardsCeremony(prod),
+          ),
+        );
+        actionsRow.appendChild(awBtn);
+      }
+      if (prod.sequel && prod.sequel.enabled && !tycoon.developing) {
+        const seqBtn = document.createElement("button");
+        seqBtn.className = "action-btn soft compact";
+        seqBtn.textContent = "Start Sequel";
+        seqBtn.title = "Start a sequel (-1 build day, +1 score if original scored 6+).";
+        seqBtn.addEventListener("click", async () => {
+          ctx.app.audio.playUiClick();
+          const seqTitle = origName.endsWith(" II") ? `${origName.slice(0, -3)} III` : `${origName} II`;
+          try {
+            await ctx.worker.sequel(prod.id);
+            const boot = await ctx.worker.bootstrap();
+            const newId = boot?.journey?.tycoon?.developing?.id;
+            if (newId) saveCustomGameTitle(newId, seqTitle);
+            await ctx.syncFromBootstrap(boot);
+            ctx.app.spawnWorkBubblesNow();
+            ctx.toast(`Started sequel "${seqTitle}"! (Click ✏️ to rename anytime)`);
+          } catch (e: any) {
+            ctx.toast(sanitizeText(e.message || "Could not start sequel"));
+          }
+        });
+        actionsRow.appendChild(seqBtn);
+      }
+      if (tycoon.catalog && prod.status === "complete") {
+        const isListed = tycoon.catalog.productId === prod.id;
+        if (isListed) {
+          const b = document.createElement("button");
+          b.className = "action-btn soft compact";
+          b.textContent = `Back-Catalog (${fmtMoney(tycoon.catalog.checkCents)}/season) ×`;
+          b.title = "Remove from seasonal back-catalog shelf.";
+          b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.delistCatalog(), "Removed from back-catalog shelf."));
+          actionsRow.appendChild(b);
+        } else if (tycoon.catalog.list?.enabled && !tycoon.catalog.productId) {
+          addPostBtn(
+            "List Back-Catalog",
+            true,
+            "Earn passive royalties every season payday based on review score.",
+            () => ctx.worker.listCatalog(prod.id),
+            `Listed "${origName}" in your seasonal Back-Catalog!`,
+          );
+        }
+      }
+
+      const crtBtn = document.createElement("button");
+      crtBtn.className = "action-btn amber compact";
+      crtBtn.textContent = "▶ Play on CRT";
+      crtBtn.title = "Boot this cartridge on the 16-bit Kamakura CRT playtest monitor!";
+      crtBtn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        ctx.openCrtPlaytest(prod);
+      });
+      actionsRow.appendChild(crtBtn);
+
+      if (prod.review) {
+        const revBtn = document.createElement("button");
+        revBtn.className = "action-btn soft compact";
+        revBtn.textContent = "Reviews";
+        revBtn.addEventListener("click", () => {
+          ctx.app.audio.playUiClick();
+          ctx.modals.showReviewCeremony(prod);
+        });
+        actionsRow.appendChild(revBtn);
+      }
+
+      if (actionsRow.children.length > 0) pCard.appendChild(actionsRow);
+      body.appendChild(pCard);
+    }
+  }
+}

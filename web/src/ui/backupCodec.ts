@@ -1,0 +1,185 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+
+export const BACKUP_SCHEMA_V1 = "kamakura-studio-backup-v1";
+
+export interface StorageLike {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+export interface StudioBackupSummary {
+  day: number;
+  cashCents: number;
+  fans: number;
+  shippedGames: number;
+  officeLevel: 1 | 2;
+}
+
+export interface StudioBackupLocalMeta {
+  storyState: Record<string, unknown> | null;
+  hearts: Record<string, unknown> | null;
+  heartEvents: Record<string, unknown> | null;
+  gameTitles: Record<string, unknown> | null;
+  cartridgeDesigns?: Record<string, unknown> | null;
+  emaWish: string;
+}
+
+export interface StudioBackupPayload {
+  schema: typeof BACKUP_SCHEMA_V1;
+  exportedAt: string;
+  studioName: string;
+  studioSummary: StudioBackupSummary;
+  localMeta: StudioBackupLocalMeta;
+}
+
+const META_KEYS = {
+  storyState: "sv_kamakura_story_v1",
+  hearts: "sv_kamakura_hearts_v1",
+  heartEvents: "sv_kamakura_heart_events_v1",
+  gameTitles: "sv_kamakura_game_titles_v1",
+  cartridgeDesigns: "sv_kamakura_cart_designs_v1",
+  emaWish: "sv_kamakura_ema_wish_v1",
+} as const;
+
+function defaultStorage(): StorageLike {
+  if (typeof globalThis !== "undefined" && "localStorage" in globalThis && globalThis.localStorage) {
+    return globalThis.localStorage;
+  }
+  throw new Error("No localStorage available for studio backup.");
+}
+
+function isPlainRecord(val: unknown): val is Record<string, unknown> {
+  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+}
+
+function readJsonOrNull(storage: StorageLike, key: string): Record<string, unknown> | null {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return isPlainRecord(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export function serializeStudioBackup(
+  opts: {
+    studioName: string;
+    state: any;
+    officeLevel: 1 | 2;
+  },
+  storage: StorageLike = defaultStorage(),
+): string {
+  const tycoon = opts.state?.journey?.tycoon ?? {};
+  const company = opts.state?.journey?.company ?? {};
+  const clock = opts.state?.clock ?? { day: 1 };
+
+  const payload: StudioBackupPayload = {
+    schema: BACKUP_SCHEMA_V1,
+    exportedAt: new Date().toISOString(),
+    studioName: String(opts.studioName || "Kamakura Lantern Works").trim() || "Kamakura Lantern Works",
+    studioSummary: {
+      day: Math.max(1, Number(clock.day ?? 1)),
+      cashCents: Number(company.cashCents ?? 0),
+      fans: Number(company.reputation ?? 0),
+      shippedGames: Array.isArray(tycoon.history) ? tycoon.history.length : 0,
+      officeLevel: opts.officeLevel === 2 ? 2 : 1,
+    },
+    localMeta: {
+      storyState: readJsonOrNull(storage, META_KEYS.storyState),
+      hearts: readJsonOrNull(storage, META_KEYS.hearts),
+      heartEvents: readJsonOrNull(storage, META_KEYS.heartEvents),
+      gameTitles: readJsonOrNull(storage, META_KEYS.gameTitles),
+      cartridgeDesigns: readJsonOrNull(storage, META_KEYS.cartridgeDesigns),
+      emaWish: storage.getItem(META_KEYS.emaWish) || "",
+    },
+  };
+
+  return JSON.stringify(payload, null, 2);
+}
+
+export function parseAndValidateBackup(rawJson: string): StudioBackupPayload {
+  if (typeof rawJson !== "string" || !rawJson.trim()) {
+    throw new Error("Backup file is empty.");
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error("Backup file is not valid JSON.");
+  }
+  if (!isPlainRecord(parsed) || parsed.schema !== BACKUP_SCHEMA_V1) {
+    throw new Error("Unrecognized Kamakura studio backup format.");
+  }
+  if (typeof parsed.studioName !== "string" || !parsed.studioName.trim() || parsed.studioName.length > 64) {
+    throw new Error("Backup studioName is missing or invalid.");
+  }
+  if (!isPlainRecord(parsed.localMeta)) {
+    throw new Error("Backup localMeta payload is missing or corrupted.");
+  }
+
+  const meta = parsed.localMeta;
+  for (const field of ["storyState", "hearts", "heartEvents", "gameTitles", "cartridgeDesigns"] as const) {
+    const v = meta[field];
+    if (v !== undefined && v !== null && !isPlainRecord(v)) {
+      throw new Error(`Backup localMeta.${field} is corrupted.`);
+    }
+  }
+  if (meta.emaWish !== undefined && typeof meta.emaWish !== "string") {
+    throw new Error("Backup localMeta.emaWish must be a string.");
+  }
+
+  const summary = isPlainRecord(parsed.studioSummary) ? parsed.studioSummary : {};
+  return {
+    schema: BACKUP_SCHEMA_V1,
+    exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : new Date().toISOString(),
+    studioName: parsed.studioName.trim(),
+    studioSummary: {
+      day: Math.max(1, Number(summary.day ?? 1) || 1),
+      cashCents: Number(summary.cashCents ?? 0) || 0,
+      fans: Number(summary.fans ?? 0) || 0,
+      shippedGames: Math.max(0, Number(summary.shippedGames ?? 0) || 0),
+      officeLevel: Number(summary.officeLevel) === 2 ? 2 : 1,
+    },
+    localMeta: {
+      storyState: (meta.storyState as Record<string, unknown> | null) ?? null,
+      hearts: (meta.hearts as Record<string, unknown> | null) ?? null,
+      heartEvents: (meta.heartEvents as Record<string, unknown> | null) ?? null,
+      gameTitles: (meta.gameTitles as Record<string, unknown> | null) ?? null,
+      cartridgeDesigns: (meta.cartridgeDesigns as Record<string, unknown> | null) ?? null,
+      emaWish: typeof meta.emaWish === "string" ? meta.emaWish.slice(0, 80) : "",
+    },
+  };
+}
+
+export function applyStudioBackup(
+  payload: StudioBackupPayload,
+  storage: StorageLike = defaultStorage(),
+): { studioName: string; restoredKeys: string[] } {
+  const restoredKeys: string[] = [];
+  const meta = payload.localMeta;
+  if (meta.storyState) {
+    storage.setItem(META_KEYS.storyState, JSON.stringify(meta.storyState));
+    restoredKeys.push(META_KEYS.storyState);
+  }
+  if (meta.hearts) {
+    storage.setItem(META_KEYS.hearts, JSON.stringify(meta.hearts));
+    restoredKeys.push(META_KEYS.hearts);
+  }
+  if (meta.heartEvents) {
+    storage.setItem(META_KEYS.heartEvents, JSON.stringify(meta.heartEvents));
+    restoredKeys.push(META_KEYS.heartEvents);
+  }
+  if (meta.gameTitles) {
+    storage.setItem(META_KEYS.gameTitles, JSON.stringify(meta.gameTitles));
+    restoredKeys.push(META_KEYS.gameTitles);
+  }
+  if (meta.cartridgeDesigns) {
+    storage.setItem(META_KEYS.cartridgeDesigns, JSON.stringify(meta.cartridgeDesigns));
+    restoredKeys.push(META_KEYS.cartridgeDesigns);
+  }
+  storage.setItem(META_KEYS.emaWish, meta.emaWish);
+  restoredKeys.push(META_KEYS.emaWish);
+  return { studioName: payload.studioName, restoredKeys };
+}

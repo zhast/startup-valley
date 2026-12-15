@@ -1,0 +1,309 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { DioramaApp } from "../engine/dioramaApp";
+import type { SeasonId } from "../engine/types";
+import {
+  buildKamakuraFanPosts,
+  displayProductName,
+  staffPortrait,
+} from "./japaneseTheme";
+import {
+  getActiveChapterProgress,
+  loadStoryState,
+  type StoryRuntimeContext,
+} from "./storyEngine";
+import { fmtMoney, SEASON_ICON } from "./tabs/tabContext";
+
+export interface HudDomRefs {
+  hudLayerEl: HTMLElement;
+  topStatsEl: HTMLElement;
+  deltasEl: HTMLElement;
+  goalEl: HTMLElement;
+  chapterPillBtn: HTMLButtonElement;
+  speedBtn: HTMLButtonElement;
+  zoomBtn: HTMLButtonElement;
+  moodBtn: HTMLButtonElement;
+  audioBtn: HTMLButtonElement;
+  jukeboxBtn: HTMLButtonElement;
+  guideBtn: HTMLButtonElement;
+  mailBtn: HTMLButtonElement;
+  mapBtn: HTMLButtonElement;
+  studioBtn: HTMLButtonElement;
+  endDayBtn: HTMLButtonElement;
+  avatarDockEl: HTMLElement;
+  tickerEl: HTMLElement;
+  drawerEl: HTMLElement;
+  drawerTitleEl: HTMLElement;
+  drawerBodyEl: HTMLElement;
+  toastEl: HTMLElement;
+  sceneFadeEl: HTMLElement;
+}
+
+export function buildHudDom(root: HTMLElement, studioName: string, muted: boolean): HudDomRefs {
+  root.innerHTML = `
+    <div class="hud-layer" id="hud-layer">
+      <div class="hud-top-bar">
+        <div class="hud-top-left">
+          <div class="hud-pill" id="hud-stats">Loading Kamakura Studio…</div>
+          <div class="hud-deltas" id="hud-deltas"></div>
+          <div class="hud-goal">
+            <button class="hud-chapter-pill" id="btn-story-journal" title="Open Kamakura Studio Chronicle (J)">📖 Ch. 1</button>
+            <span class="hud-goal-dot"></span>
+            <span id="hud-goal-text">Opening seaside studio…</span>
+          </div>
+        </div>
+        <div class="hud-top-right">
+          <button class="hud-btn" id="btn-speed" title="Clock speed (Pause / 1× / 2×)">1×</button>
+          <button class="hud-btn" id="btn-zoom" title="Toggle camera zoom (Z)">1× View</button>
+          <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
+          <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${muted ? "🔇" : "🔊"}</button>
+          <button class="hud-btn" id="btn-jukebox" title="Ren's Coastal Jukebox (♪)">♪</button>
+          <button class="hud-btn" id="btn-guide" title="Studio Guide & Controls (?)">?</button>
+          <button class="hud-btn" id="btn-mail" title="Read Morning Studio Mail" style="display:none">✉ Mail</button>
+          <button class="hud-btn" id="btn-map" title="Kamakura World Map (M)">🗺 Map</button>
+          <button class="hud-btn primary" id="btn-end-day">End Day</button>
+          <button class="hud-btn teal" id="btn-studio">Studio</button>
+        </div>
+      </div>
+      <div class="scene-fade" id="scene-fade"></div>
+      <div class="hud-bottom-left" id="avatar-dock"></div>
+      <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
+      <div class="photo-mode-bar" id="photo-mode-bar">
+        <button class="photo-mode-pill" id="btn-photo-season">🌸 Spring · Cycle Season</button>
+        <button class="photo-mode-pill" id="btn-exit-photo">📷 Photo Mode — Press P or click to show HUD</button>
+      </div>
+      <div class="hud-toast" id="hud-toast"></div>
+      <aside class="studio-drawer" id="studio-drawer">
+        <div class="drawer-header">
+          <h2 id="drawer-title">${studioName}</h2>
+          <button class="drawer-close" id="btn-drawer-close" aria-label="Close">×</button>
+        </div>
+        <div class="drawer-tabs">
+          <button class="drawer-tab active" data-tab="projects">Projects</button>
+          <button class="drawer-tab" data-tab="team">Team</button>
+          <button class="drawer-tab" data-tab="upgrades">Studio</button>
+          <button class="drawer-tab" data-tab="story">Board</button>
+        </div>
+        <div class="drawer-body" id="drawer-body"></div>
+      </aside>
+    </div>
+  `;
+  return {
+    hudLayerEl: root.querySelector("#hud-layer")!,
+    topStatsEl: root.querySelector("#hud-stats")!,
+    deltasEl: root.querySelector("#hud-deltas")!,
+    goalEl: root.querySelector("#hud-goal-text")!,
+    chapterPillBtn: root.querySelector("#btn-story-journal")!,
+    speedBtn: root.querySelector("#btn-speed")!,
+    zoomBtn: root.querySelector("#btn-zoom")!,
+    moodBtn: root.querySelector("#btn-mood")!,
+    audioBtn: root.querySelector("#btn-audio")!,
+    jukeboxBtn: root.querySelector("#btn-jukebox")!,
+    guideBtn: root.querySelector("#btn-guide")!,
+    mailBtn: root.querySelector("#btn-mail")!,
+    mapBtn: root.querySelector("#btn-map")!,
+    studioBtn: root.querySelector("#btn-studio")!,
+    endDayBtn: root.querySelector("#btn-end-day")!,
+    avatarDockEl: root.querySelector("#avatar-dock")!,
+    tickerEl: root.querySelector("#launch-ticker")!,
+    drawerEl: root.querySelector("#studio-drawer")!,
+    drawerTitleEl: root.querySelector("#drawer-title")!,
+    drawerBodyEl: root.querySelector("#drawer-body")!,
+    toastEl: root.querySelector("#hud-toast")!,
+    sceneFadeEl: root.querySelector("#scene-fade")!,
+  };
+}
+
+export function renderHudTopBar(opts: {
+  topStatsEl: HTMLElement;
+  chapterPillBtn: HTMLButtonElement;
+  studioBtn: HTMLButtonElement;
+  goalEl: HTMLElement;
+  drawerOpen: boolean;
+  app: DioramaApp;
+  clock: any;
+  company: any;
+  tycoon: any;
+  hiredIds: string[];
+  storyCtx: StoryRuntimeContext;
+}): void {
+  const { clock, company, tycoon, hiredIds, app } = opts;
+  const mins = Number(clock.minuteOfDay ?? 480);
+  const hh = String(Math.floor(mins / 60)).padStart(2, "0");
+  const mm = String(mins % 60).padStart(2, "0");
+  const fans = Number(company?.reputation ?? 0);
+  const rp = Number(tycoon?.researchPoints ?? 0);
+  const cal = tycoon?.calendar;
+  const season = (cal?.season ?? "spring") as SeasonId;
+  const sIcon = SEASON_ICON[season] ?? "🌸";
+  const wIcon = app.getWeather() === "rain" ? "🌧" : app.getWeather() === "sunny" ? "☀" : "🍃";
+  const calShort = cal ? `${cal.seasonName} ${cal.dayOfSeason} · Y${cal.year}` : `Spring ${clock.day ?? 1}`;
+  const sceneId = app.getScene();
+  const tierTxt =
+    sceneId === "town"
+      ? "Coastal Lane"
+      : sceneId === "shrine"
+      ? "Shrine Hill"
+      : sceneId === "expo"
+      ? "Expo Pier"
+      : app.getTier() === 2
+      ? "Ocean Loft"
+      : "Seaside Studio";
+
+  opts.topStatsEl.innerHTML = `
+    <span class="hud-stat"><span class="lbl">Day</span><span class="val">${clock.day ?? 1}</span></span>
+    <span class="hud-sep"></span>
+    <span class="hud-stat"><span class="val">${sIcon} ${calShort}</span></span>
+    <span class="hud-sep"></span>
+    <span class="hud-stat"><span class="val">${wIcon} ${hh}:${mm}</span></span>
+    <span class="hud-sep"></span>
+    <span class="hud-stat"><span class="lbl">Cash</span><span class="val">${fmtMoney(company.cashCents ?? 0)}</span></span>
+    <span class="hud-sep"></span>
+    <span class="hud-stat"><span class="lbl">Fans</span><span class="val">★ ${fans}</span></span>
+    <span class="hud-sep"></span>
+    <span class="hud-stat"><span class="lbl">RP</span><span class="val">${rp}</span></span>
+    <span class="hud-sep"></span>
+    <span class="hud-stat"><span class="lbl">${tierTxt}</span></span>
+  `;
+
+  const dev = tycoon?.developing;
+  const history: any[] = tycoon?.history ?? [];
+  const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
+  const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
+
+  const storyState = loadStoryState();
+  const chapProg = getActiveChapterProgress(opts.storyCtx, storyState);
+  opts.chapterPillBtn.textContent = `📖 Ch. ${chapProg.chapter}`;
+  opts.chapterPillBtn.title = `${chapProg.title} — Click to open Kamakura Studio Chronicle (J)`;
+  opts.studioBtn.classList.toggle("onboard-pulse", hiredIds.length === 0 && !opts.drawerOpen);
+
+  let goal = `${chapProg.shortGoal} · Explore the veranda or open Studio!`;
+  if (hiredIds.length === 0) {
+    goal = "Open Studio → Team to recruit Mina & save the cedar pier!";
+  } else if (!dev && history.length === 0) {
+    goal = "Pitch & start Game #1 in Projects to win Haru & Aoi's blessing!";
+  } else if (dev?.ready) {
+    goal = bugsRem > 0
+      ? `"${displayProductName(dev)}" is ready (${bugsRem} bugs left)—squash bugs or Ship Release!`
+      : `"${displayProductName(dev)}" is ready—open Projects to launch & see critic reviews!`;
+  } else if (dev) {
+    goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype}) — tune Day Plan or End Day!`;
+  } else if (ownedUpgrades === 0 && (tycoon?.upgrades ?? []).some((u: any) => u.affordable)) {
+    goal = "You can afford a Studio Upgrade! Open Studio → Studio to adopt Mikan the studio cat!";
+  } else if (app.getTier() === 1) {
+    goal = `${chapProg.shortGoal} (${history.length} shipped)`;
+  }
+  opts.goalEl.textContent = goal;
+}
+
+export function renderHudAvatarDock(opts: {
+  avatarDockEl: HTMLElement;
+  zoomBtn: HTMLButtonElement;
+  app: DioramaApp;
+  hiredIds: string[];
+  onOpenDialogue: (id: string) => void;
+}): void {
+  const people: { id: string; name: string; img: string }[] = [
+    { id: "founder", name: "Founder", img: staffPortrait("founder") },
+  ];
+  if (opts.hiredIds.includes("mira")) people.push({ id: "mira", name: "Mina", img: staffPortrait("mira") });
+  if (opts.hiredIds.includes("theo")) people.push({ id: "theo", name: "Theo", img: staffPortrait("theo") });
+  if (opts.hiredIds.includes("creative")) people.push({ id: "creative", name: "Sora", img: staffPortrait("creative") });
+
+  opts.avatarDockEl.innerHTML = "";
+  for (const p of people) {
+    const card = document.createElement("button");
+    card.className = "avatar-card";
+    card.innerHTML = `<span class="avatar-status"></span><img src="${p.img}" alt="${p.name}" /><span class="name">${p.name}</span>`;
+    card.addEventListener("click", () => {
+      opts.app.audio.playUiClick();
+      opts.app.focusActor(p.id);
+      opts.zoomBtn.textContent = "1.5× Close";
+      if (p.id !== "founder") opts.onOpenDialogue(p.id);
+    });
+    opts.avatarDockEl.appendChild(card);
+  }
+}
+
+export function renderHudLaunchTicker(
+  tickerEl: HTMLElement,
+  tycoon: any,
+  stateRef: { posts: string[]; idx: number; timer: number | null },
+): void {
+  const selling = (tycoon?.history ?? []).find((p: any) => p.status === "released");
+  if (!selling) {
+    tickerEl.classList.remove("visible");
+    if (stateRef.timer !== null) {
+      window.clearInterval(stateRef.timer);
+      stateRef.timer = null;
+    }
+    return;
+  }
+  const day = Math.max(1, Number(selling.salesDays ?? 1));
+  const total = Math.max(1, Number(selling.salesDaysTotal ?? 4));
+  const score = Number(selling.review?.score ?? 7);
+  const curve = score >= 8 ? [12, 22, 18, 14] : score >= 6 ? [10, 18, 14, 9] : [8, 13, 9, 6];
+  const bars = curve
+    .slice(0, total)
+    .map(
+      (h, i) =>
+        `<span class="${i < day ? "active" : ""} ${i === day - 1 ? "current" : ""}" style="height:${i < day ? h : 4}px" title="Day ${i + 1}"></span>`,
+    )
+    .join("");
+  stateRef.posts = buildKamakuraFanPosts(selling);
+  const quote = stateRef.posts[stateRef.idx % stateRef.posts.length];
+  tickerEl.innerHTML = `
+    <div class="ticker-bars">${bars}</div>
+    <div class="ticker-info">
+      <div class="ticker-title">📈 ${displayProductName(selling)} · ★ ${score}/10</div>
+      <div class="ticker-meta">Sales Day ${day}/${total} · ${fmtMoney(selling.salesCents ?? 0)} · +${selling.fans ?? 0}★</div>
+      <div class="ticker-fan-quote" id="ticker-fan-quote">${quote}</div>
+    </div>
+  `;
+  tickerEl.classList.add("visible");
+
+  if (stateRef.timer === null) {
+    stateRef.timer = window.setInterval(() => {
+      if (!stateRef.posts.length) return;
+      stateRef.idx = (stateRef.idx + 1) % stateRef.posts.length;
+      const el = tickerEl.querySelector<HTMLElement>("#ticker-fan-quote");
+      if (el) el.textContent = stateRef.posts[stateRef.idx];
+    }, 4500);
+  }
+}
+
+export function bindHudKeyboardShortcuts(opts: {
+  isModalOpen: () => boolean;
+  isDialogueOpen: () => boolean;
+  isCrtOpen: () => boolean;
+  isPhotoMode: () => boolean;
+  isDrawerOpen: () => boolean;
+  togglePauseClock: () => void;
+  openDrawer: (tab: "projects" | "team" | "upgrades" | "story") => void;
+  toggleZoom: () => void;
+  openWorldMap: () => void;
+  openStoryJournal: () => void;
+  openGuide: () => void;
+  togglePhotoMode: (on?: boolean) => void;
+  closeTopmost: () => void;
+}): void {
+  window.addEventListener("keydown", (e) => {
+    const tag = (e.target as HTMLElement | null)?.tagName;
+    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
+    if (e.key === " " && !opts.isModalOpen() && !opts.isDialogueOpen() && !opts.isCrtOpen()) {
+      e.preventDefault();
+      opts.togglePauseClock();
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === "1") opts.openDrawer("projects");
+    else if (k === "2") opts.openDrawer("team");
+    else if (k === "3") opts.openDrawer("upgrades");
+    else if (k === "4") opts.openDrawer("story");
+    else if (k === "z") opts.toggleZoom();
+    else if (k === "m" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openWorldMap();
+    else if (k === "j" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openStoryJournal();
+    else if (e.key === "?" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openGuide();
+    else if (k === "p" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.togglePhotoMode(!opts.isPhotoMode());
+    else if (k === "escape") opts.closeTopmost();
+  });
+}
