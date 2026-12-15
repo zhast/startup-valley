@@ -747,6 +747,11 @@ html, body {
   border-right: 1.5px solid #d9c29c;
 }
 
+.dialogue-portrait-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
 .dialogue-portrait-frame {
   width: 72px;
   height: 72px;
@@ -757,6 +762,48 @@ html, body {
   align-items: center;
   justify-content: center;
   overflow: hidden;
+}
+
+.dialogue-portrait-frame.portrait-crest {
+  border-color: #8f2222;
+  background: linear-gradient(180deg, #2d1e28 0%, #1c131a 100%);
+  box-shadow: 0 0 0 2px rgba(156, 38, 38, 0.25);
+}
+
+.dialogue-emote-badge {
+  position: absolute;
+  top: -7px;
+  right: -8px;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #fff9ec;
+  border: 2px solid #57331e;
+  color: #b83a24;
+  font-size: 12px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(24, 14, 8, 0.35);
+}
+
+.dialogue-emote-badge.pop {
+  animation: emote-pop 280ms cubic-bezier(0.22, 1.4, 0.36, 1);
+}
+
+@keyframes emote-pop {
+  0%   { transform: scale(0.4) translateY(6px); opacity: 0; }
+  70%  { transform: scale(1.18) translateY(-2px); opacity: 1; }
+  100% { transform: scale(1) translateY(0); opacity: 1; }
+}
+
+.badge.story-chapter-badge {
+  background: linear-gradient(135deg, #3c6966 0%, #2a4f4d 100%);
+  color: #fff8eb;
+  border: 1px solid #1e3b39;
+  font-weight: 700;
 }
 
 .dialogue-portrait-frame img {

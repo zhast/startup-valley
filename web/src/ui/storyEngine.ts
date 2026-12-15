@@ -1,0 +1,960 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { SceneId } from "../engine/types";
+import { displayProductName } from "./japaneseTheme";
+
+export type ChapterNum = 1 | 2 | 3 | 4 | 5;
+export type StoryEmote = "!" | "♥" | "♪" | "…" | "✨";
+
+export interface CutsceneBeat {
+  speakerId: string;
+  speakerName?: string;
+  speakerRole?: string;
+  text: string;
+  emote?: StoryEmote;
+  cameraFocus?: string;
+}
+
+export interface StoryChoiceOption {
+  id: string;
+  label: string;
+  flagKey: string;
+  flagValue: string;
+  variant?: "primary" | "amber" | "soft";
+  followUpBeats: CutsceneBeat[];
+  toast: string;
+  journalSummary: string;
+}
+
+export interface ChapterScene {
+  chapter: ChapterNum;
+  title: string;
+  subtitle: string;
+  milestoneHint: string;
+  beats: CutsceneBeat[];
+  choices?: [StoryChoiceOption, StoryChoiceOption];
+  unlocksKeepsake?: string;
+  stageScene?: SceneId;
+}
+
+export interface StoryDecisionLog {
+  key: string;
+  label: string;
+  summary: string;
+  day: number;
+}
+
+export interface StoryState {
+  seenChapters: number[];
+  storyFlags: Record<string, string>;
+  decisions: StoryDecisionLog[];
+  scrapbookUnlocked: boolean;
+  highestChapter: ChapterNum;
+}
+
+const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
+
+/** Crisp 16-bit crimson wax-seal crest SVG for Director Takeda's Kurogane Corp letters (100% offline). */
+export const TAKEDA_CREST_PORTRAIT =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 16 16" shape-rendering="crispEdges">` +
+      `<rect width="16" height="16" fill="#241b24"/>` +
+      `<rect x="1" y="1" width="14" height="14" fill="#352530"/>` +
+      `<rect x="2" y="2" width="12" height="12" fill="#f3e6cf"/>` +
+      `<rect x="3" y="3" width="10" height="10" fill="#e6d3b3"/>` +
+      `<rect x="5" y="5" width="6" height="6" fill="#9c2626"/>` +
+      `<rect x="6" y="4" width="4" height="8" fill="#b83030"/>` +
+      `<rect x="4" y="6" width="8" height="4" fill="#b83030"/>` +
+      `<rect x="6" y="6" width="4" height="4" fill="#d94a38"/>` +
+      `<rect x="7" y="6" width="2" height="4" fill="#f7d07a"/>` +
+      `<rect x="6" y="7" width="4" height="2" fill="#f7d07a"/>` +
+      `<rect x="7" y="7" width="2" height="2" fill="#9c2626"/>` +
+    `</svg>`,
+  );
+
+function defaultStoryState(): StoryState {
+  return {
+    seenChapters: [],
+    storyFlags: {},
+    decisions: [],
+    scrapbookUnlocked: false,
+    highestChapter: 1,
+  };
+}
+
+export function loadStoryState(): StoryState {
+  try {
+    const raw = window.localStorage.getItem(STORY_STORAGE_KEY);
+    if (!raw) return defaultStoryState();
+    const parsed = JSON.parse(raw) as Partial<StoryState>;
+    return {
+      seenChapters: Array.isArray(parsed.seenChapters) ? parsed.seenChapters.map(Number) : [],
+      storyFlags: parsed.storyFlags && typeof parsed.storyFlags === "object" ? parsed.storyFlags : {},
+      decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
+      scrapbookUnlocked: Boolean(parsed.scrapbookUnlocked),
+      highestChapter: (Number(parsed.highestChapter) >= 1 && Number(parsed.highestChapter) <= 5
+        ? Number(parsed.highestChapter)
+        : 1) as ChapterNum,
+    };
+  } catch {
+    return defaultStoryState();
+  }
+}
+
+export function saveStoryState(state: StoryState): void {
+  try {
+    window.localStorage.setItem(STORY_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearStoryState(): void {
+  try {
+    window.localStorage.removeItem(STORY_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function getStoryFlags(): Record<string, string> {
+  return loadStoryState().storyFlags;
+}
+
+export function recordStoryFlag(
+  key: string,
+  value: string,
+  label: string,
+  summary: string,
+  day: number,
+): StoryState {
+  const st = loadStoryState();
+  st.storyFlags[key] = value;
+  const idx = st.decisions.findIndex((d) => d.key === key);
+  const entry: StoryDecisionLog = { key, label, summary, day };
+  if (idx >= 0) st.decisions[idx] = entry;
+  else st.decisions.push(entry);
+  saveStoryState(st);
+  return st;
+}
+
+export function markChapterSeen(chapter: ChapterNum, unlockScrapbook = false): StoryState {
+  const st = loadStoryState();
+  if (!st.seenChapters.includes(chapter)) st.seenChapters.push(chapter);
+  st.seenChapters.sort((a, b) => a - b);
+  if (chapter > st.highestChapter) st.highestChapter = chapter;
+  if (unlockScrapbook) st.scrapbookUnlocked = true;
+  saveStoryState(st);
+  return st;
+}
+
+export function computeStudioMotto(flags: Record<string, string>): string {
+  const rival = flags.rivalryPact;
+  const buyout = flags.kuroganeDecision;
+  if (buyout === "stay_independent" && rival === "coop_showcase") {
+    return "“All Coast, Zero Crunch — Kamakura Indie Together.”";
+  }
+  if (buyout === "stay_independent" && rival === "friendly_challenge") {
+    return "“Unbought, Unrushed, Unbeatable on the Bay.”";
+  }
+  if (buyout === "indie_distribution" && rival === "coop_showcase") {
+    return "“From Kamakura Verandas to Players Everywhere.”";
+  }
+  if (buyout === "indie_distribution") {
+    return "“Global Cartridges, Kamakura Heart Locked in Ink.”";
+  }
+  if (rival === "coop_showcase") {
+    return "“Rising Tides Lift Every Kamakura Cartridge.”";
+  }
+  if (rival === "friendly_challenge") {
+    return "“Friendly Rivals, Golden-Seal Craftsmanship.”";
+  }
+  return "“Handmade Pixel Worlds by the Kamakura Tide.”";
+}
+
+export interface ChapterMeta {
+  chapter: ChapterNum;
+  title: string;
+  subtitle: string;
+  milestoneHint: string;
+}
+
+export const CHAPTER_CATALOG: ChapterMeta[] = [
+  {
+    chapter: 1,
+    title: "Opening the Shoji",
+    subtitle: "Save the seaside cedar workshop before the council pier auction.",
+    milestoneHint: "Recruit Mina & ship Game #1 to win Haru & Aoi's blessing.",
+  },
+  {
+    chapter: 2,
+    title: "The Coastal Rivalry",
+    subtitle: "Mei (Kitsune Softworks) & Kenji visit after your debut cartridge.",
+    milestoneHint: "Ship Game #1 to trigger Mei's Kamakura Indie Challenge.",
+  },
+  {
+    chapter: 3,
+    title: "The Rainy-Day Breakthrough",
+    subtitle: "Veranda lanterns, warm hojicha, and the dream of the Ocean Loft.",
+    milestoneHint: "Ship 2 games (or weather a rainy evening with 2+ teammates).",
+  },
+  {
+    chapter: 4,
+    title: "The Kurogane Buyout Offer",
+    subtitle: "Director Takeda sends a sealed offer from your old Tokyo publisher.",
+    milestoneHint: "Expand to the Two-Tier Ocean Loft or ship 3+ games.",
+  },
+  {
+    chapter: 5,
+    title: "The Enoshima Lantern Expo Finale",
+    subtitle: "All 10 characters gather beneath swaying lanterns on Enoshima Pier.",
+    milestoneHint: "Ship an 8+ Hit (after Ch. 4) or reach the Year-End Festival.",
+  },
+];
+
+export interface StoryRuntimeContext {
+  studioName: string;
+  day: number;
+  hiredIds: string[];
+  history: any[];
+  officeLevel: 1 | 2;
+  weather: "sunny" | "breeze" | "rain";
+  mood: string;
+  season: string;
+}
+
+function getBestGame(history: any[]): { title: string; score: number } {
+  if (!history || history.length === 0) {
+    return { title: "Kamakura Lantern Quest", score: 8 };
+  }
+  let best = history[0];
+  for (const p of history) {
+    if (Number(p?.review?.score ?? 0) > Number(best?.review?.score ?? 0)) best = p;
+  }
+  return {
+    title: displayProductName(best),
+    score: Number(best?.review?.score ?? 8),
+  };
+}
+
+/**
+ * Evaluates which next unseen Chapter (1..5) is ready to trigger automatically
+ * at natural gameplay milestones without ever blocking sandbox play.
+ */
+export function evaluatePendingChapter(ctx: StoryRuntimeContext, state: StoryState): ChapterNum | null {
+  const seen = new Set(state.seenChapters);
+  const shipped = ctx.history.length;
+  const bestScore = ctx.history.reduce((m, p) => Math.max(m, Number(p?.review?.score ?? 0)), 0);
+
+  if (!seen.has(1)) {
+    return 1;
+  }
+  if (!seen.has(2) && shipped >= 1) {
+    return 2;
+  }
+  if (!seen.has(3) && seen.has(2) && (shipped >= 2 || (ctx.day >= 6 && ctx.hiredIds.length >= 2 && (ctx.weather === "rain" || ctx.mood === "dusk")))) {
+    return 3;
+  }
+  if (!seen.has(4) && seen.has(3) && (ctx.officeLevel >= 2 || shipped >= 3)) {
+    return 4;
+  }
+  if (!seen.has(5) && seen.has(4) && (bestScore >= 8 || ctx.day >= 20 || shipped >= 4)) {
+    return 5;
+  }
+  return null;
+}
+
+/**
+ * Returns the active Chapter metadata + concise narrative beat for the top-left goal bar.
+ */
+export function getActiveChapterProgress(ctx: StoryRuntimeContext, state: StoryState): {
+  chapter: ChapterNum;
+  title: string;
+  shortGoal: string;
+} {
+  const seen = new Set(state.seenChapters);
+  const shipped = ctx.history.length;
+  if (!seen.has(2)) {
+    return {
+      chapter: 1,
+      title: "Ch. 1 · Opening the Shoji",
+      shortGoal: ctx.hiredIds.length === 0 ? "Recruit Mina to revive the cedar workshop" : shipped === 0 ? "Ship Game #1 to save the pier lot" : "Meet Mei on the veranda",
+    };
+  }
+  if (!seen.has(3)) {
+    return {
+      chapter: 2,
+      title: "Ch. 2 · Coastal Rivalry",
+      shortGoal: shipped < 2 ? "Grow your catalog & ship Game #2" : "Gather on the veranda",
+    };
+  }
+  if (!seen.has(4)) {
+    return {
+      chapter: 3,
+      title: "Ch. 3 · Rainy Breakthrough",
+      shortGoal: ctx.officeLevel < 2 && shipped < 3 ? "Expand to Ocean Loft or ship Game #3" : "Open the sealed Tokyo letter",
+    };
+  }
+  if (!seen.has(5)) {
+    return {
+      chapter: 4,
+      title: "Ch. 4 · Kurogane Offer",
+      shortGoal: "Ship an 8+ Hit for the Enoshima Lantern Finale",
+    };
+  }
+  return {
+    chapter: 5,
+    title: "Ch. 5 · Kamakura Legend",
+    shortGoal: state.scrapbookUnlocked ? "Endless Play · Chase 10/10 Gold Cartridges!" : "Celebrate at Enoshima Lantern Expo",
+  };
+}
+
+/**
+ * Builds the full multi-speaker Chapter Cutscene (usable both on milestone trigger AND replay!).
+ */
+export function buildChapterScene(chapter: ChapterNum, ctx: StoryRuntimeContext, flags: Record<string, string>): ChapterScene {
+  const studio = ctx.studioName || "Kamakura Lantern Works";
+  const best = getBestGame(ctx.history);
+
+  if (chapter === 1) {
+    return {
+      chapter: 1,
+      title: "Chapter 1 · Opening the Shoji",
+      subtitle: "A fresh start far from Tokyo's crunch towers",
+      milestoneHint: "Recruit Mina & ship your first cartridge to save the pier workshop.",
+      beats: [
+        {
+          speakerId: "haru",
+          emote: "✨",
+          cameraFocus: "haru",
+          text: `Welcome home to the cedar pier, Captain. When you walked away from Kurogane Corp's midnight crunch towers in Tokyo, I dusted off Grandfather's old boathouse right away.`,
+        },
+        {
+          speakerId: "founder",
+          emote: "…",
+          cameraFocus: "founder",
+          text: `No endless corporate checklists. No soulless sequels. Just salt air, warm hinoki timber, and handmade pixel games built at our own honest pace.`,
+        },
+        {
+          speakerId: "aoi",
+          emote: "!",
+          text: `Just one little catch—the Kamakura Preservation Council is reviewing vacant pier leases this season! If ${studio} recruits a teammate and ships its debut cartridge, I'll vouch for your shelf space myself!`,
+        },
+        {
+          speakerId: "haru",
+          emote: "♥",
+          cameraFocus: "haru",
+          text: `I already heard Mina—a brilliant designer with a shoebox full of RPG maps—is waiting down the lane. Recruit her in Team, pitch Game #1, and let's prove this seaside studio belongs to Kamakura!`,
+        },
+      ],
+    };
+  }
+
+  if (chapter === 2) {
+    return {
+      chapter: 2,
+      title: "Chapter 2 · The Coastal Rivalry",
+      subtitle: "Kitsune Softworks & Famitsu Indie arrive on the boardwalk",
+      milestoneHint: "Choose how your studio responds to Mei's coastal indie challenge.",
+      beats: [
+        {
+          speakerId: "aoi",
+          emote: "♥",
+          text: `You did it! The council signed off on your cedar pier lease the moment "${best.title}" hit my front window—tourists are already pressing noses against the glass!`,
+        },
+        {
+          speakerId: "mei",
+          emote: "!",
+          text: `Well, well—so ${studio} really did ship a playable gem! I'm Mei from Kitsune Softworks down Kamakura Lane. We've held the Shonan indie crown for three years straight.`,
+        },
+        {
+          speakerId: "kenji",
+          emote: "…",
+          text: `Kenji, Famitsu Indie. Rumor reached Tokyo that a real coastal indie wave is sparking out here. Whether you two spark a rivalry or unite the bay… my readers are watching closely.`,
+        },
+        {
+          speakerId: "mira",
+          emote: "✨",
+          cameraFocus: "mira",
+          text: `Look at those eyes—Mei's dying to see what we build next! Captain, how should ${studio} answer Kitsune Softworks?`,
+        },
+      ],
+      choices: [
+        {
+          id: "friendly_challenge",
+          label: "Accept Friendly Challenge 🔥",
+          flagKey: "rivalryPact",
+          flagValue: "friendly_challenge",
+          variant: "amber",
+          toast: "🔥 Accepted Mei's Kamakura Indie Challenge! Story decision saved.",
+          journalSummary: "Accepted Mei's Friendly Indie Challenge — pushing both coastal studios to chase 9+/10 hits.",
+          followUpBeats: [
+            {
+              speakerId: "founder",
+              emote: "!",
+              text: `Game on, Mei! Let's trade release windows and see whose handmade pixel world wins the bay—loser buys taiyaki at Enoshima Pier!`,
+            },
+            {
+              speakerId: "mei",
+              emote: "♪",
+              text: `Ha! Now THAT'S the spark I came down the boardwalk for! Keep your devkits sharp, ${studio}—Kitsune Softworks won't hold back!`,
+            },
+            {
+              speakerId: "kenji",
+              emote: "✨",
+              text: `A friendly seaside rivalry between two passionate indie teams… oh, this is going to be the feature article of the year.`,
+            },
+          ],
+        },
+        {
+          id: "coop_showcase",
+          label: "Propose Co-Op Indie Showcase 🤝",
+          flagKey: "rivalryPact",
+          flagValue: "coop_showcase",
+          variant: "primary",
+          toast: "🤝 Proposed the Kamakura Co-Op Indie Showcase! Story decision saved.",
+          journalSummary: "Proposed a Co-Op Kamakura Indie Showcase — uniting coastal developers beside Enoshima Pier.",
+          followUpBeats: [
+            {
+              speakerId: "founder",
+              emote: "♥",
+              text: `Why fight over one tiny shelf when we can put the entire Kamakura coast on the map together? Let's co-host a seaside showcase and lift every indie dev in town!`,
+            },
+            {
+              speakerId: "mei",
+              emote: "…",
+              text: `…Whoa. Nobody from Tokyo ever offered to share a spotlight before. Deal—we'll still try to out-score you on Famitsu, though!`,
+            },
+            {
+              speakerId: "kenji",
+              emote: "♥",
+              text: `A cooperative coastal indie movement built on craftsmanship instead of crunch? Readers are going to adore this story.`,
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  if (chapter === 3) {
+    const rivalEcho =
+      flags.rivalryPact === "coop_showcase"
+        ? "With the whole Kamakura showcase counting on us, I don't want to let anyone down."
+        : "With Mei watching our every build, I keep wondering if we're pushing our tiny studio too thin.";
+    return {
+      chapter: 3,
+      title: "Chapter 3 · The Rainy-Day Breakthrough",
+      subtitle: "Lanterns, warm hojicha, and a bigger coastal dream",
+      milestoneHint: "Renovate the Two-Tier Ocean Loft or ship your 3rd cartridge.",
+      beats: [
+        {
+          speakerId: "theo",
+          emote: "…",
+          cameraFocus: "theo",
+          text: `Rain's drumming hard on the cedar eaves tonight… I've been chasing a subtle tile-scroll stutter for three hours and my shoulders feel like stone. ${rivalEcho}`,
+        },
+        {
+          speakerId: "mira",
+          emote: "…",
+          cameraFocus: "mira",
+          text: `My notebook's overflowing too. Every time we grow, our ideas outgrow these two cramped desks—we're tripping over sprite sheets just to pass the kettle!`,
+        },
+        {
+          speakerId: "haru",
+          emote: "♥",
+          cameraFocus: "haru",
+          text: `Step outside under the veranda lanterns, you three. Fresh roasted hojicha—and look up at the rafters above the shoji. Grandfather framed this boathouse strong enough for a second-tier ocean loft.`,
+        },
+        {
+          speakerId: "founder",
+          emote: "✨",
+          cameraFocus: "founder",
+          text: `A Two-Tier Ocean Loft—four sunlit workstations, an espresso counter, a cozy CRT playtest lounge, and a wooden pier straight onto the bay. No crunch, just room to breathe and create!`,
+        },
+        {
+          speakerId: "mira",
+          emote: "♥",
+          cameraFocus: "mira",
+          text: `Look at Theo smiling already! Let's pace ourselves, save up for that Ocean Loft expansion, and build our best work yet—together.`,
+        },
+      ],
+    };
+  }
+
+  if (chapter === 4) {
+    return {
+      chapter: 4,
+      title: "Chapter 4 · The Kurogane Buyout Offer",
+      subtitle: "A wax-sealed letter from your former Tokyo boss",
+      milestoneHint: "Decide your studio's future at the Veranda Council.",
+      beats: [
+        {
+          speakerId: "kaito",
+          emote: "!",
+          text: `Express courier drop from Tokyo! Heavy ivory parchment, crimson wax seal… it's addressed straight to the founder of ${studio}.`,
+        },
+        {
+          speakerId: "takeda",
+          speakerName: "Director Takeda",
+          speakerRole: "Kurogane Corp · Sealed Letter",
+          emote: "!",
+          text: `“Impressive little seaside experiment. Your cartridge "${best.title}" outperformed two of our flagship divisions. Sign the enclosed buyout, relocate to our Shibuya tower, and Kurogane will fund your next five franchises.”`,
+        },
+        {
+          speakerId: "mira",
+          emote: "…",
+          cameraFocus: "mira",
+          text: `Wait—go back to Kurogane's fluorescent crunch floors? After everything we built beside this ocean? Captain… we're all sitting on the veranda waiting to hear what you think.`,
+        },
+        {
+          speakerId: "theo",
+          emote: "…",
+          cameraFocus: "theo",
+          text: `On paper their distribution network is huge. On the other hand, the moment they own our studio, they'll dictate our deadlines and cut the soul out of our games.`,
+        },
+        {
+          speakerId: "haru",
+          emote: "♥",
+          cameraFocus: "haru",
+          text: `The sea breeze doesn't rush the tide, Captain. Whatever choice you seal tonight, this veranda has your back.`,
+        },
+      ],
+      choices: [
+        {
+          id: "stay_independent",
+          label: "Stay Proudly Independent in Kamakura 🌊",
+          flagKey: "kuroganeDecision",
+          flagValue: "stay_independent",
+          variant: "primary",
+          toast: "🌊 Turned down Kurogane Corp! Kamakura stays proudly independent.",
+          journalSummary: "Rejected Director Takeda's Tokyo buyout — keeping the studio 100% independent by Kamakura Bay.",
+          followUpBeats: [
+            {
+              speakerId: "founder",
+              emote: "!",
+              text: `Tell Director Takeda thanks, but no thanks. We left Tokyo so players could feel human hands in every pixel—and ${studio} isn't for sale at any price!`,
+            },
+            {
+              speakerId: "mira",
+              emote: "♥",
+              cameraFocus: "mira",
+              text: `YES!! Hear that, Mikan?! We're staying right here by the surf! Let's make our next cartridge an 8+ masterpiece that echoes all the way to Tokyo!`,
+            },
+            {
+              speakerId: "haru",
+              emote: "♪",
+              text: `Matcha and taiyaki for the whole crew tonight! Proud of every single one of you.`,
+            },
+          ],
+        },
+        {
+          id: "indie_distribution",
+          label: "Sign Strict Indie-First Distribution Pact 📜",
+          flagKey: "kuroganeDecision",
+          flagValue: "indie_distribution",
+          variant: "amber",
+          toast: "📜 Signed an Indie-First Distribution Pact with zero creative control ceded!",
+          journalSummary: "Refused the buyout but negotiated a strict Indie-First Distribution Pact — 100% creative independence in Kamakura.",
+          followUpBeats: [
+            {
+              speakerId: "founder",
+              emote: "✨",
+              text: `No buyout—we stay 100% independent in Kamakura, keep every IP, and set our own cozy schedule. If Kurogane wants to distribute boxed cartridges abroad on OUR terms, they can sign our indie rider.`,
+            },
+            {
+              speakerId: "theo",
+              emote: "!",
+              cameraFocus: "theo",
+              text: `Whoa—flipping the contract right back on Director Takeda while keeping full creative ownership?! That's legendary captain energy!`,
+            },
+            {
+              speakerId: "aoi",
+              emote: "♥",
+              text: `As long as Enoshima Game Shop still gets first-edition boxes signed by the team, I'll cheer for players worldwide discovering Kamakura!`,
+            },
+          ],
+        },
+      ],
+    };
+  }
+
+  // Chapter 5 — The Enoshima Lantern Expo Finale!
+  const rivalryCallback =
+    flags.rivalryPact === "coop_showcase"
+      ? `Remember when you proposed our Co-Op Showcase instead of a turf war? Look around this pier—five coastal indie booths lit up side by side because of you!`
+      : `Remember our Kamakura Indie Challenge? Seeing "${best.title}" hit ${best.score}/10 made Kitsune Softworks level up our whole studio—first round of hot taiyaki is on me!`;
+
+  const buyoutCallback =
+    flags.kuroganeDecision === "indie_distribution"
+      ? `Even after turning Kurogane's buyout upside-down into an Indie-First Pact, you never compromised a single frame of cozy soul. That's headline history.`
+      : `Turning down Kurogane Corp's Tokyo buyout to stay right here beside the cedar pier? Every young developer in Japan is quoting ${studio} tonight.`;
+
+  return {
+    chapter: 5,
+    title: "Chapter 5 · The Enoshima Lantern Expo Finale",
+    subtitle: "Swaying festival lanterns & all 10 Kamakura friends on the pier",
+    milestoneHint: "Unlocked the Kamakura Year 1 Scrapbook Keepsake!",
+    stageScene: "expo",
+    unlocksKeepsake: "Kamakura Year 1 Scrapbook Keepsake",
+    beats: [
+      {
+        speakerId: "ren",
+        emote: "♪",
+        text: `Testing, one-two! Enoshima Lantern Expo is officially LIVE! Look at those glowing paper lanterns swaying over the bay—and the line at ${studio}'s CRT booth stretches down the pier!`,
+      },
+      {
+        speakerId: "aoi",
+        emote: "♥",
+        text: `Every single collector's box of "${best.title}" (${best.score}/10) sold out before dusk! Kids and travelers from across Japan are trading pixel art sketches right on the boardwalk!`,
+      },
+      {
+        speakerId: "mei",
+        emote: "✨",
+        cameraFocus: "mei",
+        text: rivalryCallback,
+      },
+      {
+        speakerId: "kenji",
+        emote: "♥",
+        cameraFocus: "kenji",
+        text: buyoutCallback,
+      },
+      {
+        speakerId: "mira",
+        emote: "♥",
+        text: `Theo, Sora, Kaito, Haru—everyone signed the back of this hand-bound Kamakura Year 1 Scrapbook for you, Captain. From a quiet cedar boathouse to a legend by the sea!`,
+      },
+      {
+        speakerId: "haru",
+        emote: "✨",
+        text: `Raise your cups of matcha under the lanterns! Here's to ${studio}—and to every cozy pixel world you'll keep dreaming up in endless Kamakura seasons ahead!`,
+      },
+    ],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Bespoke 3-4 Beat Multi-Speaker Heart Cutscenes (replaces boilerplate!)
+// ---------------------------------------------------------------------------
+export interface HeartCutsceneDef {
+  charId: string;
+  level: 2 | 4;
+  title: string;
+  giftToast: string;
+  beats: CutsceneBeat[];
+}
+
+export const BESPOKE_HEART_SCENES: Record<string, Record<2 | 4, HeartCutsceneDef>> = {
+  mira: {
+    2: {
+      charId: "mira",
+      level: 2,
+      title: "Mina's Shoebox of Maps",
+      giftToast: "♥ Mina 2-Heart Story! Pinned her lucky pixel-sketch charm to the studio corkboard.",
+      beats: [
+        { speakerId: "mira", emote: "…", cameraFocus: "mira", text: "Psst, Captain—while the kettle boils, can I show you something ridiculous I kept under my bed for six years?" },
+        { speakerId: "founder", emote: "!", text: "Whoa—are those graph-paper dungeon maps drawn with colored pencils and sea-shell margin doodles?!" },
+        { speakerId: "mira", emote: "♥", cameraFocus: "mira", text: "Every tiny town I dreamed up on crowded trains. Seeing them come alive beside the real Kamakura tide with you feels like waking up inside a favorite RPG." },
+        { speakerId: "mira", emote: "✨", text: "Here—take my lucky pixel-sketch charm for the corkboard. Let's keep drawing worlds worth getting lost in!" },
+      ],
+    },
+    4: {
+      charId: "mira",
+      level: 4,
+      title: "The Hand-Bound Design Bible",
+      giftToast: "♥ Mina 4-Heart Milestone! Mina gifted a hand-bound Design Bible to the studio.",
+      beats: [
+        { speakerId: "mira", emote: "♥", cameraFocus: "mira", text: "You never once rushed a design review or cut the heart out of a character just to hit a deadline." },
+        { speakerId: "founder", emote: "♥", text: "Because players feel every ounce of care you pour into these scripts, Mina." },
+        { speakerId: "mira", emote: "✨", cameraFocus: "mira", text: "I bound all our favorite combo notes and character sketches into one linen Design Bible. Whatever we build next—tiny or epic—I want to ship it beside this sea with you." },
+      ],
+    },
+  },
+  theo: {
+    2: {
+      charId: "theo",
+      level: 2,
+      title: "Trading the Commuter Train for 60fps",
+      giftToast: "♥ Theo 2-Heart Story! Theo tuned the studio's build scripts for extra coziness.",
+      beats: [
+        { speakerId: "theo", emote: "…", cameraFocus: "theo", text: "Funny realization today—my old commute on the Yamanote Line took 90 minutes each way just to debug enterprise tax forms." },
+        { speakerId: "founder", emote: "♪", text: "And now your commute is seagulls, pine breeze, and shaving milliseconds off pixel tile engines." },
+        { speakerId: "theo", emote: "✨", cameraFocus: "theo", text: "Exactly! I rewrote our build script so every clean compile plays a tiny celebratory chime. Best career pivot of my life." },
+      ],
+    },
+    4: {
+      charId: "theo",
+      level: 4,
+      title: "The Zero-Bug Frame",
+      giftToast: "♥ Theo 4-Heart Milestone! Theo framed our very first zero-bug build log.",
+      beats: [
+        { speakerId: "theo", emote: "!", cameraFocus: "theo", text: "Remember our first midnight release when the bug counter finally hit zero? I secretly printed the build log on heavy cedar paper." },
+        { speakerId: "founder", emote: "♥", text: "You framed a terminal log?! Okay, that officially belongs on the Studio Hall of Fame wall." },
+        { speakerId: "theo", emote: "♥", cameraFocus: "theo", text: "When players say our games feel buttery smooth, it's because you gave me room to care about every frame. Proud to ship beside you, Captain." },
+      ],
+    },
+  },
+  creative: {
+    2: {
+      charId: "creative",
+      level: 2,
+      title: "Saltwater Swatch Book",
+      giftToast: "♥ Sora 2-Heart Story! Sora left a handmade Kamakura color swatch card on your desk.",
+      beats: [
+        { speakerId: "creative", emote: "✨", cameraFocus: "creative", text: "Come look at the bay right at 4 PM! Every day I paint the exact turquoise and sunset amber into this tiny pocket swatch book." },
+        { speakerId: "founder", emote: "!", text: "Wait—THAT'S why even our dungeon tiles feel warm and alive!" },
+        { speakerId: "creative", emote: "♥", cameraFocus: "creative", text: "Hehe, secret's out—there's Kamakura sea salt in every palette ramp! I painted a fresh swatch card right for your desk." },
+      ],
+    },
+    4: {
+      charId: "creative",
+      level: 4,
+      title: "Sand Sketches on the Beach",
+      giftToast: "♥ Sora 4-Heart Milestone! Sora painted a mini studio crest above the doorway.",
+      beats: [
+        { speakerId: "creative", emote: "♥", cameraFocus: "creative", text: "I walked past the tide line this morning and saw two neighborhood kids drawing our pixel hero in the wet sand with driftwood!" },
+        { speakerId: "founder", emote: "✨", text: "Our sprites made it from a 36×48 grid straight onto Kamakura Beach!" },
+        { speakerId: "creative", emote: "♥", cameraFocus: "creative", text: "I painted a tiny cedar studio crest above our shoji lintel so we never forget that feeling. Thank you for bringing me here." },
+      ],
+    },
+  },
+  haru: {
+    2: {
+      charId: "haru",
+      level: 2,
+      title: "Grandfather's Cedar Planks",
+      giftToast: "♥ Haru 2-Heart Story! Haru reserved his freshest Uji matcha tin for your team.",
+      beats: [
+        { speakerId: "haru", emote: "…", cameraFocus: "haru", text: "Feel the grain on this veranda railing? My grandfather planed every cedar plank by hand fifty years ago for local fishermen." },
+        { speakerId: "founder", emote: "♥", text: "We'll take care of every board, Haru. This deck already feels like home." },
+        { speakerId: "haru", emote: "✨", cameraFocus: "haru", text: "Hearing keyboard clicks and laughter out here keeps the old timber warm. I'm setting aside my first-flush Uji matcha tin exclusively for your crew." },
+      ],
+    },
+    4: {
+      charId: "haru",
+      level: 4,
+      title: "Kamakura Pixel Blend",
+      giftToast: "♥ Haru 4-Heart Milestone! Haru named his house roast 'Kamakura Pixel Blend'.",
+      beats: [
+        { speakerId: "haru", emote: "♪", cameraFocus: "haru", text: "Half my afternoon coffee line asked where the 'seaside pixel game studio' is! Your fans are the friendliest regulars on the coast." },
+        { speakerId: "founder", emote: "!", text: "Wait—is that a brand-new chalkboard menu item on your stall?!" },
+        { speakerId: "haru", emote: "♥", cameraFocus: "haru", text: "‘Kamakura Pixel Blend’—bright citrus top notes and a cozy caramel finish, just like your games. First cup is always on the house." },
+      ],
+    },
+  },
+  ren: {
+    2: {
+      charId: "ren",
+      level: 2,
+      title: "Four-Channel Surf Tracker",
+      giftToast: "♥ Ren 2-Heart Story! Ren slipped a custom 16-bit cassette demo onto the tea table.",
+      beats: [
+        { speakerId: "ren", emote: "♪", cameraFocus: "ren", text: "Listen close—hear how the waves hit the pier pilings at 108 BPM? I synced my pocket 4-channel tracker straight to Kamakura Bay!" },
+        { speakerId: "founder", emote: "!", text: "That melody is ridiculously catchy—did you just compose a boss theme on the boardwalk?" },
+        { speakerId: "ren", emote: "✨", cameraFocus: "ren", text: "Six of 'em! Watching your studio lanterns glow at dusk gave me melodies for weeks. Take this custom cassette demo for the team." },
+      ],
+    },
+    4: {
+      charId: "ren",
+      level: 4,
+      title: "Enoshima Station Acoustic Encore",
+      giftToast: "♥ Ren 4-Heart Milestone! Ren mastered a golden launch fanfare for the studio.",
+      beats: [
+        { speakerId: "ren", emote: "♥", cameraFocus: "ren", text: "You won't believe what happened by Enoshima Station—a traveler with an acoustic guitar was playing our title screen theme at sunset!" },
+        { speakerId: "founder", emote: "♥", text: "Your music gave our pixel worlds a heartbeat, Ren!" },
+        { speakerId: "ren", emote: "♪", cameraFocus: "ren", text: "I mastered a sparkling golden launch fanfare for every cartridge you ship from here on out. Pixels and melodies belong by the sea!" },
+      ],
+    },
+  },
+  kaito: {
+    2: {
+      charId: "kaito",
+      level: 2,
+      title: "The Heaviest Postcard Bag",
+      giftToast: "♥ Kaito 2-Heart Story! Kaito promised express coastal delivery for your next launch.",
+      beats: [
+        { speakerId: "kaito", emote: "!", cameraFocus: "kaito", text: "Phew! Pedaling up the coastal hill nearly bent my spokes today—your studio gets the thickest bundle of hand-drawn fan postcards in Kamakura!" },
+        { speakerId: "founder", emote: "♥", text: "Grab a cold barley tea, Kaito! We couldn't reach half the coast without you." },
+        { speakerId: "kaito", emote: "✨", cameraFocus: "kaito", text: "Makes every hill worth it! Here's my Express Coastal Stamp—your next launch boxes ride first class in my basket." },
+      ],
+    },
+    4: {
+      charId: "kaito",
+      level: 4,
+      title: "The Vintage Launch Bell",
+      giftToast: "♥ Kaito 4-Heart Milestone! Kaito gifted a vintage brass postman's bell for launch days.",
+      beats: [
+        { speakerId: "kaito", emote: "✨", cameraFocus: "kaito", text: "Every café from Kamakura Station to Enoshima Pier has one of your boxed cartridges propped by the register now." },
+        { speakerId: "founder", emote: "♥", text: "We really put this little cove on the map together, didn't we?" },
+        { speakerId: "kaito", emote: "♪", cameraFocus: "kaito", text: "Take my grandfather's vintage brass postman's bell—ring it right beside the shoji doors every time a new game goes gold!" },
+      ],
+    },
+  },
+  aoi: {
+    2: {
+      charId: "aoi",
+      level: 2,
+      title: "Fresh Cartridges Behind the Noren",
+      giftToast: "♥ Aoi 2-Heart Story! Aoi gifted a vintage Famicom display stand for your studio.",
+      beats: [
+        { speakerId: "aoi", emote: "♥", cameraFocus: "aoi", text: "Before you opened your workshop, my shop mostly moved dusty old clearance carts. Now after-school kids Duck straight under my noren curtain asking for YOUR new releases!" },
+        { speakerId: "founder", emote: "✨", text: "Seeing our pixel box art glowing next to your vintage CRT makes every dev day magical, Aoi." },
+        { speakerId: "aoi", emote: "♥", cameraFocus: "aoi", text: "I saved a genuine wooden display stand from my back room for your studio shelf—keep the handmade boxes coming!" },
+      ],
+    },
+    4: {
+      charId: "aoi",
+      level: 4,
+      title: "The Enoshima Shop Collector's Key",
+      giftToast: "♥ Aoi 4-Heart Milestone! Aoi gave you the Enoshima Shop Collector's Key.",
+      beats: [
+        { speakerId: "aoi", emote: "!", cameraFocus: "aoi", text: "Travelers stepped off the Enoden train this morning holding a magazine clipping—asking specifically for 'Kamakura's seaside pixel studio'!" },
+        { speakerId: "founder", emote: "♥", text: "We owe half our hometown spirit to your shop window, Aoi." },
+        { speakerId: "aoi", emote: "✨", cameraFocus: "aoi", text: "Take this little brass Collector's Key—our front spotlight window is permanently reserved for every dream your studio ships." },
+      ],
+    },
+  },
+  kenji: {
+    2: {
+      charId: "kenji",
+      level: 2,
+      title: "Why I Fell in Love With Games",
+      giftToast: "♥ Kenji 2-Heart Story! Kenji left a signed Press Pass Lanyard on your corkboard.",
+      beats: [
+        { speakerId: "kenji", emote: "…", cameraFocus: "kenji", text: "Confession from a tired critic: I play thirty bloated corporate sequels a season, and most vanish from memory by Monday." },
+        { speakerId: "founder", emote: "…", text: "Is that why you keep sneaking down to Bamboo Hill Shrine with your notebook?" },
+        { speakerId: "kenji", emote: "♥", cameraFocus: "kenji", text: "Walking past your cedar veranda reminded me why I became a games journalist in the first place. Keep this signed Press Pass on your board—you earned it." },
+      ],
+    },
+    4: {
+      charId: "kenji",
+      level: 4,
+      title: "The Famitsu Indie Gold Pen",
+      giftToast: "♥ Kenji 4-Heart Milestone! Kenji gifted his lucky Famitsu Indie Gold Pen.",
+      beats: [
+        { speakerId: "kenji", emote: "✨", cameraFocus: "kenji", text: "Off the record? Your tiny seaside studio is the single finest story in Japanese indie games this year." },
+        { speakerId: "founder", emote: "♥", text: "Your honest critiques pushed us to polish every bug and combo, Kenji." },
+        { speakerId: "kenji", emote: "♥", cameraFocus: "kenji", text: "I only ever hand this Gold Pen to studios whose craft changes the room. Trust your taste—players feel every pixel." },
+      ],
+    },
+  },
+  mei: {
+    2: {
+      charId: "mei",
+      level: 2,
+      title: "2 AM Rival Playtest Confession",
+      giftToast: "♥ Mei 2-Heart Story! Mei slapped a holographic Kitsune Pixel Sticker onto your devkit.",
+      beats: [
+        { speakerId: "mei", emote: "!", cameraFocus: "mei", text: "Okay, five-minute ceasefire! Kitsune Softworks stayed up till 2 AM dissecting your last game's pacing—and accidentally had a blast." },
+        { speakerId: "founder", emote: "♪", text: "Ha! Admitting our game feel is good—careful, Mei, your rival street cred is showing!" },
+        { speakerId: "mei", emote: "♥", cameraFocus: "mei", text: "Don't let it go to your head! Slapping a holographic Kitsune sticker on your devkit so you remember who's chasing your next high score!" },
+      ],
+    },
+    4: {
+      charId: "mei",
+      level: 4,
+      title: "Rivals on the Calendar, Neighbors by the Bay",
+      giftToast: "♥ Mei 4-Heart Milestone! Mei gifted the Kamakura Friendly Rival Banner.",
+      beats: [
+        { speakerId: "mei", emote: "♥", cameraFocus: "mei", text: "Honestly? Before you opened those shoji doors, shipping games out here felt a little lonely. Having a studio this fearless down the lane makes every launch electric." },
+        { speakerId: "founder", emote: "♥", text: "Next autumn, let's co-host an all-night Kamakura game jam right on Enoshima Pier." },
+        { speakerId: "mei", emote: "✨", cameraFocus: "mei", text: "Count Kitsune Softworks in! Hang this Friendly Rival Banner proudly—Kamakura belongs to indie games now." },
+      ],
+    },
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Ambient 2-Beat Character-to-Character World Banter Exchanges
+// ---------------------------------------------------------------------------
+export interface WorldBanterPair {
+  scene: SceneId;
+  speakerA: string;
+  speakerB: string;
+  lineA: string;
+  lineB: string;
+}
+
+export const WORLD_BANTER_EXCHANGES: WorldBanterPair[] = [
+  // Studio (Work & Lunch)
+  {
+    scene: "studio",
+    speakerA: "mira",
+    speakerB: "theo",
+    lineA: "Mina: Did that boss jump feel snappier?",
+    lineB: "Theo: Cut 3ms off the input loop—silky!",
+  },
+  {
+    scene: "studio",
+    speakerA: "mira",
+    speakerB: "creative",
+    lineA: "Mina: Sora, that sunset palette glows!",
+    lineB: "Sora: Sampled straight from Kamakura Bay!",
+  },
+  {
+    scene: "studio",
+    speakerA: "theo",
+    speakerB: "creative",
+    lineA: "Theo: Zero sprite tearing at 60fps!",
+    lineB: "Sora: Pixel-perfect nearest neighbor!",
+  },
+  {
+    scene: "studio",
+    speakerA: "haru",
+    speakerB: "ren",
+    lineA: "Haru: Fresh Uji matcha, Ren?",
+    lineB: "Ren: Right after I nail this bassline ♪",
+  },
+  {
+    scene: "studio",
+    speakerA: "haru",
+    speakerB: "kaito",
+    lineA: "Haru: Heavy fan mail bag today, Kaito?",
+    lineB: "Kaito: Packed with Kamakura postcards!",
+  },
+  // Kamakura Coastal Lane
+  {
+    scene: "town",
+    speakerA: "aoi",
+    speakerB: "mei",
+    lineA: "Aoi: Kitsune's new box art looks crisp!",
+    lineB: "Mei: Wait till you see our next boss!",
+  },
+  {
+    scene: "town",
+    speakerA: "haru",
+    speakerB: "aoi",
+    lineA: "Haru: Iced hojicha for the counter, Aoi!",
+    lineB: "Aoi: Lifesaver—afternoon rush is wild!",
+  },
+  // Bamboo Hill Shrine
+  {
+    scene: "shrine",
+    speakerA: "kenji",
+    speakerB: "ren",
+    lineA: "Kenji: Quietest spot in Kamakura…",
+    lineB: "Ren: Best place to hear bamboo wind ♪",
+  },
+  {
+    scene: "shrine",
+    speakerA: "ren",
+    speakerB: "kenji",
+    lineA: "Ren: Even the koi swim in 3/4 time!",
+    lineB: "Kenji: Ha—don't forget to make a wish.",
+  },
+  // Enoshima Expo Pier
+  {
+    scene: "expo",
+    speakerA: "mei",
+    speakerB: "kenji",
+    lineA: "Mei: Tried the pier CRT demos yet?",
+    lineB: "Kenji: Every booth's bringing pure craft!",
+  },
+  {
+    scene: "expo",
+    speakerA: "kaito",
+    speakerB: "mei",
+    lineA: "Kaito: Hot taiyaki before the demo?",
+    lineB: "Mei: Two red-bean—fuel for playtesting!",
+  },
+];
