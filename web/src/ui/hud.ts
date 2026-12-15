@@ -36,7 +36,9 @@ import {
 import { StudioModals } from "./modals";
 import {
   buildChapterScene,
+  computeStudioMotto,
   evaluatePendingChapter,
+  getActiveChapterProgress,
   loadStoryState,
   markChapterSeen,
   recordStoryFlag,
@@ -116,6 +118,7 @@ export class StudioHud {
   private topStatsEl!: HTMLElement;
   private deltasEl!: HTMLElement;
   private goalEl!: HTMLElement;
+  private chapterPillBtn!: HTMLButtonElement;
   private speedBtn!: HTMLButtonElement;
   private zoomBtn!: HTMLButtonElement;
   private moodBtn!: HTMLButtonElement;
@@ -151,7 +154,11 @@ export class StudioHud {
           <div class="hud-top-left">
             <div class="hud-pill" id="hud-stats">Loading Kamakura Studio…</div>
             <div class="hud-deltas" id="hud-deltas"></div>
-            <div class="hud-goal"><span class="hud-goal-dot"></span><span id="hud-goal-text">Opening seaside studio…</span></div>
+            <div class="hud-goal">
+              <button class="hud-chapter-pill" id="btn-story-journal" title="Open Kamakura Studio Chronicle (J)">📖 Ch. 1</button>
+              <span class="hud-goal-dot"></span>
+              <span id="hud-goal-text">Opening seaside studio…</span>
+            </div>
           </div>
           <div class="hud-top-right">
             <button class="hud-btn" id="btn-speed" title="Clock speed (Pause / 1× / 2×)">1×</button>
@@ -189,6 +196,7 @@ export class StudioHud {
     this.topStatsEl = this.root.querySelector("#hud-stats")!;
     this.deltasEl = this.root.querySelector("#hud-deltas")!;
     this.goalEl = this.root.querySelector("#hud-goal-text")!;
+    this.chapterPillBtn = this.root.querySelector("#btn-story-journal")!;
     this.speedBtn = this.root.querySelector("#btn-speed")!;
     this.zoomBtn = this.root.querySelector("#btn-zoom")!;
     this.moodBtn = this.root.querySelector("#btn-mood")!;
@@ -244,6 +252,10 @@ export class StudioHud {
       this.openWorldMap();
     });
 
+    this.chapterPillBtn.addEventListener("click", () => {
+      this.openStoryJournal();
+    });
+
     this.tickerEl.addEventListener("click", () => {
       this.app.audio.playUiClick();
       this.openDrawer("projects");
@@ -286,6 +298,8 @@ export class StudioHud {
         this.togglePhotoMode(!this.photoMode);
       } else if (k === "m") {
         this.openWorldMap();
+      } else if (k === "j") {
+        this.openStoryJournal();
       } else if (k === "1") {
         this.openDrawer("projects");
       } else if (k === "2") {
@@ -768,6 +782,17 @@ export class StudioHud {
     this.toast(`Arrived at ${names[scene]}.`);
   }
 
+  openStoryJournal(): void {
+    if (!this.state) return;
+    this.toggleDrawer(false);
+    const ctx = this.getStoryRuntimeContext();
+    this.modals.showStoryJournal(
+      ctx,
+      (ch) => void this.playChapterCutscene(ch, true),
+      (charId, level, title, beats) => this.replayHeartCutscene(charId, level, title, beats),
+    );
+  }
+
   openWorldMap(): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const hiredIds = (this.state?.employees ?? []).map((e: any) => e.id);
@@ -942,11 +967,16 @@ export class StudioHud {
     const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
     const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
 
-    let goal = "Explore the veranda, chat with neighbors, or open Studio to plan your next game!";
+    const storyState = loadStoryState();
+    const chapProg = getActiveChapterProgress(this.getStoryRuntimeContext(), storyState);
+    this.chapterPillBtn.textContent = `📖 Ch. ${chapProg.chapter}`;
+    this.chapterPillBtn.title = `${chapProg.title} — Click to open Kamakura Studio Chronicle (J)`;
+
+    let goal = `${chapProg.shortGoal} · Explore the veranda or open Studio!`;
     if (hiredIds.length === 0) {
-      goal = "Open Studio → Team to recruit Mina, your first game designer!";
+      goal = "Open Studio → Team to recruit Mina & save the cedar pier!";
     } else if (!dev && history.length === 0) {
-      goal = "Click the Dev Desks or Studio → Projects to pitch & start your first indie game!";
+      goal = "Pitch & start Game #1 in Projects to win Haru & Aoi's blessing!";
     } else if (dev?.ready) {
       goal = bugsRem > 0
         ? `"${displayProductName(dev)}" is ready (${bugsRem} bugs left)—squash bugs or Ship Release!`
@@ -956,7 +986,7 @@ export class StudioHud {
     } else if (ownedUpgrades === 0 && (tycoon?.upgrades ?? []).some((u: any) => u.affordable)) {
       goal = "You can afford a Studio Upgrade! Open Studio → Studio to adopt Mikan the studio cat!";
     } else if (this.app.getTier() === 1) {
-      goal = `Shipped ${history.length} game${history.length === 1 ? "" : "s"}! Hire teammates, upgrade desks & expand to the Two-Tier Ocean Loft!`;
+      goal = `${chapProg.shortGoal} (${history.length} shipped)`;
     }
     this.goalEl.textContent = goal;
   }
@@ -1987,6 +2017,24 @@ export class StudioHud {
   private renderBoardTab(body: HTMLElement, tycoon: any): void {
     const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
     // 1. Season Calendar, Trends & Events
+    // 0. Kamakura Studio Chronicle / Story Journal Card
+    const stStory = loadStoryState();
+    const chapInfo = getActiveChapterProgress(this.getStoryRuntimeContext(), stStory);
+    const storyCard = document.createElement("div");
+    storyCard.className = "card";
+    storyCard.innerHTML = `
+      <div class="card-title"><span>📖 Kamakura Studio Chronicle</span><span class="badge story-chapter-badge">Ch. ${chapInfo.chapter} / 5</span></div>
+      <div class="card-sub"><strong>${chapInfo.title}:</strong> ${chapInfo.shortGoal}</div>
+      <div class="card-sub" style="font-style:italic">${computeStudioMotto(stStory.storyFlags)}</div>
+    `;
+    const journalBtn = document.createElement("button");
+    journalBtn.className = "action-btn amber";
+    journalBtn.id = "btn-open-story-journal";
+    journalBtn.textContent = `📖 Open Story Journal (${stStory.seenChapters.length}/5 Chapters · ${stStory.decisions.length} Choices)`;
+    journalBtn.addEventListener("click", () => this.openStoryJournal());
+    storyCard.appendChild(journalBtn);
+    body.appendChild(storyCard);
+
     const cal = tycoon.calendar;
     if (cal) {
       const favNames = (cal.favoredTopics ?? []).map((t: any) => topicName(t.id, t.name)).join(", ");

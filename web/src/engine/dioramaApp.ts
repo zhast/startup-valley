@@ -6,6 +6,7 @@ import { loadDiorama, type LoadedDiorama } from "./dioramaLoader";
 import { clampToWalkable, findWalkPath } from "./isoNav";
 import { computeWindGust } from "./livingWorldFilter";
 import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
+import { WORLD_BANTER_EXCHANGES } from "../ui/storyEngine";
 import type { DioramaManifest, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
 export const VIRTUAL_W = 640;
@@ -22,6 +23,17 @@ export interface DioramaCallbacks {
   onSparkClick?: () => void;
   onBugSwat?: () => void;
   onVisitorClick?: (visitorId: string) => void;
+  onPortalTravel?: (targetScene: SceneId) => void;
+}
+
+interface WalkOffPortal {
+  id: string;
+  targetScene: SceneId;
+  label: string;
+  promptX: number;
+  promptY: number;
+  check: (x: number, y: number) => boolean;
+  autoEdge: (x: number, y: number) => boolean;
 }
 
 export function moodForMinute(minuteOfDay: number): LightingMood {
@@ -91,6 +103,13 @@ export class DioramaApp {
   private worldAnimTime = 0;
   private windGust = 0.25;
   private charactersPaused = false;
+  private banterTimer = 11;
+  private banterIdx = 0;
+  private pendingBanterReply: { actorId: string; line: string; fromX: number; fromY: number; delay: number } | null = null;
+  private activePortal: WalkOffPortal | null = null;
+  private portalPromptNode: Container | null = null;
+  private portalHoldSec = 0;
+  private portalCooldownSec = 0;
 
   private callbacks: DioramaCallbacks;
 
@@ -167,12 +186,19 @@ export class DioramaApp {
     this.cameraRoot.sortableChildren = false;
     this.app.stage.addChild(this.cameraRoot);
 
-    // Keyboard WASD + Z zoom toggle + Space pause/resume
+    // Keyboard WASD + Z zoom toggle + E walk-off portal interact
     window.addEventListener("keydown", (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
       if (k === "z") this.toggleZoom();
+      if (k === "e" && this.activePortal && !this.modalPaused && this.portalCooldownSec <= 0) {
+        const target = this.activePortal.targetScene;
+        this.clearPortalPrompt();
+        this.portalCooldownSec = 1.6;
+        this.audio.playUiClick();
+        this.callbacks.onPortalTravel?.(target);
+      }
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.key.toLowerCase());
@@ -223,6 +249,10 @@ export class DioramaApp {
     this.worldLayer.removeChildren();
     this.barkLayer.removeChildren();
     this.clearInteractiveSpark();
+    this.clearPortalPrompt();
+    this.pendingBanterReply = null;
+    this.banterTimer = 10;
+    this.portalCooldownSec = 1.4;
     this.employees.clear();
     this.npcs.clear();
     this.visitor = null;
@@ -796,6 +826,174 @@ export class DioramaApp {
     return npc ? npc.triggerBark(customLine) : "";
   }
 
+  /**
+   * Fires a charming 2-beat ambient banter exchange between two characters present in the active scene.
+   * Pass `immediateReply = true` when testing or capturing both floating bubbles simultaneously.
+   */
+  triggerWorldBanterNow(immediateReply = false): { speakerA: string; speakerB: string; lineA: string; lineB: string } | null {
+    const findActor = (id: string) => this.employees.get(id) ?? this.npcs.get(id) ?? null;
+    const candidates = WORLD_BANTER_EXCHANGES.filter(
+      (ex) => ex.scene === this.currentScene && findActor(ex.speakerA) && findActor(ex.speakerB),
+    );
+    if (candidates.length === 0) return null;
+
+    const ex = candidates[this.banterIdx++ % candidates.length];
+    const actorA = findActor(ex.speakerA)!;
+    const actorB = findActor(ex.speakerB)!;
+
+    actorA.faceToward(actorB.x, actorB.y);
+    actorA.triggerBark(ex.lineA);
+    this.audio.playBlip(360);
+
+    if (immediateReply) {
+      actorB.faceToward(actorA.x, actorA.y);
+      actorB.triggerBark(ex.lineB);
+      this.pendingBanterReply = null;
+    } else {
+      this.pendingBanterReply = {
+        actorId: ex.speakerB,
+        line: ex.lineB,
+        fromX: actorA.x,
+        fromY: actorA.y,
+        delay: 2.1,
+      };
+    }
+    return { speakerA: ex.speakerA, speakerB: ex.speakerB, lineA: ex.lineA, lineB: ex.lineB };
+  }
+
+  private getScenePortals(): WalkOffPortal[] {
+    if (this.currentScene === "studio") {
+      if (this.studioTier === 2) {
+        return [
+          {
+            id: "loft-to-town",
+            targetScene: "town",
+            label: "→ Walk to Kamakura Coastal Lane",
+            promptX: 176,
+            promptY: 262,
+            check: (x, y) => x >= 122 && x <= 232 && y >= 274,
+            autoEdge: (x, y) => x >= 128 && x <= 228 && y >= 294,
+          },
+        ];
+      }
+      return [
+        {
+          id: "studio-to-town",
+          targetScene: "town",
+          label: "→ Walk to Kamakura Coastal Lane",
+          promptX: 546,
+          promptY: 222,
+          check: (x, y) => x >= 588 && y >= 210 && y <= 306,
+          autoEdge: (x, y) => x >= 610 && y >= 210 && y <= 306,
+        },
+      ];
+    }
+    if (this.currentScene === "town") {
+      return [
+        {
+          id: "town-to-studio",
+          targetScene: "studio",
+          label: "→ Return to Seaside Studio",
+          promptX: 552,
+          promptY: 274,
+          check: (x, y) => x >= 592 && y >= 225 && y <= 354,
+          autoEdge: (x, y) => x >= 616 && y >= 225 && y <= 354,
+        },
+        {
+          id: "town-to-shrine",
+          targetScene: "shrine",
+          label: "→ Walk to Bamboo Hill Shrine",
+          promptX: 468,
+          promptY: 164,
+          check: (x, y) => x >= 440 && x <= 520 && y <= 190,
+          autoEdge: (x, y) => x >= 445 && x <= 515 && y <= 180,
+        },
+      ];
+    }
+    if (this.currentScene === "shrine") {
+      return [
+        {
+          id: "shrine-to-town",
+          targetScene: "town",
+          label: "→ Walk to Kamakura Coastal Lane",
+          promptX: 256,
+          promptY: 254,
+          check: (x, y) => x >= 192 && x <= 310 && y >= 266,
+          autoEdge: (x, y) => x >= 196 && x <= 304 && y >= 286,
+        },
+      ];
+    }
+    return [
+      {
+        id: "expo-to-town",
+        targetScene: "town",
+        label: "→ Return to Kamakura Coastal Lane",
+        promptX: 542,
+        promptY: 256,
+        check: (x, y) => x >= 586 && y >= 226 && y <= 332,
+        autoEdge: (x, y) => x >= 608 && y >= 226 && y <= 332,
+      },
+    ];
+  }
+
+  private clearPortalPrompt(): void {
+    if (this.portalPromptNode) {
+      this.interactiveFxLayer.removeChild(this.portalPromptNode);
+      this.portalPromptNode.destroy({ children: true });
+      this.portalPromptNode = null;
+    }
+    this.activePortal = null;
+    this.portalHoldSec = 0;
+  }
+
+  private showPortalPrompt(portal: WalkOffPortal): void {
+    if (this.activePortal?.id === portal.id && this.portalPromptNode) return;
+    this.clearPortalPrompt();
+    this.activePortal = portal;
+
+    const node = new Container();
+    node.x = Math.round(portal.promptX);
+    node.y = Math.round(portal.promptY);
+    const txt = new Text({
+      text: `${portal.label} [E]`,
+      style: new TextStyle({
+        fontFamily: '"Courier New", monospace',
+        fontSize: 7,
+        fontWeight: "bold",
+        fill: 0xfff8eb,
+      }),
+    });
+    txt.resolution = 2;
+    const w = Math.ceil(txt.width) + 12;
+    const clampedX = Math.max(w / 2 + 8, Math.min(VIRTUAL_W - w / 2 - 8, node.x));
+    node.x = Math.round(clampedX);
+    const bg = new Graphics();
+    bg.roundRect(-w / 2, -13, w, 13, 3)
+      .fill({ color: 0x264b48, alpha: 0.96 })
+      .stroke({ color: 0xf0c26b, width: 1 });
+    bg.poly([-2, 0, 2, 0, 0, 3]).fill({ color: 0xf0c26b });
+    txt.x = Math.round(-txt.width / 2);
+    txt.y = -11;
+    node.addChild(bg, txt);
+    node.eventMode = "static";
+    node.cursor = "pointer";
+    node.hitArea = new Rectangle(-w / 2 - 4, -17, w + 8, 22);
+    node.on("pointerdown", (ev) => {
+      ev.stopPropagation();
+      const target = portal.targetScene;
+      this.clearPortalPrompt();
+      this.portalCooldownSec = 1.6;
+      this.audio.playUiClick();
+      this.callbacks.onPortalTravel?.(target);
+    });
+    this.interactiveFxLayer.addChild(node);
+    this.portalPromptNode = node;
+  }
+
+  getActivePortalLabel(): string | null {
+    return this.activePortal?.label ?? null;
+  }
+
   getTier(): 1 | 2 {
     return this.studioTier;
   }
@@ -885,6 +1083,53 @@ export class DioramaApp {
       if (this.sparkTimer >= 8.5) {
         this.sparkTimer = 0;
         this.spawnInteractiveMoment(this.activeBugsCount > 0 ? "bug" : "spark");
+      }
+    }
+
+    // 2d. Ambient 2-Beat Character-to-Character World Banter (~18-24s while unpaused)
+    if (!this.modalPaused && !this.charactersPaused && this.clockSpeed > 0) {
+      if (this.pendingBanterReply) {
+        this.pendingBanterReply.delay -= dt;
+        if (this.pendingBanterReply.delay <= 0) {
+          const rep = this.pendingBanterReply;
+          this.pendingBanterReply = null;
+          const actorB = this.employees.get(rep.actorId) ?? this.npcs.get(rep.actorId);
+          if (actorB) {
+            actorB.faceToward(rep.fromX, rep.fromY);
+            actorB.triggerBark(rep.line);
+            this.audio.playBlip(410);
+          }
+        }
+      } else {
+        this.banterTimer += dt;
+        if (this.banterTimer >= 20.0) {
+          this.banterTimer = 0;
+          this.triggerWorldBanterNow(false);
+        }
+      }
+    }
+
+    // 2e. Seamless Walk-Off Scene Portals
+    if (this.portalCooldownSec > 0) this.portalCooldownSec = Math.max(0, this.portalCooldownSec - dt);
+    if (!this.modalPaused && this.portalCooldownSec <= 0) {
+      const portals = this.getScenePortals();
+      const hit = portals.find((p) => p.check(this.founder!.x, this.founder!.y)) ?? null;
+      if (hit) {
+        this.showPortalPrompt(hit);
+        if (hit.autoEdge(this.founder.x, this.founder.y) && !this.charactersPaused) {
+          this.portalHoldSec += dt;
+          if (this.portalHoldSec >= 0.45) {
+            const target = hit.targetScene;
+            this.clearPortalPrompt();
+            this.portalCooldownSec = 1.6;
+            this.audio.playUiClick();
+            this.callbacks.onPortalTravel?.(target);
+          }
+        } else {
+          this.portalHoldSec = 0;
+        }
+      } else if (this.activePortal) {
+        this.clearPortalPrompt();
       }
     }
 

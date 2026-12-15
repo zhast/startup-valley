@@ -9,6 +9,8 @@ import {
   eventDisplay,
   generateCozyStudioName,
   getSavedEmaWish,
+  getFriendship,
+  getUnlockedHeartScenes,
   getUnlockedKeepsakes,
   localizeReviewers,
   rivalName,
@@ -22,6 +24,15 @@ import {
   typeName,
   type MorningMailItem,
 } from "./japaneseTheme";
+import {
+  CHAPTER_CATALOG,
+  computeStudioMotto,
+  getActiveChapterProgress,
+  loadStoryState,
+  type ChapterNum,
+  type CutsceneBeat,
+  type StoryRuntimeContext,
+} from "./storyEngine";
 
 function fmtMoney(cents: number): string {
   const dollars = Math.round((cents || 0) / 100);
@@ -793,6 +804,160 @@ export class StudioModals {
         const title = btn.dataset.title || "Indie Demo";
         this.close();
         onDemoGame(title);
+      });
+    });
+  }
+
+  /**
+   * Kamakura Studio Chronicle / Story Journal Modal:
+   * Displays active Chapter (1-5), custom Studio Motto, Key Story Decisions,
+   * Kamakura friendship progress, Year 1 Scrapbook Keepsake, and Replay Cutscene controls!
+   */
+  showStoryJournal(
+    ctx: StoryRuntimeContext,
+    onReplayChapter: (chapter: ChapterNum) => void,
+    onReplayHeart: (charId: string, level: 2 | 4, title: string, beats: CutsceneBeat[]) => void,
+  ): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const storyState = loadStoryState();
+    const active = getActiveChapterProgress(ctx, storyState);
+    const motto = computeStudioMotto(storyState.storyFlags);
+    const seenSet = new Set(storyState.seenChapters);
+    const unlockedHearts = getUnlockedHeartScenes();
+
+    const chaptersHtml = CHAPTER_CATALOG.map((ch) => {
+      const seen = seenSet.has(ch.chapter);
+      const isCurrent = ch.chapter === active.chapter;
+      const badge = seen
+        ? `<span class="badge great">✓ Experienced</span>`
+        : isCurrent
+        ? `<span class="badge amber">★ Active Chapter</span>`
+        : `<span class="badge">🔒 Upcoming</span>`;
+      return `
+        <div class="journal-chapter-card ${seen ? "seen" : isCurrent ? "current" : "locked"}">
+          <div class="card-title">
+            <span>Ch. ${ch.chapter} · ${ch.title}</span>
+            ${badge}
+          </div>
+          <div class="card-sub">${ch.subtitle}</div>
+          <div class="journal-chapter-foot">
+            <span class="journal-hint">${seen ? "Unlocked in Chronicle" : `Milestone: ${ch.milestoneHint}`}</span>
+            ${
+              seen
+                ? `<button class="action-btn compact amber btn-replay-chapter" data-chapter="${ch.chapter}">▶ Replay Cutscene</button>`
+                : ""
+            }
+          </div>
+        </div>
+      `;
+    }).join("");
+
+    const decisionsHtml =
+      storyState.decisions.length === 0
+        ? `<div class="card-sub">Your defining studio decisions from Chapters 2 & 4 and afternoon veranda visitors will be inked here!</div>`
+        : storyState.decisions
+            .map(
+              (d) => `
+              <div class="journal-decision-row">
+                <div class="journal-decision-top">
+                  <strong>${d.label}</strong>
+                  <span class="badge">Day ${d.day}</span>
+                </div>
+                <div class="card-sub" style="margin:2px 0 0">${d.summary}</div>
+              </div>
+            `,
+            )
+            .join("");
+
+    const friendIds = ["mira", "theo", "creative", "haru", "ren", "kaito", "aoi", "kenji", "mei"];
+    const friendsHtml = friendIds
+      .map((id) => {
+        const rec = getFriendship(id);
+        const heartsStr = "♥".repeat(rec.hearts) + "♡".repeat(Math.max(0, 5 - rec.hearts));
+        const replays = unlockedHearts.filter((h) => h.charId === id);
+        return `
+          <div class="journal-friend-card">
+            <img src="${staffPortrait(id)}" alt="${staffName(id)}" />
+            <div class="journal-friend-info">
+              <div class="journal-friend-name">${staffName(id)}</div>
+              <div class="hearts-row" style="font-size:11px">${heartsStr}</div>
+              ${
+                replays.length > 0
+                  ? `<div class="journal-heart-replays">${replays
+                      .map(
+                        (r) =>
+                          `<button class="action-btn compact soft btn-replay-heart" data-char="${r.charId}" data-level="${r.level}">▶ ${r.level}♥ Scene</button>`,
+                      )
+                      .join("")}</div>`
+                  : ""
+              }
+            </div>
+          </div>
+        `;
+      })
+      .join("");
+
+    this.overlay.innerHTML = `
+      <div class="modal-card wide" id="story-journal-modal">
+        <div class="modal-header">
+          <div>
+            <h3>📖 ${ctx.studioName} — Kamakura Studio Chronicle</h3>
+            <div style="font-size:11.5px;opacity:0.9;margin-top:2px">
+              ${active.title} · <em>${motto}</em>
+            </div>
+          </div>
+          <button class="drawer-close" id="btn-journal-close" aria-label="Close">×</button>
+        </div>
+        <div class="modal-body" style="max-height:74vh;overflow-y:auto">
+          ${
+            storyState.scrapbookUnlocked
+              ? `<div class="journal-scrapbook-banner">🏆 <strong>Kamakura Year 1 Scrapbook Keepsake Unlocked!</strong> Signed by all 10 friends under the swaying lanterns of Enoshima Pier.</div>`
+              : `<div class="card-sub" style="margin-bottom:4px"><strong>Next Narrative Milestone:</strong> ${active.shortGoal}</div>`
+          }
+
+          <div class="section-label">5-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / 5 Chapters)</div>
+          <div class="journal-chapters-list">${chaptersHtml}</div>
+
+          <div class="section-label">Key Story Decisions (${storyState.decisions.length})</div>
+          <div class="journal-decisions-list">${decisionsHtml}</div>
+
+          <div class="section-label">Kamakura Friendships & Heart Cutscenes (${unlockedHearts.length} Unlocked)</div>
+          <div class="journal-friends-grid">${friendsHtml}</div>
+
+          <button class="action-btn" id="btn-journal-done">Back to Kamakura</button>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+
+    const closeModal = () => {
+      this.audio.playUiClick();
+      this.close();
+    };
+    this.overlay.querySelector("#btn-journal-close")!.addEventListener("click", closeModal);
+    this.overlay.querySelector("#btn-journal-done")!.addEventListener("click", closeModal);
+
+    this.overlay.querySelectorAll<HTMLButtonElement>(".btn-replay-chapter").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const ch = Number(btn.dataset.chapter) as ChapterNum;
+        this.close();
+        onReplayChapter(ch);
+      });
+    });
+
+    this.overlay.querySelectorAll<HTMLButtonElement>(".btn-replay-heart").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const charId = btn.dataset.char || "";
+        const lvl = Number(btn.dataset.level) as 2 | 4;
+        const found = unlockedHearts.find((h) => h.charId === charId && h.level === lvl);
+        if (found) {
+          this.close();
+          onReplayHeart(found.charId, found.level, found.title, found.richBeats);
+        }
       });
     });
   }
