@@ -1,9 +1,14 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Text, TextStyle, Texture } from "pixi.js";
+import { LivingWorldFilter } from "./livingWorldFilter";
 import type { DioramaManifest, StationSpec, UpgradeSpec } from "./types";
+
+const ANIMATED_OCCLUDER_RE = /(bamboo|maple|pine|tree|foliage|coffee|stall|banner|noren|lantern)/i;
 
 export interface LoadedDiorama {
   manifest: DioramaManifest;
   baseSprite: Sprite;
+  maskSprite: Sprite | null;
+  livingFilter: LivingWorldFilter | null;
   occluderSprites: Sprite[];
   upgradeSprites: Map<string, Sprite>;
   stationPins: Container;
@@ -46,7 +51,26 @@ export async function loadDiorama(
   baseSprite.eventMode = "static";
   baseSprite.cursor = "default";
 
-  // Foreground occluders are strictly non-interactive so characters & props behind railings remain clickable
+  // Load 640x360 pixel-exact animation mask (R=foliage/cloth, G=water/foam, B=boats/lanterns)
+  let maskSprite: Sprite | null = null;
+  let livingFilter: LivingWorldFilter | null = null;
+  try {
+    const maskTex = await Assets.load<Texture>(`${baseUrl}/anim_mask.png`);
+    maskTex.source.scaleMode = "nearest";
+    maskSprite = new Sprite(maskTex);
+    maskSprite.x = 0;
+    maskSprite.y = 0;
+    maskSprite.zIndex = -1001;
+    maskSprite.renderable = false;
+    maskSprite.eventMode = "none";
+    livingFilter = new LivingWorldFilter(maskSprite, manifest.width, manifest.height);
+    baseSprite.filters = [livingFilter];
+  } catch {
+    // Graceful fallback if a diorama has no anim_mask.png
+  }
+
+  // Foreground occluders are strictly non-interactive so characters & props behind railings remain clickable.
+  // Foliage/cloth occluders share the exact LivingWorldFilter instance for 100% seam-free world-UV lockstep!
   const occluderSprites = await Promise.all(
     manifest.occluders.map(async (occ) => {
       const tex = await Assets.load<Texture>(`${baseUrl}/${occ.file}`);
@@ -57,6 +81,9 @@ export async function loadDiorama(
       sp.zIndex = occ.zY;
       sp.roundPixels = true;
       sp.eventMode = "none";
+      if (livingFilter && ANIMATED_OCCLUDER_RE.test(occ.id)) {
+        sp.filters = [livingFilter];
+      }
       return sp;
     }),
   );
@@ -183,5 +210,5 @@ export async function loadDiorama(
     stationPins.addChild(pin);
   }
 
-  return { manifest, baseSprite, occluderSprites, upgradeSprites, stationPins, catHitbox };
+  return { manifest, baseSprite, maskSprite, livingFilter, occluderSprites, upgradeSprites, stationPins, catHitbox };
 }

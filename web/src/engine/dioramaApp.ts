@@ -4,6 +4,7 @@ import { StudioAudio } from "./audio";
 import { CharacterActor } from "./characterActor";
 import { loadDiorama, type LoadedDiorama } from "./dioramaLoader";
 import { clampToWalkable, findWalkPath } from "./isoNav";
+import { computeWindGust } from "./livingWorldFilter";
 import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
 import type { DioramaManifest, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
@@ -87,6 +88,9 @@ export class DioramaApp {
   private lastReportedMinute = -1;
   private endDayNotified = false;
   private modalPaused = false;
+  private worldAnimTime = 0;
+  private windGust = 0.25;
+  private charactersPaused = false;
 
   private callbacks: DioramaCallbacks;
 
@@ -250,6 +254,7 @@ export class DioramaApp {
       this.founder.setPath(path);
     });
 
+    if (loaded.maskSprite) this.worldLayer.addChild(loaded.maskSprite);
     this.worldLayer.addChild(loaded.baseSprite);
     for (const occ of loaded.occluderSprites) this.worldLayer.addChild(occ);
     for (const up of loaded.upgradeSprites.values()) this.worldLayer.addChild(up);
@@ -500,6 +505,14 @@ export class DioramaApp {
 
   setModalPaused(paused: boolean): void {
     this.modalPaused = paused;
+  }
+
+  setCharactersPaused(paused: boolean): void {
+    this.charactersPaused = paused;
+  }
+
+  getWindGust(): number {
+    return this.windGust;
   }
 
   setSeasonAndWeather(season: SeasonId, weather: WeatherKind): void {
@@ -783,26 +796,28 @@ export class DioramaApp {
       }
     }
 
-    // 2. Founder keyboard movement
-    if (!this.modalPaused) {
-      let dx = 0;
-      let dy = 0;
-      if (this.keys.has("w") || this.keys.has("arrowup")) dy -= 1;
-      if (this.keys.has("s") || this.keys.has("arrowdown")) dy += 1;
-      if (this.keys.has("a") || this.keys.has("arrowleft")) dx -= 1;
-      if (this.keys.has("d") || this.keys.has("arrowright")) dx += 1;
-      if (dx !== 0 || dy !== 0) {
-        this.panOffsetX *= 0.85;
-        this.panOffsetY *= 0.85;
-        this.founder.moveDirect(dx, dy, dt, (nx, ny) => clampToWalkable(nx, ny, this.loaded!.manifest.walkablePolygons));
-      } else {
-        this.founder.update(dt);
+    // 2. Founder keyboard movement & character updates
+    if (!this.charactersPaused) {
+      if (!this.modalPaused) {
+        let dx = 0;
+        let dy = 0;
+        if (this.keys.has("w") || this.keys.has("arrowup")) dy -= 1;
+        if (this.keys.has("s") || this.keys.has("arrowdown")) dy += 1;
+        if (this.keys.has("a") || this.keys.has("arrowleft")) dx -= 1;
+        if (this.keys.has("d") || this.keys.has("arrowright")) dx += 1;
+        if (dx !== 0 || dy !== 0) {
+          this.panOffsetX *= 0.85;
+          this.panOffsetY *= 0.85;
+          this.founder.moveDirect(dx, dy, dt, (nx, ny) => clampToWalkable(nx, ny, this.loaded!.manifest.walkablePolygons));
+        } else {
+          this.founder.update(dt);
+        }
       }
-    }
 
-    for (const emp of this.employees.values()) emp.update(dt);
-    for (const npc of this.npcs.values()) npc.update(dt);
-    if (this.visitor) this.visitor.update(dt);
+      for (const emp of this.employees.values()) emp.update(dt);
+      for (const npc of this.npcs.values()) npc.update(dt);
+      if (this.visitor) this.visitor.update(dt);
+    }
 
     // 2b. 15:00 Afternoon Veranda Visitor Drop-In (Day 2+ in Studio)
     if (
@@ -868,6 +883,11 @@ export class DioramaApp {
         }
       }
     }
+
+    // 3b. Living coastal world GLSL shader (pixel-quantized wind sway, surf crawl, boat bob, lantern swing)
+    this.worldAnimTime += dt;
+    this.windGust = computeWindGust(this.worldAnimTime, this.ambient.getWeather());
+    this.loaded.livingFilter?.setAnimationState(this.worldAnimTime, this.windGust, this.ambient.getWeather());
 
     this.ambient.update(dt);
     this.bubbles.update(dt);
