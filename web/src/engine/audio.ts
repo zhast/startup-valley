@@ -377,4 +377,25 @@ export class StudioAudio {
     this.softTone(1200, now, 0.03, 0.08, "square");
     this.softTone(680, now + 0.035, 0.04, 0.06, "triangle");
   }
+
+  /** Cozy harbor firework launch pop + sparkling pentatonic crackle for Chapter 5 Festival Finale! */
+  playFireworkPop(): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    this.softTone(145, now, 0.14, 0.08, "triangle");
+    this.softTone(92, now + 0.02, 0.16, 0.06, "sine");
+    const sparkles = [1046.5, 1318.5, 1568.0, 1760.0];
+    sparkles.forEach((f, idx) => {
+      this.softTone(f + (Math.random() - 0.5) * 60, now + 0.05 + idx * 0.045, 0.12, 0.035, "sine");
+    });
+  }
+
+  /** Ascending pixel pop for desk bug-swat mini-juice! */
+  playBugSplat(comboIndex = 0): void {
+    if (this.muted || !this.ctx || !this.masterGain) return;
+    const now = this.ctx.currentTime;
+    const base = 440 * Math.pow(1.18, Math.min(4, comboIndex));
+    this.softTone(base, now, 0.065, 0.085, "square");
+    this.softTone(base * 1.45, now + 0.04, 0.10, 0.07, "triangle");
+  }
 }

@@ -40,6 +40,8 @@ export class CharacterActor {
   private arrivalWorking = false;
   private arrivalSeated = false;
   private barkHalfWidth = 32;
+  private barkOffsetX = 0;
+  private barkOffsetY = 0;
   private path: Point2[] = [];
   private speed = 56;
   private animTime = 0;
@@ -145,8 +147,8 @@ export class CharacterActor {
     this.root.y = Math.round(y);
     this.root.zIndex = Math.round(y);
     const pad = this.barkHalfWidth + 6;
-    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, x)));
-    this.barkBox.y = Math.round(Math.max(24, y - 44));
+    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, x + this.barkOffsetX)));
+    this.barkBox.y = Math.round(Math.max(28, y - 50 + this.barkOffsetY));
   }
 
   setPath(points: Point2[], arrivalFacing?: Facing4, arrivalWorking = false, arrivalSeated = false): void {
@@ -198,27 +200,46 @@ export class CharacterActor {
     this.cuePin.visible = true;
   }
 
-  triggerBark(customLine?: string): string {
-    const line = customLine ?? (this.barks.length ? this.barks[this.barkIdx++ % this.barks.length] : `${this.name}: Cozy day at the seaside studio!`);
+  triggerBark(customLine?: string, offsetX = 0, offsetY = 0): string {
+    const raw = customLine ?? (this.barks.length ? this.barks[this.barkIdx++ % this.barks.length] : `${this.name}: Cozy day at the seaside studio!`);
+    // Wrap long barks cleanly into at most 2 crisp lines so bubbles stay compact at 800x720 & 390x844
+    let line = raw;
+    if (raw.length > 28) {
+      const splitIdx = raw.lastIndexOf(" ", 26);
+      if (splitIdx > 10) {
+        line = `${raw.slice(0, splitIdx)}\n${raw.slice(splitIdx + 1, splitIdx + 29)}`;
+      }
+    }
+    this.barkOffsetX = offsetX;
+    this.barkOffsetY = offsetY;
     this.barkBox.removeChildren();
-    const txt = new Text({ text: line, style: BARK_STYLE });
+    const txt = new Text({
+      text: line,
+      style: new TextStyle({
+        fontFamily: '"Courier New", monospace',
+        fontSize: 7,
+        fontWeight: "bold",
+        fill: 0x261a12,
+        lineHeight: 9,
+      }),
+    });
     txt.resolution = 2;
-    const w = Math.ceil(txt.width) + 12;
+    const w = Math.min(154, Math.ceil(txt.width) + 12);
     this.barkHalfWidth = Math.ceil(w / 2);
-    const h = 13;
+    const h = Math.ceil(txt.height) + 6;
     const bg = new Graphics();
     bg.roundRect(-w / 2, -h, w, h, 3).fill({ color: 0xfff8eb, alpha: 0.96 }).stroke({ color: 0x4a2f1d, width: 1 });
     bg.poly([-2, 0, 2, 0, 0, 3]).fill({ color: 0x4a2f1d });
     txt.x = Math.round(-txt.width / 2);
-    txt.y = -h + 2;
+    txt.y = -h + 3;
     this.barkBox.addChild(bg, txt);
     this.barkBox.visible = true;
     const pad = this.barkHalfWidth + 6;
-    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, this.x)));
-    this.barkBox.y = Math.round(Math.max(24, this.y - 44));
-    this.barkTimer = 3.8;
+    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, this.x + this.barkOffsetX)));
+    this.barkBox.y = Math.round(Math.max(28, this.y - 50 + this.barkOffsetY));
+    this.barkTimer = 4.0;
     this.facing = "SE";
-    return line;
+    return raw;
   }
 
   faceToward(tx: number, ty: number): void {

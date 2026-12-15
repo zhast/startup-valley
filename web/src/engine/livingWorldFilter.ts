@@ -81,12 +81,20 @@ void main(void) {
             dispPx.y += floor(crawl * 0.80 + 0.5);
             shimmer += 0.085 * smoothstep(0.42, 0.96, crawl);
         } else {
-            // Open turquoise coastal water & Bamboo Hill koi pond ripples + shimmer bands
-            float wave = sin(uTime * 1.95 + virtPx.y * 0.24 + virtPx.x * 0.032);
+            // Open turquoise coastal water & Bamboo Hill koi pond: organic dual-frequency wave shimmer (zero banding!)
+            float jitter = sin(virtPx.x * 0.047 + virtPx.y * 0.039) * 2.4 + cos(virtPx.x * 0.083 - virtPx.y * 0.051) * 1.5;
+            float waveA = sin(uTime * 1.72 + virtPx.y * 0.19 + virtPx.x * 0.041 + jitter * 0.45);
+            float waveB = sin(uTime * 1.18 - virtPx.y * 0.13 + virtPx.x * 0.073 - jitter * 0.35);
+            float wave = waveA * 0.62 + waveB * 0.38;
             dispPx.x += floor(wave * 1.05 + 0.5);
-            float band = sin(virtPx.y * 0.36 - uTime * 1.60 + sin(virtPx.x * 0.055 + uTime * 0.75) * 2.1);
-            float sparkle = step(0.84, band) * step(0.18, fract((virtPx.x + floor(uTime * 5.0)) * 0.125));
-            shimmer += sparkle * 0.075;
+
+            // Broken organic sunlit sparkle pockets (dual-frequency interference + pixel hash)
+            float swell1 = sin(virtPx.y * 0.22 + virtPx.x * 0.065 - uTime * 1.38 + jitter);
+            float swell2 = sin(virtPx.y * 0.31 - virtPx.x * 0.089 + uTime * 0.96 - jitter * 0.7);
+            float interference = swell1 * 0.55 + swell2 * 0.45;
+            float cellHash = fract(sin(dot(floor(virtPx / vec2(3.0, 2.0)), vec2(12.9898, 78.233))) * 43758.5453);
+            float sparkle = step(0.76, interference) * step(0.42, fract(cellHash + floor(uTime * 3.5) * 0.17));
+            shimmer += sparkle * 0.072;
         }
     }
 

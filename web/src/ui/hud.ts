@@ -515,13 +515,13 @@ export class StudioHud {
     const st = loadStoryState();
     const scene = buildChapterScene(chapter, ctx, st.storyFlags);
 
-    // Chapter 5 stages the festival celebration directly on Enoshima Lantern Pier Expo!
+    // Chapter 5 stages the full 10-character festival finale with sky lanterns & fireworks on Enoshima Pier!
     if (scene.stageScene && this.app.getScene() !== scene.stageScene) {
       await this.travelToScene(scene.stageScene);
     }
     if (chapter === 5) {
-      this.app.setMood("dusk", true);
-      this.app.burstFestivalCelebration();
+      await this.app.stageFestivalFinaleCast();
+      this.refreshChrome();
     }
 
     const onBeat = (beat: CutsceneBeat) => {

@@ -64,6 +64,7 @@ export class DioramaApp {
   private founder: CharacterActor | null = null;
   private employees = new Map<string, CharacterActor>();
   private npcs = new Map<string, CharacterActor>();
+  private festivalGuests = new Map<string, CharacterActor>();
   private visitor: CharacterActor | null = null;
   private visitorDaySpawned = 0;
   private currentDay = 1;
@@ -105,7 +106,15 @@ export class DioramaApp {
   private charactersPaused = false;
   private banterTimer = 11;
   private banterIdx = 0;
-  private pendingBanterReply: { actorId: string; line: string; fromX: number; fromY: number; delay: number } | null = null;
+  private pendingBanterReply: {
+    actorId: string;
+    line: string;
+    fromX: number;
+    fromY: number;
+    offsetX: number;
+    offsetY: number;
+    delay: number;
+  } | null = null;
   private activePortal: WalkOffPortal | null = null;
   private portalPromptNode: Container | null = null;
   private portalHoldSec = 0;
@@ -255,6 +264,7 @@ export class DioramaApp {
     this.portalCooldownSec = 1.4;
     this.employees.clear();
     this.npcs.clear();
+    this.festivalGuests.clear();
     this.visitor = null;
     this.bubbles.clear();
 
@@ -623,20 +633,81 @@ export class DioramaApp {
         ? this.founder
         : this.employees.get(charId) ??
           this.npcs.get(charId) ??
+          this.festivalGuests.get(charId) ??
           (this.visitor?.id === charId ? this.visitor : null);
     if (!actor) return;
     const kind: BubbleKind = emote === "♥" ? "heart" : emote === "!" ? "hype" : emote === "♪" ? "art" : "design";
-    this.bubbles.spawn(actor.x, actor.y - 44, kind, emote, true);
+    this.bubbles.spawn(actor.x, actor.y - 46, kind, emote, true);
   }
 
   burstFestivalCelebration(): void {
     this.audio.playBubble("ship");
-    for (const npc of this.npcs.values()) {
-      this.bubbles.spawn(npc.x, npc.y - 42, "heart", "★ Festival!", true);
+    const emotes: Array<{ kind: BubbleKind; txt: string }> = [
+      { kind: "heart", txt: "♥" },
+      { kind: "hype", txt: "✨" },
+      { kind: "art", txt: "♪" },
+    ];
+    let idx = 0;
+    for (const actor of [...this.npcs.values(), ...this.festivalGuests.values()]) {
+      const em = emotes[idx++ % emotes.length];
+      this.bubbles.spawn(actor.x, actor.y - 44, em.kind, em.txt, true);
     }
     if (this.founder) {
-      this.bubbles.spawn(this.founder.x, this.founder.y - 44, "hype", "Kamakura Year 1! ✨", true);
+      this.bubbles.spawn(this.founder.x, this.founder.y - 46, "hype", "Kamakura Year 1! ✨", true);
     }
+  }
+
+  /**
+   * Physically gathers ALL 10 Kamakura characters onto the lantern-lit Enoshima Pier
+   * with rising floating sky lanterns, pixel harbor fireworks, and celebratory emotes!
+   */
+  async stageFestivalFinaleCast(): Promise<number> {
+    if (this.currentScene !== "expo") {
+      await this.loadScene("expo");
+    }
+    this.setMood("dusk", true);
+    this.ambient.setFestivalFinaleActive(true, () => this.audio.playFireworkPop());
+
+    // Position Founder cleanly on open central pier deck facing the harbor lantern lights
+    if (this.founder) {
+      this.founder.clearPath();
+      this.founder.setPosition(326, 224);
+      this.founder.facing = "SW";
+    }
+
+    // Spawn the 6 additional Kamakura characters alongside Founder, Kenji, Mei & Kaito (10 total!)
+    const guestSpecs: Array<{ id: string; name: string; file: string; x: number; y: number; facing: "SE" | "SW" | "NW" | "NE" }> = [
+      { id: "mira",     name: "Mina", file: "mina.png", x: 294, y: 184, facing: "SE" },
+      { id: "theo",     name: "Theo", file: "theo.png", x: 334, y: 168, facing: "SW" },
+      { id: "creative", name: "Sora", file: "sora.png", x: 214, y: 212, facing: "SE" },
+      { id: "haru",     name: "Haru", file: "haru.png", x: 256, y: 244, facing: "NE" },
+      { id: "ren",      name: "Ren",  file: "ren.png",  x: 368, y: 254, facing: "NW" },
+      { id: "aoi",      name: "Aoi",  file: "aoi.png",  x: 416, y: 228, facing: "SW" },
+    ];
+
+    for (const g of guestSpecs) {
+      if (this.festivalGuests.has(g.id) || this.npcs.has(g.id)) continue;
+      const actor = await CharacterActor.load(g.id, g.name, `./sprites/characters/${g.file}`, () => {
+        if (this.founder) {
+          actor.faceToward(this.founder.x, this.founder.y);
+          this.founder.faceToward(actor.x, actor.y);
+        }
+        this.audio.playUiClick();
+        this.callbacks.onCharacterClick(g.id);
+      });
+      actor.setPosition(g.x, g.y);
+      actor.facing = g.facing;
+      this.festivalGuests.set(g.id, actor);
+      this.worldLayer.addChild(actor.root);
+      this.barkLayer.addChild(actor.barkBox);
+    }
+
+    this.burstFestivalCelebration();
+    return (this.founder ? 1 : 0) + this.npcs.size + this.festivalGuests.size;
+  }
+
+  getVisibleCharacterCount(): number {
+    return (this.founder ? 1 : 0) + this.employees.size + this.npcs.size + this.festivalGuests.size + (this.visitor ? 1 : 0);
   }
 
   clearInteractiveSpark(): void {
@@ -846,13 +917,22 @@ export class DioramaApp {
     const actorA = findActor(ex.speakerA)!;
     const actorB = findActor(ex.speakerB)!;
 
+    // Collision-avoidance offsets so 2-person banter bubbles sit cleanly above heads & never cover faces!
+    const closeX = Math.abs(actorA.x - actorB.x) < 120;
+    const closeY = Math.abs(actorA.y - actorB.y) < 52;
+    const aIsHigher = actorA.y <= actorB.y;
+    const offAX = closeX ? (actorA.x <= actorB.x ? -22 : 22) : 0;
+    const offBX = closeX ? (actorB.x < actorA.x ? -22 : 22) : 0;
+    const offAY = closeX && closeY ? (aIsHigher ? -14 : 2) : -4;
+    const offBY = closeX && closeY ? (aIsHigher ? 2 : -14) : -4;
+
     actorA.faceToward(actorB.x, actorB.y);
-    actorA.triggerBark(ex.lineA);
+    actorA.triggerBark(ex.lineA, offAX, offAY);
     this.audio.playBlip(360);
 
     if (immediateReply) {
       actorB.faceToward(actorA.x, actorA.y);
-      actorB.triggerBark(ex.lineB);
+      actorB.triggerBark(ex.lineB, offBX, offBY);
       this.pendingBanterReply = null;
     } else {
       this.pendingBanterReply = {
@@ -860,6 +940,8 @@ export class DioramaApp {
         line: ex.lineB,
         fromX: actorA.x,
         fromY: actorA.y,
+        offsetX: offBX,
+        offsetY: offBY,
         delay: 2.1,
       };
     }
@@ -1058,6 +1140,7 @@ export class DioramaApp {
 
       for (const emp of this.employees.values()) emp.update(dt);
       for (const npc of this.npcs.values()) npc.update(dt);
+      for (const g of this.festivalGuests.values()) g.update(dt);
       if (this.visitor) this.visitor.update(dt);
     }
 
@@ -1101,7 +1184,7 @@ export class DioramaApp {
           const actorB = this.employees.get(rep.actorId) ?? this.npcs.get(rep.actorId);
           if (actorB) {
             actorB.faceToward(rep.fromX, rep.fromY);
-            actorB.triggerBark(rep.line);
+            actorB.triggerBark(rep.line, rep.offsetX, rep.offsetY);
             this.audio.playBlip(410);
           }
         }

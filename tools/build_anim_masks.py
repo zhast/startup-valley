@@ -264,8 +264,11 @@ def paint_boat(
     roi = poly_mask(poly)
     water = is_ocean_water(h, s, v, rgb)
     r = rgb[..., 0].astype(np.int16)
+    g = rgb[..., 1].astype(np.int16)
     b = rgb[..., 2].astype(np.int16)
-    boat_wood = remove_isolated(roi & (~water) & ((r >= b + 8) | (v <= 0.32)))
+    # Cedar/walnut wooden boat hull & gunwales (strictly excludes bright pale beach sand & turquoise water!)
+    pale_sand = (v >= 0.72) & (r >= 185) & (g >= 152) & (b >= 96)
+    boat_wood = remove_isolated(roi & (~water) & (~pale_sand) & ((r >= b + 8) | (v <= 0.34)))
     g_chan[boat_wood] = 0
     b_chan[boat_wood] = 96
 
@@ -278,10 +281,13 @@ def build_tier1_seaside_studio(rgb: np.ndarray, h: np.ndarray, s: np.ndarray, v:
     bamboo = is_bamboo_foliage(h, s, v, rgb)
     maple = is_red_maple(h, s, v, rgb)
 
-    # Ocean surf (top-left bay, cleanly excluding ONLY the beached boat hull!)
+    # Ocean surf (top-left bay, cleanly excluding ONLY the rowboat hull!)
     ocean_roi = poly_mask([(0, 0), (368, 0), (332, 34), (242, 48), (195, 72), (110, 88), (34, 124), (0, 128)])
-    boat_excl = poly_mask([(242, 10), (274, 14), (320, 38), (312, 58), (276, 52), (246, 32)])
+    boat_poly = [(242, 10), (274, 14), (320, 38), (312, 58), (276, 52), (246, 32)]
+    boat_excl = poly_mask(boat_poly)
     paint_water_roi(g_ch, ocean_roi & (~boat_excl), h, s, v, rgb)
+    # Coastal wooden rowboat -> Blue channel 1px tidal bob!
+    paint_boat(b_ch, g_ch, boat_poly, h, s, v, rgb)
 
     # Tiny garden pond edge bottom-right corner
     paint_water_roi(g_ch, rect_mask(614, 234, 640, 266), h, s, v, rgb, open_val=136, foam_val=200)
@@ -380,6 +386,9 @@ def build_kamakura_town(rgb: np.ndarray, h: np.ndarray, s: np.ndarray, v: np.nda
     ocean_bot = poly_mask([(0, 220), (88, 252), (112, 290), (280, 318), (310, 360), (0, 360)])
     pier_excl = poly_mask([(110, 250), (218, 214), (290, 246), (290, 312), (186, 354), (110, 314)])
     paint_water_roi(g_ch, ocean_top | (ocean_bot & (~pier_excl)), h, s, v, rgb)
+
+    # Coastal wooden rowboat on Kamakura beach/tide -> Blue channel 1px tidal bob!
+    paint_boat(b_ch, g_ch, [(126, 24), (160, 28), (204, 52), (196, 72), (156, 66), (128, 44)], h, s, v, rgb)
 
     # Coastal pines (strictly excluding water!)
     paint_foliage_roi(r_ch, poly_mask([(26, 126), (52, 88), (94, 76), (144, 96), (142, 134), (102, 148), (26, 148)]), pine, y_anchor=150, y_tip=78, min_w=0.22, max_w=0.95)

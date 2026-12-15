@@ -87,6 +87,24 @@ interface CatHeart {
   life: number;
 }
 
+interface SkyLantern {
+  x: number;
+  y: number;
+  vy: number;
+  phase: number;
+  color: number;
+}
+
+interface FireworkBurst {
+  cx: number;
+  cy: number;
+  age: number;
+  life: number;
+  color: number;
+  accent: number;
+  rays: number;
+}
+
 const MOOD_OVERLAY: Record<LightingMood, { color: number; alpha: number; lanternBoost: number }> = {
   morning:   { color: 0xfff5e0, alpha: 0.04, lanternBoost: 0.45 },
   afternoon: { color: 0xffe4b5, alpha: 0.06, lanternBoost: 0.55 },
@@ -120,6 +138,12 @@ export class AmbientEffects {
   private birds: CoastalBird[] = [];
   private cloudShadows: CloudShadow[] = [];
   private catHearts: CatHeart[] = [];
+  private skyLanterns: SkyLantern[] = [];
+  private fireworks: FireworkBurst[] = [];
+  private festivalActive = false;
+  private fireworkTimer = 0;
+  private fireworkIdx = 0;
+  private onFireworkPop?: () => void;
 
   private spec: AmbientSpec | null = null;
   private sceneId: SceneId = "studio";
@@ -158,6 +182,10 @@ export class AmbientEffects {
     this.catHearts = [];
     this.pondRipples = [];
     this.koiFeedTarget = null;
+    this.skyLanterns = [];
+    this.fireworks = [];
+    this.festivalActive = false;
+    this.fireworkTimer = 0;
 
     this.glints = [];
     for (const z of spec.waterZones) {
@@ -244,6 +272,100 @@ export class AmbientEffects {
 
   setProjectActive(active: boolean): void {
     this.projectActive = active;
+  }
+
+  /** Enables rising pixel sky lanterns & harbor fireworks for the Chapter 5 Enoshima Finale! */
+  setFestivalFinaleActive(active: boolean, onFireworkPop?: () => void): void {
+    this.festivalActive = active;
+    this.onFireworkPop = onFireworkPop;
+    if (!active) {
+      this.skyLanterns = [];
+      this.fireworks = [];
+      return;
+    }
+    this.skyLanterns = [];
+    const cols = [0xffb84d, 0xff9442, 0xffd278, 0xffa654];
+    for (let i = 0; i < 12; i++) {
+      this.skyLanterns.push({
+        x: 24 + ((i * 53 + 17) % (this.width - 48)),
+        y: 30 + ((i * 31) % 210),
+        vy: 7.5 + (i % 4) * 2.1,
+        phase: i * 1.15,
+        color: cols[i % cols.length],
+      });
+    }
+    // Immediate opening pair of pixel fireworks over the bay!
+    this.fireworks = [];
+    this.fireworkTimer = 0.25;
+    this.spawnHarborFirework();
+  }
+
+  private spawnHarborFirework(): void {
+    const spots: Array<[number, number, number, number]> = [
+      [82, 46, 0xffd966, 0xfff7d6],
+      [158, 36, 0xff829c, 0xffd6e0],
+      [52, 82, 0x7ce8ff, 0xe8fbff],
+      [196, 56, 0xff9a52, 0xffe4b8],
+      [118, 28, 0xc7a6ff, 0xf2e8ff],
+    ];
+    const [cx, cy, color, accent] = spots[this.fireworkIdx++ % spots.length];
+    this.fireworks.push({ cx, cy, age: 0, life: 1.35, color, accent, rays: 10 });
+    this.onFireworkPop?.();
+  }
+
+  private drawFestivalLanternsAndFireworks(dt: number, windGust: number): void {
+    if (!this.festivalActive) return;
+
+    // 1. Rising floating pixel sky lanterns with warm radial glow
+    for (const l of this.skyLanterns) {
+      l.y -= l.vy * dt;
+      l.x += (Math.sin(this.elapsed * 1.2 + l.phase) * 3.8 + windGust * 3.5) * dt;
+      if (l.y < -14) {
+        l.y = this.height - 80 + ((l.phase * 23) % 60);
+        l.x = 22 + ((l.phase * 89 + this.elapsed * 11) % (this.width - 44));
+      }
+      const lx = Math.round(l.x);
+      const ly = Math.round(l.y);
+      this.fxGfx.circle(lx + 1, ly + 2, 9).fill({ color: 0xffa842, alpha: 0.14 });
+      this.fxGfx.circle(lx + 1, ly + 2, 5).fill({ color: 0xffd682, alpha: 0.24 });
+      // Crisp 3x4 pixel paper sky lantern + bright flame core
+      this.fxGfx.rect(lx, ly, 3, 4).fill({ color: l.color, alpha: 0.96 });
+      this.fxGfx.rect(lx + 1, ly + 1, 1, 2).fill({ color: 0xfff8de, alpha: 0.98 });
+    }
+
+    // 2. Periodic crisp pixel harbor fireworks over Kamakura Bay
+    this.fireworkTimer -= dt;
+    if (this.fireworkTimer <= 0) {
+      this.fireworkTimer = 1.45;
+      this.spawnHarborFirework();
+    }
+
+    for (let i = this.fireworks.length - 1; i >= 0; i--) {
+      const fw = this.fireworks[i];
+      fw.age += dt;
+      if (fw.age >= fw.life) {
+        this.fireworks.splice(i, 1);
+        continue;
+      }
+      const t = fw.age / fw.life;
+      const radius = 3 + Math.pow(t, 0.65) * 24;
+      const gravity = t * t * 9;
+      const alpha = Math.max(0, 1 - Math.pow(t, 1.5));
+
+      // Center flash on early frames
+      if (t < 0.25) {
+        this.fxGfx.circle(fw.cx, fw.cy, 8 * (1 - t * 3)).fill({ color: fw.accent, alpha: 0.35 });
+      }
+      for (let r = 0; r < fw.rays; r++) {
+        const ang = (r / fw.rays) * Math.PI * 2 + (fw.cx % 3) * 0.2;
+        const px = Math.round(fw.cx + Math.cos(ang) * radius);
+        const py = Math.round(fw.cy + Math.sin(ang) * radius + gravity);
+        const tx = Math.round(fw.cx + Math.cos(ang) * (radius * 0.72));
+        const ty = Math.round(fw.cy + Math.sin(ang) * (radius * 0.72) + gravity * 0.6);
+        this.fxGfx.rect(px, py, 2, 2).fill({ color: fw.color, alpha });
+        this.fxGfx.rect(tx, ty, 1, 1).fill({ color: fw.accent, alpha: alpha * 0.8 });
+      }
+    }
   }
 
   triggerCatHeartBurst(): void {
@@ -682,6 +804,7 @@ export class AmbientEffects {
     }
 
     this.drawCoastalBirds(dt, windGust);
+    this.drawFestivalLanternsAndFireworks(dt, windGust);
 
     if (this.weather === "rain") {
       for (const r of this.raindrops) {

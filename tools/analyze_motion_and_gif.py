@@ -85,7 +85,7 @@ def verify_motion_diffs(motion_dir: Path, preview_out: Path) -> dict:
             raise RuntimeError(f"Motion diff FAIL on {slug}: foliage/cloth changed only {r_changed}px!")
         if g_changed < 50:
             raise RuntimeError(f"Motion diff FAIL on {slug}: water/surf changed only {g_changed}px!")
-        if slug in ("tier2-studio-loft", "enoshima-expo") and b_changed < 10:
+        if slug in ("tier1-seaside-studio", "tier2-studio-loft", "kamakura-town", "enoshima-expo") and b_changed < 10:
             raise RuntimeError(f"Motion diff FAIL on {slug}: boats/lanterns changed only {b_changed}px!")
         if slug == "kamakura-shrine" and koi_changed < 20:
             raise RuntimeError(f"Motion diff FAIL on {slug}: koi pond changed only {koi_changed}px!")
