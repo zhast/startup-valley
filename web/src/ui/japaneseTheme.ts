@@ -131,6 +131,63 @@ export const EVENT_THEME: Record<string, { name: string; blurb: string }> = {
   winter_sale:     { name: "New Year Pixel Market", blurb: "Warm kotatsu gaming season sparks fan word-of-mouth." },
 };
 
+export const TOPIC_ICON: Record<string, string> = {
+  gaming: "⚔",
+  cooking: "🍜",
+  study_notes: "🏫",
+  fitness: "🏄",
+  trading: "🚅",
+  crypto: "🤖",
+  reselling: "🏺",
+  sneakers: "🛹",
+  dating: "🌸",
+  sports_betting: "🥋",
+};
+
+export const TYPE_ICON: Record<string, string> = {
+  course: "🗡",
+  community: "🏡",
+  template_pack: "🧩",
+  coaching: "♟",
+  software: "🗺",
+  newsletter: "💌",
+};
+
+export function topicIcon(id: string): string {
+  return TOPIC_ICON[id] ?? "🎮";
+}
+
+export function typeIcon(id: string): string {
+  return TYPE_ICON[id] ?? "📦";
+}
+
+/** Tailored 1-line Kamakura Fan Posts for the Live Launch Ticker & Released Games Shelf. */
+export function buildKamakuraFanPosts(product: any): string[] {
+  const title = displayProductName(product);
+  const score = Number(product?.review?.score ?? 7);
+  const theme = topicName(product?.topicId, product?.topicName);
+  const genre = typeName(product?.typeId, product?.typeName);
+  if (score >= 9) {
+    return [
+      `★${score}/10 Played "${title}" all down the Enoden line! — @enoshima_retro`,
+      `Gold-foil ${theme} perfection! Best ${genre} on the coast! — @shonan_dev`,
+      `Grabbed the last signed box from Aoi's window! — @kamakura_carts`,
+    ];
+  }
+  if (score >= 7) {
+    return [
+      `★${score}/10 "${title}" feels like warm matcha on a rainy night! — @enoshima_retro`,
+      `That ${theme} pixel art & soundtrack hits different! — @shonan_dev`,
+      `Can't wait for a ${genre} sequel from this seaside crew! — @yuigahama_play`,
+    ];
+  }
+  return [
+    `★${score}/10 Cozy ${theme} charm in "${title}" — rooting for the next build! — @kamakura_club`,
+    `Picked up "${title}" after coffee on Kamakura Lane! — @shonan_dev`,
+    `Handmade indie ${genre} spirit shines through every screen! — @enoden_gamer`,
+  ];
+}
+
 export function topicName(id: string, fallback?: string): string {
   return TOPIC_THEME[id]?.name ?? fallback ?? id;
 }

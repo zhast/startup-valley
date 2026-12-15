@@ -49,6 +49,9 @@ export interface StoryState {
   decisions: StoryDecisionLog[];
   scrapbookUnlocked: boolean;
   highestChapter: ChapterNum;
+  discoveredFieldNotes: string[];
+  rumoredCombos: string[]; // "topicId:typeId" keys revealed by Field Notes!
+  niboshiTreatsOwned: boolean;
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -79,6 +82,9 @@ function defaultStoryState(): StoryState {
     decisions: [],
     scrapbookUnlocked: false,
     highestChapter: 1,
+    discoveredFieldNotes: [],
+    rumoredCombos: [],
+    niboshiTreatsOwned: false,
   };
 }
 
@@ -95,10 +101,39 @@ export function loadStoryState(): StoryState {
       highestChapter: (Number(parsed.highestChapter) >= 1 && Number(parsed.highestChapter) <= 5
         ? Number(parsed.highestChapter)
         : 1) as ChapterNum,
+      discoveredFieldNotes: Array.isArray(parsed.discoveredFieldNotes) ? parsed.discoveredFieldNotes.map(String) : [],
+      rumoredCombos: Array.isArray(parsed.rumoredCombos) ? parsed.rumoredCombos.map(String) : [],
+      niboshiTreatsOwned: Boolean(parsed.niboshiTreatsOwned),
     };
   } catch {
     return defaultStoryState();
   }
+}
+
+export function getRumoredCombos(): Set<string> {
+  return new Set(loadStoryState().rumoredCombos);
+}
+
+export function getDiscoveredFieldNotes(): Set<string> {
+  return new Set(loadStoryState().discoveredFieldNotes);
+}
+
+export function recordFieldNoteDiscovery(noteId: string, comboKey?: string | null): { state: StoryState; isNew: boolean } {
+  const st = loadStoryState();
+  const isNew = !st.discoveredFieldNotes.includes(noteId);
+  if (isNew) st.discoveredFieldNotes.push(noteId);
+  if (comboKey && !st.rumoredCombos.includes(comboKey)) {
+    st.rumoredCombos.push(comboKey);
+  }
+  saveStoryState(st);
+  return { state: st, isNew };
+}
+
+export function setNiboshiTreatsOwned(owned: boolean): StoryState {
+  const st = loadStoryState();
+  st.niboshiTreatsOwned = owned;
+  saveStoryState(st);
+  return st;
 }
 
 export function saveStoryState(state: StoryState): void {

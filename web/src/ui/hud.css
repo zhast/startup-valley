@@ -1001,6 +1001,87 @@ html, body {
   margin-top: 3px;
 }
 
+.pitch-rhythm-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #5c3b20;
+  background: #f5e8ce;
+  border: 1px solid #d5ba8e;
+  border-radius: 6px;
+  padding: 3px 7px;
+}
+
+.pitch-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.pitch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 7px;
+  border-radius: 8px;
+  border: 1.5px solid #c9ae82;
+  background: #fffaf0;
+  color: #3d2514;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.1s ease, background 0.12s ease, border-color 0.12s ease;
+}
+
+.pitch-chip:hover {
+  background: #f8ebd2;
+  border-color: #9e6b36;
+  transform: translateY(-1px);
+}
+
+.pitch-chip.selected {
+  background: linear-gradient(135deg, #3c6966 0%, #2a4f4d 100%);
+  color: #fff8eb;
+  border-color: #e6b85c;
+  box-shadow: 0 2px 6px rgba(32, 58, 56, 0.28);
+}
+
+.pitch-chip .chip-days {
+  font-size: 9.5px;
+  opacity: 0.78;
+  font-weight: 600;
+}
+
+.pitch-chip .chip-tag {
+  font-size: 10px;
+  line-height: 1;
+}
+
+.badge.rumor {
+  background: #fdf2cc;
+  color: #7c4d08;
+  border: 1px solid #d8a63c;
+  font-weight: 700;
+}
+
+.ticker-fan-quote {
+  font-size: 10.5px;
+  color: #57361f;
+  font-style: italic;
+  margin-top: 2px;
+  max-width: 265px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ticker-bars span.current {
+  background: #d97a2b;
+}
+
 .modal-overlay {
   position: fixed;
   inset: 0;

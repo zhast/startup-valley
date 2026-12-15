@@ -5,6 +5,7 @@ import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import { PortraitDialogueBox } from "./dialogueBox";
 import {
   buildCharacterDialogue,
+  buildKamakuraFanPosts,
   buildMorningMail,
   buildVisitorDilemma,
   clearStudioLocalMeta,
@@ -28,7 +29,9 @@ import {
   staffName,
   staffPortrait,
   staffRole,
+  topicIcon,
   topicName,
+  typeIcon,
   typeName,
   upgradeView,
   type MorningMailItem,
@@ -39,6 +42,7 @@ import {
   computeStudioMotto,
   evaluatePendingChapter,
   getActiveChapterProgress,
+  getRumoredCombos,
   loadStoryState,
   markChapterSeen,
   recordStoryFlag,
@@ -92,6 +96,10 @@ export class StudioHud {
   private toastTimer: number | null = null;
   private lastClockSyncMinute = 480;
   private playtestedIds = new Set<string>();
+  private sparkCardShownIds = new Set<string>();
+  private tickerPosts: string[] = [];
+  private tickerPostIdx = 0;
+  private tickerRotateTimer: number | null = null;
   private renamingProductId: string | null = null;
   private studioName = getSavedStudioName() || "Kamakura Lantern Works";
   private welcomeShown = false;
@@ -646,23 +654,43 @@ export class StudioHud {
     const selling = (tycoon?.history ?? []).find((p: any) => p.status === "released");
     if (!selling) {
       this.tickerEl.classList.remove("visible");
+      if (this.tickerRotateTimer !== null) {
+        window.clearInterval(this.tickerRotateTimer);
+        this.tickerRotateTimer = null;
+      }
       return;
     }
     const day = Math.max(1, Number(selling.salesDays ?? 1));
     const total = Math.max(1, Number(selling.salesDaysTotal ?? 4));
-    const heights = [9, 18, 14, 10];
-    const bars = heights
+    const score = Number(selling.review?.score ?? 7);
+    const curve = score >= 8 ? [12, 22, 18, 14] : score >= 6 ? [10, 18, 14, 9] : [8, 13, 9, 6];
+    const bars = curve
       .slice(0, total)
-      .map((h, i) => `<span class="${i < day ? "active" : ""}" style="height:${i < day ? h : 4}px"></span>`)
+      .map(
+        (h, i) =>
+          `<span class="${i < day ? "active" : ""} ${i === day - 1 ? "current" : ""}" style="height:${i < day ? h : 4}px" title="Day ${i + 1}"></span>`,
+      )
       .join("");
+    this.tickerPosts = buildKamakuraFanPosts(selling);
+    const quote = this.tickerPosts[this.tickerPostIdx % this.tickerPosts.length];
     this.tickerEl.innerHTML = `
       <div class="ticker-bars">${bars}</div>
       <div class="ticker-info">
-        <div class="ticker-title">📈 ${displayProductName(selling)} · ★ ${selling.review?.score ?? "-"}/10</div>
+        <div class="ticker-title">📈 ${displayProductName(selling)} · ★ ${score}/10</div>
         <div class="ticker-meta">Sales Day ${day}/${total} · ${fmtMoney(selling.salesCents ?? 0)} · +${selling.fans ?? 0}★</div>
+        <div class="ticker-fan-quote" id="ticker-fan-quote">${quote}</div>
       </div>
     `;
     this.tickerEl.classList.add("visible");
+
+    if (this.tickerRotateTimer === null) {
+      this.tickerRotateTimer = window.setInterval(() => {
+        if (!this.tickerPosts.length) return;
+        this.tickerPostIdx = (this.tickerPostIdx + 1) % this.tickerPosts.length;
+        const el = this.tickerEl.querySelector<HTMLElement>("#ticker-fan-quote");
+        if (el) el.textContent = this.tickerPosts[this.tickerPostIdx];
+      }, 4500);
+    }
   }
 
   getStudioName(): string {
@@ -903,9 +931,147 @@ export class StudioHud {
   }
 
   handleSparkClick(): void {
-    const dev = this.state?.journey?.tycoon?.developing;
-    const name = dev ? `"${displayProductName(dev)}"` : "your project";
-    this.toast(`💡 Studio Inspiration Spark! Tip: Check Day Focus or Run Playtest on ${name}!`);
+    this.openMidBuildSparkCard(true);
+  }
+
+  /**
+   * Interactive Mid-Build Creative Direction Spark Card:
+   * Features Mina, Theo, or Sora with 2 tactile studio choices wired directly to real harness actions!
+   */
+  openMidBuildSparkCard(force = false): boolean {
+    const tycoon = this.state?.journey?.tycoon;
+    const dev = tycoon?.developing;
+    if (!dev) {
+      if (force) this.toast("💡 Start a game build in Studio → Projects to spark Creative Direction cards!");
+      return false;
+    }
+    if (!force && (this.sparkCardShownIds.has(dev.id) || this.modals.isOpen() || this.dialogue.isOpen())) {
+      return false;
+    }
+    this.sparkCardShownIds.add(dev.id);
+
+    const hiredIds: string[] = (this.state?.employees ?? []).map((e: any) => e.id);
+    const title = displayProductName(dev);
+    const bugsRem = typeof dev.bugs === "object" && dev.bugs ? Number(dev.bugs.count ?? 0) : 0;
+    const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
+    const pressCost = Number(dev.pressDemo?.costCents ?? 3000);
+    const canSideQuest = Boolean(dev.feature && !dev.feature.added);
+    const canPressDemo = Boolean(dev.pressDemo && !dev.pressDemo.shown && cashCents >= pressCost);
+    const canCrunch = Boolean(dev.crunch && dev.crunch.state === "idle");
+
+    // Pick a distinct Creative Direction Spark tailored to who's on the team & build state
+    let speakerId: string = hiredIds.includes("theo") && bugsRem > 0 ? "theo" : hiredIds.includes("creative") && canPressDemo ? "creative" : hiredIds.includes("mira") ? "mira" : "haru";
+    let prompt = "";
+    let choiceA: { label: string; run: () => Promise<void> };
+    let choiceB: { label: string; run: () => Promise<void> };
+
+    if (speakerId === "theo") {
+      prompt = `Captain! While profiling "${title}", I spotted a slick tile-batching trick that locks us to 60fps—want me to switch today's plan to Code & squash those bugs, or arm a Focus Sprint?`;
+      choiceA = {
+        label: bugsRem > 0 ? "Focus Tech & Squash Bugs 🐞" : "Focus Today on Code 💻",
+        run: async () => {
+          if (bugsRem > 0 && !dev.bugs?.fixing) await this.worker.fixBugs();
+          await this.worker.setDayPlan("tech");
+          const boot = await this.worker.bootstrap();
+          await this.syncFromBootstrap(boot);
+          this.app.spawnWorkBubblesNow();
+          this.toast("💻 Theo locked in Tech Focus & bug squashing!");
+        },
+      };
+      choiceB = {
+        label: canCrunch ? "Arm Focus Sprint ⚡" : "Keep Balanced Pace ⚖",
+        run: async () => {
+          if (canCrunch) await this.worker.crunch();
+          else await this.worker.setDayPlan("even");
+          const boot = await this.worker.bootstrap();
+          await this.syncFromBootstrap(boot);
+          this.app.spawnWorkBubblesNow();
+          this.toast(canCrunch ? "⚡ Focus Sprint armed for extra craft burst!" : "⚖ Kept a steady balanced studio rhythm!");
+        },
+      };
+    } else if (speakerId === "creative") {
+      prompt = `Look at this alternate sunset pixel cover I painted for "${title}"! Should we preview it in a Press Demo for Famitsu Indie, or channel today's plan straight into Hype?`;
+      choiceA = {
+        label: canPressDemo ? `Show Press Demo (${fmtMoney(pressCost)}, +4★) 📸` : "Push Today's Hype 📣",
+        run: async () => {
+          if (canPressDemo) await this.worker.showPressDemo();
+          else await this.worker.setDayPlan("hype");
+          const boot = await this.worker.bootstrap();
+          await this.syncFromBootstrap(boot);
+          this.app.spawnWorkBubblesNow();
+          this.toast(canPressDemo ? "📸 Sora's cover dazzled the Press Demo! (+4 Fans)" : "📣 Shifted today's craft focus to Hype!");
+        },
+      };
+      choiceB = {
+        label: "Refine Design & Visual Feel ✨",
+        run: async () => {
+          await this.worker.setDayPlan("design");
+          const boot = await this.worker.bootstrap();
+          await this.syncFromBootstrap(boot);
+          this.app.spawnWorkBubblesNow();
+          this.toast("🎨 Focused today's studio sprint on Design polish!");
+        },
+      };
+    } else {
+      speakerId = hiredIds.includes("mira") ? "mira" : "founder";
+      prompt = `Spark of inspiration on "${title}"! I sketched a cozy seaside side-quest featuring a lost harbor cat—want to weave it in for +10% launch demand, or stay razor-focused on Design?`;
+      choiceA = {
+        label: canSideQuest ? "Add Cozy Side-Quest (+1d, +10%) ✨" : "Focus Today on Design 🎨",
+        run: async () => {
+          if (canSideQuest) await this.worker.addFeature();
+          else await this.worker.setDayPlan("design");
+          const boot = await this.worker.bootstrap();
+          await this.syncFromBootstrap(boot);
+          this.app.spawnWorkBubblesNow();
+          this.toast(canSideQuest ? "✨ Added Mina's Cozy Side-Quest! (+10% launch demand)" : "🎨 Focused today's build on Design!");
+        },
+      };
+      choiceB = {
+        label: canCrunch ? "Arm Focus Sprint ⚡" : "Keep Balanced Craft ⚖",
+        run: async () => {
+          if (canCrunch) await this.worker.crunch();
+          else await this.worker.setDayPlan("even");
+          const boot = await this.worker.bootstrap();
+          await this.syncFromBootstrap(boot);
+          this.app.spawnWorkBubblesNow();
+          this.toast(canCrunch ? "⚡ Armed Focus Sprint for tomorrow's craft burst!" : "⚖ Kept a cozy balanced schedule!");
+        },
+      };
+    }
+
+    this.toggleDrawer(false);
+    this.toastEl.classList.remove("visible");
+    this.hudLayerEl.classList.add("dialogue-open");
+    this.dialogue.open({
+      charId: speakerId,
+      text: prompt,
+      richBeats: [{ speakerId, emote: "✨", text: prompt }],
+      chapterBanner: "💡 Creative Direction Spark",
+      hearts: getFriendship(speakerId).hearts,
+      getHearts: (id) => getFriendship(id).hearts,
+      onBeatStart: (b) => {
+        if (b.emote) this.app.spawnEmoteAt(b.speakerId, b.emote);
+      },
+      actions: [
+        {
+          label: choiceA.label,
+          variant: "amber",
+          onClick: () => {
+            this.dialogue.close();
+            void choiceA.run().catch((e: any) => this.toast(sanitizeText(e.message || "Action unavailable")));
+          },
+        },
+        {
+          label: choiceB.label,
+          variant: "soft",
+          onClick: () => {
+            this.dialogue.close();
+            void choiceB.run().catch((e: any) => this.toast(sanitizeText(e.message || "Action unavailable")));
+          },
+        },
+      ],
+    });
+    return true;
   }
 
   handleBugSwat(): void {
@@ -1353,21 +1519,28 @@ export class StudioHud {
       if (types.length && !types.some((t) => t.id === this.selectedType)) this.selectedType = types[0].id;
       if (!this.customTitle) this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
 
-      // Look up DISCOVERED Combo Fit (only revealed after shipping that Theme x Genre at least once!) + Seasonal Trend!
+      // Look up DISCOVERED Combo Fit + Field Note Rumors + Seasonal Trend + Rival Clash!
       const discoveredKey = `${this.selectedTopic}:${this.selectedType}`;
       const shippedHistory: any[] = tycoon.history ?? [];
-      const hasDiscovered = shippedHistory.some((p: any) => `${p.topicId}:${p.typeId}` === discoveredKey);
-      const fitRow = hasDiscovered
-        ? (tycoon.fits ?? []).find((f: any) => f.topicId === this.selectedTopic && f.typeId === this.selectedType)
-        : null;
-      const isFavored = (tycoon.calendar?.favoredTopics ?? []).some((ft: any) => ft.id === this.selectedTopic);
-      const isRivalTopic = tycoon.rival?.topicId === this.selectedTopic;
+      const discoveredByKey = new Map<string, string>();
+      for (const p of shippedHistory) {
+        if (p.fit) discoveredByKey.set(`${p.topicId}:${p.typeId}`, p.fit);
+      }
+      const rumoredSet = getRumoredCombos();
+      const favoredIds = new Set<string>((tycoon.calendar?.favoredTopics ?? []).map((ft: any) => ft.id));
+      const rivalTopicId: string | null = tycoon.rival?.topicId ?? null;
+
+      const discoveredFit = discoveredByKey.get(discoveredKey) ?? null;
+      const isRumored = !discoveredFit && rumoredSet.has(discoveredKey);
+      const isFavored = favoredIds.has(this.selectedTopic);
+      const isRivalTopic = rivalTopicId === this.selectedTopic;
 
       let fitBadge = `<span class="badge">New Combo — Discover on Launch</span>`;
-      if (fitRow?.fit === "great") fitBadge = `<span class="badge great">★ Great Combo!</span>`;
-      else if (fitRow?.fit === "good") fitBadge = `<span class="badge">Good Fit</span>`;
-      else if (fitRow?.fit === "okay") fitBadge = `<span class="badge amber">Okay Fit</span>`;
-      else if (fitRow?.fit === "bad") fitBadge = `<span class="badge danger">Tough Match</span>`;
+      if (discoveredFit === "great") fitBadge = `<span class="badge great">★ Discovered Great Combo!</span>`;
+      else if (discoveredFit === "good") fitBadge = `<span class="badge">✓ Good Fit</span>`;
+      else if (discoveredFit === "okay") fitBadge = `<span class="badge amber">Okay Fit</span>`;
+      else if (discoveredFit === "bad") fitBadge = `<span class="badge danger">Tough Match</span>`;
+      else if (isRumored) fitBadge = `<span class="badge rumor">💡 Rumored Great Fit! (Field Note)</span>`;
 
       const sizes: any[] = tycoon.sizeOptions ?? [{ id: "catalog", label: "Standard" }, { id: "short", label: "Mini (-1d)" }, { id: "long", label: "Epic (+1d)" }];
       const focuses: any[] = tycoon.focusOptions ?? [{ id: "balanced", label: "Balanced" }, { id: "design", label: "Design" }, { id: "tech", label: "Code" }, { id: "hype", label: "Hype" }];
@@ -1376,11 +1549,52 @@ export class StudioHud {
       const mktOpts: any[] = tycoon.marketingOptions ?? [{ id: "none", label: "Word of Mouth", costCents: 0, enabled: true }];
       const engineOwned = Boolean(tycoon.engine?.owned);
 
+      const selTypeObj = types.find((t) => t.id === this.selectedType) ?? types[0];
+      const baseDays = Number(selTypeObj?.devDays ?? 3);
+      const estDays = Math.max(2, baseDays + (this.selectedSize === "short" ? -1 : this.selectedSize === "long" ? 1 : 0));
+      const teamCount = 1 + (this.state?.employees?.length ?? 0);
+
       const pitchBoxUrl = renderBoxArtDataUrl({
         topicId: this.selectedTopic,
         typeId: this.selectedType,
         title: this.customTitle,
       });
+
+      const topicChipsHtml = topics
+        .map((t) => {
+          const active = t.id === this.selectedTopic;
+          const trendTag = favoredIds.has(t.id) ? `<span class="chip-tag trend" title="Season Trend +20%">🔥</span>` : "";
+          const rivalTag = rivalTopicId === t.id ? `<span class="chip-tag rival" title="Rival Clash -10%">⚠</span>` : "";
+          const hasRumor = types.some((g) => !discoveredByKey.has(`${t.id}:${g.id}`) && rumoredSet.has(`${t.id}:${g.id}`));
+          const rumorTag = hasRumor ? `<span class="chip-tag rumor" title="Field Note Rumor">💡</span>` : "";
+          return `<button type="button" class="pitch-chip ${active ? "selected" : ""}" data-topic="${t.id}">
+            <span class="chip-ico">${topicIcon(t.id)}</span>
+            <span class="chip-lbl">${topicName(t.id, t.name)}</span>
+            ${trendTag}${rivalTag}${rumorTag}
+          </button>`;
+        })
+        .join("");
+
+      const typeChipsHtml = types
+        .map((g) => {
+          const active = g.id === this.selectedType;
+          const pairKey = `${this.selectedTopic}:${g.id}`;
+          const knownFit = discoveredByKey.get(pairKey);
+          const pairRumored = !knownFit && rumoredSet.has(pairKey);
+          const fitTag =
+            knownFit === "great"
+              ? `<span class="chip-tag great" title="Discovered Great Fit">★</span>`
+              : pairRumored
+              ? `<span class="chip-tag rumor" title="Rumored Great Fit">💡</span>`
+              : "";
+          return `<button type="button" class="pitch-chip ${active ? "selected" : ""}" data-type="${g.id}">
+            <span class="chip-ico">${typeIcon(g.id)}</span>
+            <span class="chip-lbl">${typeName(g.id, g.name)}</span>
+            <span class="chip-days">${g.devDays}d</span>
+            ${fitTag}
+          </button>`;
+        })
+        .join("");
 
       const card = document.createElement("div");
       card.className = "card";
@@ -1394,22 +1608,25 @@ export class StudioHud {
               <input type="text" id="inp-game-title" maxlength="40" value="${this.customTitle.replace(/"/g, "&quot;")}" placeholder="Name your game…" />
               <button type="button" class="icon-mini-btn" id="btn-roll-title" title="Generate cozy Japanese indie title">🎲</button>
             </div>
+            <div class="pitch-rhythm-strip">
+              <span>⏱ ${estDays}d Build</span>
+              <span>👥 ${teamCount} Dev${teamCount === 1 ? "" : "s"}</span>
+              <span>${isFavored ? "🔥 +20% Trend" : isRivalTopic ? "⚠ -10% Rival" : "🌊 Cozy Indie"}</span>
+            </div>
           </div>
         </div>
-        <div class="field-grid-2">
-          <div class="field-row">
-            <label for="sel-topic">Theme</label>
-            <select id="sel-topic">${topics.map((t) => `<option value="${t.id}" ${t.id === this.selectedTopic ? "selected" : ""}>${topicName(t.id, t.name)}</option>`).join("")}</select>
-          </div>
-          <div class="field-row">
-            <label for="sel-type">Genre</label>
-            <select id="sel-type">${types.map((t) => `<option value="${t.id}" ${t.id === this.selectedType ? "selected" : ""}>${typeName(t.id, t.name)} (${t.devDays}d)</option>`).join("")}</select>
-          </div>
+        <div class="field-row">
+          <label>Theme <span style="opacity:0.7;font-weight:500">(🔥 Trend +20% · ⚠ Rival -10% · 💡 Rumor)</span></label>
+          <div class="pitch-chip-grid" id="pitch-topic-chips">${topicChipsHtml}</div>
+        </div>
+        <div class="field-row">
+          <label>Genre <span style="opacity:0.7;font-weight:500">(★ Discovered Great · 💡 Field Note Hint)</span></label>
+          <div class="pitch-chip-grid" id="pitch-type-chips">${typeChipsHtml}</div>
         </div>
         <div class="btn-row-wrap">
           ${fitBadge}
           ${isFavored ? `<span class="badge great">🔥 Season Trend +20%</span>` : ""}
-          ${isRivalTopic ? `<span class="badge danger">⚔ Rival Theme (-10%)</span>` : ""}
+          ${isRivalTopic ? `<span class="badge danger">⚠ Rival Clash (-10%)</span>` : ""}
         </div>
         <div class="field-grid-2">
           <div class="field-row">
@@ -1464,14 +1681,24 @@ export class StudioHud {
         titleInput.value = this.customTitle;
         updatePitchArt();
       });
-      card.querySelector<HTMLSelectElement>("#sel-topic")!.addEventListener("change", (e) => {
-        this.selectedTopic = (e.target as HTMLSelectElement).value;
-        this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
-        this.renderDrawer();
+      card.querySelectorAll<HTMLButtonElement>("#pitch-topic-chips .pitch-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.app.audio.playUiClick();
+          this.selectedTopic = btn.dataset.topic || this.selectedTopic;
+          this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
+          this.renderDrawer();
+        });
       });
-      card.querySelector<HTMLSelectElement>("#sel-type")!.addEventListener("change", (e) => {
-        this.selectedType = (e.target as HTMLSelectElement).value;
-        this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
+      card.querySelectorAll<HTMLButtonElement>("#pitch-type-chips .pitch-chip").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          this.app.audio.playUiClick();
+          this.selectedType = btn.dataset.type || this.selectedType;
+          this.customTitle = generateCozyGameTitle(this.selectedTopic, this.selectedType);
+          this.renderDrawer();
+        });
+      });
+      card.querySelector<HTMLSelectElement>("#sel-size")!.addEventListener("change", (e) => {
+        this.selectedSize = (e.target as HTMLSelectElement).value;
         this.renderDrawer();
       });
 
@@ -1592,6 +1819,7 @@ export class StudioHud {
           .map((h, i) => `<span style="height:${i < sDays ? h : 3}px;opacity:${i < sDays ? 1 : 0.3}"></span>`)
           .join("");
 
+        const fanQuote = buildKamakuraFanPosts(prod)[0] ?? "";
         pCard.innerHTML = `
           <div class="shelf-card-row">
             <span class="box-art-wrap ${isGoldBoxArt(baseScore) ? "gold-foil" : ""}">
@@ -1610,6 +1838,7 @@ export class StudioHud {
                 ${prod.fit ? `<span class="stat-chip">Fit: ${prod.fit}</span>` : ""}
                 ${patched ? `<span class="badge great">Patched (+1 sales)</span>` : ""}
               </div>
+              ${fanQuote ? `<div class="card-sub" style="font-style:italic;margin:0">💬 ${fanQuote}</div>` : ""}
             </div>
           </div>
         `;
@@ -2324,7 +2553,14 @@ export class StudioHud {
         },
         () => {
           this.toast(`Day ${nextDay} begins at ${this.studioName}.`);
-          window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
+          window.setTimeout(() => {
+            this.maybeTriggerStoryChapter();
+            // Naturally surface a Mid-Build Creative Direction Spark on Day 2 of an active build!
+            const activeDev = this.state?.journey?.tycoon?.developing;
+            if (activeDev && !activeDev.ready && Number(activeDev.devDays ?? 0) >= 1) {
+              this.openMidBuildSparkCard(false);
+            }
+          }, 220);
         },
       );
     } catch (e: any) {
