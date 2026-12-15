@@ -19,6 +19,7 @@ import {
   getLastReadMailDay,
   getNpcSceneLocations,
   getSavedStudioName,
+  getUnlockedKeepsakes,
   markMailRead,
   officeBlurb,
   officeName,
@@ -40,7 +41,9 @@ import {
 import { StudioModals } from "./modals";
 import {
   buildChapterScene,
+  CAREER_MILESTONES,
   computeStudioMotto,
+  evaluateCareerMilestones,
   evaluatePendingChapter,
   getActiveChapterProgress,
   getDiscoveredFieldNotes,
@@ -487,6 +490,7 @@ export class StudioHud {
     this.renderAvatarDock(hiredIds);
     this.renderLaunchTicker(tycoon);
     this.refreshMorningMail(Number(clock.day ?? 1), tycoon, weather);
+    this.checkCareerMilestones(false);
     if (this.drawerOpen) this.renderDrawer();
 
     // Cold-open Welcome & Studio Naming Card on a fresh Day 1 studio!
@@ -925,12 +929,64 @@ export class StudioHud {
     this.app.audio.playBubble("art");
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
     if (this.drawerOpen) this.renderDrawer();
+    this.checkCareerMilestones(false);
 
     const hintMsg = candidate
       ? ` — 💡 Combo Rumor: ${topicName(candidate.topicId)} × ${typeName(candidate.typeId)}!`
       : "";
     this.toast(`✦ Field Note (${state.discoveredFieldNotes.length}/12): "${spec.caption}"${hintMsg}`);
     return { noteTitle: spec.title, comboKey, count: state.discoveredFieldNotes.length };
+  }
+
+  /** Evaluates all 10 Studio Career Milestones and fires a celebratory toast + fanfare for newly earned ones! */
+  checkCareerMilestones(showToast = true): number {
+    if (!this.state) return 0;
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const hiredIds = (this.state?.employees ?? []).map((e: any) => String(e.id));
+    const { state, newlyUnlocked } = evaluateCareerMilestones({
+      history: tycoon.history ?? [],
+      hiredIds,
+      officeLevel: this.app.getTier(),
+      keepsakesCount: getUnlockedKeepsakes().length,
+    });
+    if (newlyUnlocked.length > 0 && showToast) {
+      this.app.audio.playMilestoneFanfare();
+      const first = newlyUnlocked[0];
+      this.toast(`🏅 Milestone Unlocked (${state.unlockedMilestones.length}/${CAREER_MILESTONES.length}): ${first.icon} ${first.title}!`);
+    }
+    return state.unlockedMilestones.length;
+  }
+
+  /** Stages the animated Annual Kamakura Golden Cartridge Awards Ceremony for a shipped game! */
+  openAwardsCeremony(product?: any, markYearSeen = false): boolean {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const history: any[] = tycoon.history ?? [];
+    const best =
+      product ??
+      history.reduce<any | null>((b, p) => (!b || (p.review?.score ?? 0) > (b.review?.score ?? 0) ? p : b), null);
+    if (!best) {
+      this.toast("Ship your first indie game to be nominated for the Kamakura Golden Cartridge Awards!");
+      return false;
+    }
+    const day = Number(this.state?.clock?.day ?? 1);
+    const year = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(day / 28)));
+    const hiredIds = (this.state?.employees ?? []).map((e: any) => String(e.id));
+    this.toggleDrawer(false);
+    this.modals.showAwardsCeremony(
+      {
+        studioName: this.studioName,
+        product: best,
+        hiredIds,
+        year,
+        day,
+        markYearSeen,
+      },
+      (rec) => {
+        this.checkCareerMilestones(true);
+        this.toast(`🏆 "${rec.gameTitle}" trophy mounted in ${this.studioName}'s Hall of Fame!`);
+      },
+    );
+    return true;
   }
 
   openShrineModal(): void {
@@ -1881,6 +1937,7 @@ export class StudioHud {
         this.state?.journey?.company ?? {},
         undefined,
         (prod) => this.openCrtPlaytest(prod),
+        (prod) => this.openAwardsCeremony(prod),
       );
     });
     body.appendChild(trophyBtn);
@@ -2020,13 +2077,19 @@ export class StudioHud {
           );
         }
         if (prod.award && !prod.award.entered && prod.status === "complete") {
-          addPostBtn(
-            `Enter Awards (${fmtMoney(prod.award.costCents)})`,
-            Boolean(prod.award.enabled),
-            prod.award.reason || "Enter Kamakura Indie Awards for bonus fans.",
-            () => this.worker.award(prod.id),
-            "Entered Kamakura Indie Awards!",
+          const awBtn = document.createElement("button");
+          awBtn.className = "action-btn amber compact";
+          awBtn.textContent = `🏆 Enter Awards (${fmtMoney(prod.award.costCents)})`;
+          awBtn.disabled = !prod.award.enabled;
+          awBtn.title = sanitizeText(prod.award.reason || "Enter Kamakura Golden Cartridge Awards for bonus fans & trophy!");
+          awBtn.addEventListener("click", () =>
+            void this.runAction(
+              () => this.worker.award(prod.id),
+              "Entered Kamakura Golden Cartridge Awards!",
+              () => this.openAwardsCeremony(prod),
+            ),
           );
+          actionsRow.appendChild(awBtn);
         }
         if (prod.sequel && prod.sequel.enabled && !tycoon.developing) {
           const seqBtn = document.createElement("button");
@@ -2769,6 +2832,18 @@ export class StudioHud {
         () => {
           this.toast(`Day ${nextDay} begins at ${this.studioName}.`);
           window.setTimeout(() => {
+            this.checkCareerMilestones(true);
+            const curStory = loadStoryState();
+            const curYear = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(nextDay / 28)));
+            const isYearEndAwards =
+              nextDay > 1 &&
+              (nextDay % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
+              (tycoon?.history ?? []).length > 0 &&
+              !curStory.annualAwardYearsSeen.includes(curYear);
+            if (isYearEndAwards && !this.modals.isOpen() && !this.dialogue.isOpen()) {
+              this.openAwardsCeremony(undefined, true);
+              return;
+            }
             this.maybeTriggerStoryChapter();
             // Naturally surface a Mid-Build Creative Direction Spark on Day 2 of an active build!
             const activeDev = this.state?.journey?.tycoon?.developing;

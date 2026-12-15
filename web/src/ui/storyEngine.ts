@@ -43,6 +43,39 @@ export interface StoryDecisionLog {
   day: number;
 }
 
+export interface AwardTrophyRecord {
+  id: string;
+  productId: string;
+  gameTitle: string;
+  topicId: string;
+  typeId: string;
+  score: number;
+  category: string;
+  year: number;
+  day: number;
+  won: boolean;
+}
+
+export interface CareerMilestoneDef {
+  id: string;
+  icon: string;
+  title: string;
+  desc: string;
+}
+
+export const CAREER_MILESTONES: CareerMilestoneDef[] = [
+  { id: "first_cartridge",  icon: "💿", title: "First Cartridge Shipped",  desc: "Ship your debut indie game from Kamakura" },
+  { id: "gold_seal",        icon: "🌟", title: "Gold Seal Masterpiece",    desc: "Ship a 9+ / 10 Gold-Foil hit" },
+  { id: "naturalist_6",     icon: "🌿", title: "Kamakura Naturalist",      desc: "Sketch 6 Kamakura Field Notes" },
+  { id: "explorer_12",      icon: "🧭", title: "Shonan Explorer",          desc: "Sketch all 12 Kamakura Field Notes" },
+  { id: "combo_alchemist",  icon: "⚗️", title: "Combo Alchemist",          desc: "Discover 10 Theme × Genre combos" },
+  { id: "ocean_loft",       icon: "🏡", title: "Two-Tier Dreamer",         desc: "Expand to the Two-Tier Ocean Loft" },
+  { id: "found_family",     icon: "🤝", title: "Found Family",             desc: "Recruit Mina, Theo & Sora" },
+  { id: "heart_of_kamakura",icon: "♥",  title: "Heart of Kamakura",        desc: "Unlock 4 Character Heart Keepsakes" },
+  { id: "golden_cartridge", icon: "🏆", title: "Golden Cartridge Winner",  desc: "Earn a Kamakura Golden Cartridge Award" },
+  { id: "kamakura_legend",  icon: "🏮", title: "Kamakura Legend",          desc: "Complete the Chapter 5 Finale" },
+];
+
 export interface StoryState {
   seenChapters: number[];
   storyFlags: Record<string, string>;
@@ -53,6 +86,9 @@ export interface StoryState {
   rumoredCombos: string[]; // "topicId:typeId" keys revealed by Field Notes!
   niboshiTreatsOwned: boolean;
   crtHighScores: Record<string, number>;
+  awardTrophies: AwardTrophyRecord[];
+  unlockedMilestones: string[];
+  annualAwardYearsSeen: number[];
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -87,6 +123,9 @@ function defaultStoryState(): StoryState {
     rumoredCombos: [],
     niboshiTreatsOwned: false,
     crtHighScores: {},
+    awardTrophies: [],
+    unlockedMilestones: [],
+    annualAwardYearsSeen: [],
   };
 }
 
@@ -107,6 +146,9 @@ export function loadStoryState(): StoryState {
       rumoredCombos: Array.isArray(parsed.rumoredCombos) ? parsed.rumoredCombos.map(String) : [],
       niboshiTreatsOwned: Boolean(parsed.niboshiTreatsOwned),
       crtHighScores: parsed.crtHighScores && typeof parsed.crtHighScores === "object" ? parsed.crtHighScores : {},
+      awardTrophies: Array.isArray(parsed.awardTrophies) ? parsed.awardTrophies : [],
+      unlockedMilestones: Array.isArray(parsed.unlockedMilestones) ? parsed.unlockedMilestones.map(String) : [],
+      annualAwardYearsSeen: Array.isArray(parsed.annualAwardYearsSeen) ? parsed.annualAwardYearsSeen.map(Number) : [],
     };
   } catch {
     return defaultStoryState();
@@ -152,6 +194,67 @@ export function recordCrtHighScore(key: string, score: number): number {
     saveStoryState(st);
   }
   return best;
+}
+
+export function recordAwardCeremony(record: AwardTrophyRecord, markYearSeen = false): StoryState {
+  const st = loadStoryState();
+  const existsIdx = st.awardTrophies.findIndex((t) => t.id === record.id);
+  if (existsIdx >= 0) st.awardTrophies[existsIdx] = record;
+  else st.awardTrophies.unshift(record);
+  if (markYearSeen && !st.annualAwardYearsSeen.includes(record.year)) {
+    st.annualAwardYearsSeen.push(record.year);
+  }
+  saveStoryState(st);
+  return st;
+}
+
+export interface CareerMilestoneMetrics {
+  history: any[];
+  hiredIds: string[];
+  officeLevel: 1 | 2;
+  keepsakesCount: number;
+}
+
+export function evaluateCareerMilestones(metrics: CareerMilestoneMetrics): {
+  state: StoryState;
+  newlyUnlocked: CareerMilestoneDef[];
+} {
+  const st = loadStoryState();
+  const unlocked = new Set(st.unlockedMilestones);
+  const newlyUnlocked: CareerMilestoneDef[] = [];
+
+  const history = metrics.history ?? [];
+  const bestScore = history.reduce((m, p) => Math.max(m, Number(p?.review?.score ?? 0)), 0);
+  const comboKeys = new Set<string>();
+  for (const p of history) {
+    if (p?.fit) comboKeys.add(`${p.topicId}:${p.typeId}`);
+  }
+  const hired = new Set(metrics.hiredIds ?? []);
+  const hasAwardWin =
+    st.awardTrophies.some((t) => t.won) || history.some((p) => Boolean(p?.award?.entered));
+
+  const checks: Record<string, boolean> = {
+    first_cartridge: history.length >= 1,
+    gold_seal: bestScore >= 9,
+    naturalist_6: st.discoveredFieldNotes.length >= 6,
+    explorer_12: st.discoveredFieldNotes.length >= KAMAKURA_FIELD_NOTES.length,
+    combo_alchemist: comboKeys.size >= 10,
+    ocean_loft: metrics.officeLevel >= 2,
+    found_family: hired.has("mira") && hired.has("theo") && hired.has("creative"),
+    heart_of_kamakura: metrics.keepsakesCount >= 4,
+    golden_cartridge: hasAwardWin,
+    kamakura_legend: st.seenChapters.includes(5) || st.scrapbookUnlocked,
+  };
+
+  for (const def of CAREER_MILESTONES) {
+    if (checks[def.id] && !unlocked.has(def.id)) {
+      unlocked.add(def.id);
+      st.unlockedMilestones.push(def.id);
+      newlyUnlocked.push(def);
+    }
+  }
+  if (newlyUnlocked.length > 0) saveStoryState(st);
+  return { state: st, newlyUnlocked };
 }
 
 export function saveStoryState(state: StoryState): void {

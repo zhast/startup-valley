@@ -2232,3 +2232,235 @@ html, body {
 .crt-controls-row #btn-crt-action {
   flex: 1;
 }
+
+/* ============================================================
+   GOLDEN CARTRIDGE AWARDS CEREMONY & 10 CAREER MILESTONES
+   ============================================================ */
+.awards-modal-card {
+  border-color: #8c5a18;
+  box-shadow: 0 24px 64px rgba(15, 6, 3, 0.72), inset 0 0 0 2px #e6be6c;
+}
+
+.awards-stage-header {
+  padding: 14px 18px;
+  background: linear-gradient(135deg, #5e1820 0%, #3a1017 65%, #2b0c12 100%);
+  color: #fff6df;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  border-bottom: 2px solid #d9a848;
+}
+
+.awards-kicker {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #f7d682;
+  margin-bottom: 3px;
+}
+
+.awards-stage-header h3 {
+  font-size: 17px;
+  font-weight: 900;
+  color: #fff8e8;
+}
+
+.awards-category-pill {
+  display: inline-block;
+  margin-top: 5px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(247, 214, 130, 0.18);
+  border: 1px solid #e6be6c;
+  color: #ffe9ad;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.awards-stage-body {
+  position: relative;
+  overflow: hidden;
+}
+
+.awards-confetti-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.awards-confetti-layer.active {
+  opacity: 1;
+}
+
+.award-confetti-piece {
+  position: absolute;
+  top: -10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  animation: confettiDrop 2.4s ease-in infinite;
+}
+
+@keyframes confettiDrop {
+  0%   { transform: translateY(0) rotate(0deg); opacity: 1; }
+  85%  { opacity: 0.9; }
+  100% { transform: translateY(340px) rotate(320deg); opacity: 0; }
+}
+
+.awards-nominee-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+}
+
+.awards-nominee-card {
+  background: #fffaf0;
+  border: 2px solid #d4bfa0;
+  border-radius: 11px;
+  padding: 10px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+  text-align: center;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+
+.awards-nominee-card.winner {
+  background: linear-gradient(180deg, #fff8de 0%, #fae6b0 100%);
+  border-color: #c98618;
+  transform: translateY(-3px) scale(1.03);
+  box-shadow: 0 8px 22px rgba(201, 134, 24, 0.34);
+}
+
+.awards-nominee-studio {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #7c5633;
+}
+
+.awards-nominee-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2b1a0e;
+}
+
+.awards-drumroll-box {
+  text-align: center;
+  padding: 12px;
+  border-radius: 10px;
+  background: #f5e7ca;
+  border: 1.5px dashed #c48c30;
+  color: #6b3f0e;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.awards-winner-reveal {
+  display: none;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.awards-winner-reveal.revealed {
+  display: flex;
+  animation: modalIn 0.25s ease;
+}
+
+.awards-winner-banner {
+  text-align: center;
+  padding: 9px 12px;
+  border-radius: 10px;
+  background: linear-gradient(90deg, #b87414 0%, #e6b140 50%, #b87414 100%);
+  color: #261406;
+  font-size: 14px;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  box-shadow: 0 3px 12px rgba(184, 116, 20, 0.32);
+}
+
+.awards-trophy-note {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #7a4b12;
+  text-align: center;
+}
+
+.trophy-ribbon-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  background: #f7ebd0;
+  color: #6e4510;
+  border: 1.5px solid #d4a448;
+}
+
+.trophy-ribbon-chip.won {
+  background: linear-gradient(135deg, #fcebb6 0%, #f5d376 100%);
+  color: #543004;
+  border-color: #b87d14;
+}
+
+.milestone-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.milestone-chip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 8px;
+  border: 1px solid #d9c5a3;
+  background: #f7f0e2;
+  opacity: 0.72;
+}
+
+.milestone-chip.unlocked {
+  background: linear-gradient(135deg, #fff8df 0%, #f5e5b8 100%);
+  border-color: #c99232;
+  opacity: 1;
+}
+
+.milestone-ico {
+  font-size: 16px;
+  line-height: 1;
+  flex-shrink: 0;
+}
+
+.milestone-title {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.milestone-desc {
+  font-size: 10px;
+  color: #6e5038;
+}
+
+.milestone-chip.unlocked .milestone-desc {
+  color: #1f5c31;
+  font-weight: 700;
+}
+
+@media (max-width: 768px) {
+  .awards-nominee-grid {
+    grid-template-columns: 1fr;
+  }
+  .milestone-grid {
+    grid-template-columns: 1fr;
+  }
+}

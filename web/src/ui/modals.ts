@@ -25,13 +25,16 @@ import {
   type MorningMailItem,
 } from "./japaneseTheme";
 import {
+  CAREER_MILESTONES,
   CHAPTER_CATALOG,
   computeStudioMotto,
   getActiveChapterProgress,
   getRumoredCombos,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
+  recordAwardCeremony,
   setNiboshiTreatsOwned,
+  type AwardTrophyRecord,
   type ChapterNum,
   type CutsceneBeat,
   type StoryRuntimeContext,
@@ -366,6 +369,7 @@ export class StudioModals {
     company: any,
     onClose?: () => void,
     onPlayCrt?: (product: any) => void,
+    onHostAwards?: (product: any) => void,
   ): void {
     this.close();
     this.onPauseChange(true);
@@ -374,6 +378,9 @@ export class StudioModals {
     const totalSalesCents = history.reduce((sum, p) => sum + Number(p.salesCents ?? 0), 0);
     const bestGame = history.reduce<any | null>((best, p) => (!best || (p.review?.score ?? 0) > (best.review?.score ?? 0) ? p : best), null);
     const keepsakes = getUnlockedKeepsakes();
+    const storyState = loadStoryState();
+    const unlockedSet = new Set(storyState.unlockedMilestones);
+    const trophies = storyState.awardTrophies;
 
     // Build discovery-based 10x6 Combo Matrix from shipped history + Field Note 💡 Rumors!
     const discMap = new Map<string, string>();
@@ -438,6 +445,35 @@ export class StudioModals {
       })
       .join("");
 
+    const trophiesHtml =
+      trophies.length > 0
+        ? `<div class="section-label">🏆 Golden Cartridge Awards Trophies (${trophies.length})</div>
+           <div class="btn-row-wrap">${trophies
+             .map(
+               (t) =>
+                 `<span class="trophy-ribbon-chip ${t.won ? "won" : ""}">🏆 ${t.category}: "${t.gameTitle}" (Yr ${t.year})</span>`,
+             )
+             .join("")}</div>`
+        : "";
+
+    const milestonesHtml = `
+      <div class="section-label">🏅 Studio Career Milestones (${unlockedSet.size} / ${CAREER_MILESTONES.length})</div>
+      <div class="milestone-grid" id="career-milestone-grid">
+        ${CAREER_MILESTONES.map((m) => {
+          const done = unlockedSet.has(m.id);
+          return `
+            <div class="milestone-chip ${done ? "unlocked" : "locked"}" title="${m.desc}">
+              <span class="milestone-ico">${m.icon}</span>
+              <div class="milestone-meta">
+                <div class="milestone-title">${m.title}</div>
+                <div class="milestone-desc">${done ? "✓ Unlocked" : m.desc}</div>
+              </div>
+            </div>
+          `;
+        }).join("")}
+      </div>
+    `;
+
     this.overlay.innerHTML = `
       <div class="modal-card wide" id="trophy-hall-modal">
         <div class="modal-header">
@@ -451,8 +487,10 @@ export class StudioModals {
           <button class="drawer-close" id="btn-trophy-close" aria-label="Close">×</button>
         </div>
         <div class="modal-body">
+          ${trophiesHtml}
           <div class="section-label">Pixel Cartridge Collection (${history.length})</div>
           ${cartridgesHtml}
+          ${milestonesHtml}
           ${
             keepsakes.length > 0
               ? `<div class="section-label">Studio Heart Keepsakes (${keepsakes.length})</div>
@@ -471,7 +509,14 @@ export class StudioModals {
               <tbody>${matrixRows}</tbody>
             </table>
           </div>
-          <button class="action-btn" id="btn-trophy-done">Return to Studio</button>
+          <div class="btn-grid-2">
+            ${
+              bestGame && onHostAwards
+                ? `<button class="action-btn amber" id="btn-host-awards">🏆 Golden Cartridge Awards Night</button>`
+                : `<div></div>`
+            }
+            <button class="action-btn" id="btn-trophy-done">Return to Studio</button>
+          </div>
         </div>
       </div>
     `;
@@ -485,6 +530,14 @@ export class StudioModals {
     };
     this.overlay.querySelector("#btn-trophy-close")!.addEventListener("click", closeFn);
     this.overlay.querySelector("#btn-trophy-done")!.addEventListener("click", closeFn);
+    const awardsBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-host-awards");
+    if (awardsBtn && bestGame && onHostAwards) {
+      awardsBtn.addEventListener("click", () => {
+        this.audio.playUiClick();
+        this.close();
+        onHostAwards(bestGame);
+      });
+    }
     if (onPlayCrt) {
       this.overlay.querySelectorAll<HTMLButtonElement>(".btn-trophy-crt").forEach((btn) => {
         btn.addEventListener("click", () => {
@@ -985,7 +1038,16 @@ export class StudioModals {
               : `<div class="card-sub" style="margin-bottom:4px"><strong>Next Narrative Milestone:</strong> ${active.shortGoal}</div>`
           }
 
-          <div class="section-label">5-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / 5 Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes)</div>
+          ${
+            storyState.awardTrophies.length > 0
+              ? `<div class="section-label">🏆 Golden Cartridge Trophies (${storyState.awardTrophies.length})</div>
+                 <div class="btn-row-wrap" style="margin-bottom:4px">${storyState.awardTrophies
+                   .map((t) => `<span class="trophy-ribbon-chip ${t.won ? "won" : ""}">🏆 ${t.category}: "${t.gameTitle}"</span>`)
+                   .join("")}</div>`
+              : ""
+          }
+
+          <div class="section-label">5-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / 5 Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes · 🏅 ${storyState.unlockedMilestones.length} / ${CAREER_MILESTONES.length} Milestones)</div>
           <div class="journal-chapters-list">${chaptersHtml}</div>
 
           <div class="section-label">Key Story Decisions (${storyState.decisions.length})</div>
@@ -1097,5 +1159,195 @@ export class StudioModals {
     };
     this.overlay.querySelector("#btn-guide-close")!.addEventListener("click", closeFn);
     this.overlay.querySelector("#btn-guide-done")!.addEventListener("click", closeFn);
+  }
+
+  /**
+   * Animated Game Dev Story-style Annual Kamakura Golden Cartridge Awards Ceremony!
+   * Presents 3 nominees with pixel box-art, suspenseful drumroll, envelope reveal,
+   * confetti sparkle burst, team acceptance quote, and saves a permanent Golden Trophy!
+   */
+  showAwardsCeremony(
+    opts: {
+      studioName: string;
+      product: any;
+      hiredIds: string[];
+      year: number;
+      day: number;
+      markYearSeen?: boolean;
+    },
+    onComplete?: (record: AwardTrophyRecord) => void,
+  ): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const p = opts.product;
+    const gameTitle = displayProductName(p);
+    const score = Math.max(5, Number(p?.review?.score ?? 8));
+    const category =
+      score >= 9
+        ? "Golden Cartridge · Game of the Year"
+        : score >= 7
+        ? "Best Kamakura Indie Craft"
+        : "Kamakura Rising Indie Award";
+    const playerWins = score >= 6;
+
+    const playerArt = renderBoxArtDataUrl({
+      topicId: p?.topicId || "gaming",
+      typeId: p?.typeId || "course",
+      title: gameTitle,
+      score,
+      isSequel: Boolean(p?.sequel?.isSequel),
+    });
+    const meiArt = renderBoxArtDataUrl({
+      topicId: "dating",
+      typeId: "software",
+      title: "Kitsune Lantern Blade",
+      score: 8,
+    });
+    const kuroArt = renderBoxArtDataUrl({
+      topicId: "crypto",
+      typeId: "coaching",
+      title: "Kurogane Protocol IX",
+      score: 7,
+    });
+
+    const speakerId = opts.hiredIds.includes("creative")
+      ? "creative"
+      : opts.hiredIds.includes("theo")
+      ? "theo"
+      : opts.hiredIds.includes("mira")
+      ? "mira"
+      : "haru";
+    const quotes: Record<string, string> = {
+      mira: `We built "${gameTitle}" on a sunlit cedar deck with zero crunch and pure heart—this Golden Cartridge belongs to all of Kamakura!`,
+      theo: `Every frame locked at 60fps, every pixel hand-placed by the sea! Thank you to every player who picked up "${gameTitle}"!`,
+      creative: `Seeing our box art shine on the Kamakura Town Hall stage feels like a dream—let's keep painting pixel worlds together!`,
+      haru: `From a quiet coastal workshop and warm Uji matcha to the Golden Cartridge spotlight—grandfather would be beaming tonight!`,
+    };
+
+    const record: AwardTrophyRecord = {
+      id: `award_${p?.id ?? gameTitle}_y${opts.year}`,
+      productId: String(p?.id ?? "custom"),
+      gameTitle,
+      topicId: String(p?.topicId ?? "gaming"),
+      typeId: String(p?.typeId ?? "course"),
+      score,
+      category,
+      year: opts.year,
+      day: opts.day,
+      won: playerWins,
+    };
+    recordAwardCeremony(record, Boolean(opts.markYearSeen));
+
+    const confettiPieces = Array.from({ length: 18 }, (_, i) => {
+      const left = 6 + ((i * 19) % 88);
+      const delay = ((i % 6) * 0.12).toFixed(2);
+      const colors = ["#ffd952", "#ff7c98", "#5ae8d5", "#fff5d6", "#ff9f43"];
+      return `<span class="award-confetti-piece" style="left:${left}%;animation-delay:${delay}s;background:${colors[i % colors.length]}"></span>`;
+    }).join("");
+
+    this.overlay.innerHTML = `
+      <div class="modal-card wide awards-modal-card" id="awards-ceremony-modal">
+        <div class="awards-stage-header">
+          <div>
+            <div class="awards-kicker">ANNUAL KAMAKURA INDIE SHOWCASE · YEAR ${opts.year}</div>
+            <h3>🏆 Golden Cartridge Awards Ceremony</h3>
+            <div class="awards-category-pill">${category}</div>
+          </div>
+          <button class="drawer-close" id="btn-awards-close" aria-label="Close">×</button>
+        </div>
+
+        <div class="modal-body awards-stage-body">
+          <div class="awards-confetti-layer" id="awards-confetti">${confettiPieces}</div>
+
+          <div class="awards-nominee-grid">
+            <div class="awards-nominee-card" id="nominee-player">
+              <span class="box-art-wrap ${isGoldBoxArt(score) ? "gold-foil" : ""}">
+                <img class="box-art-img lg" src="${playerArt}" alt="${gameTitle}" />
+              </span>
+              <div class="awards-nominee-studio">${opts.studioName}</div>
+              <div class="awards-nominee-title">${gameTitle}</div>
+              <div class="badge ${score >= 8 ? "great" : "amber"}">★ ${score}/10</div>
+            </div>
+
+            <div class="awards-nominee-card" id="nominee-mei">
+              <span class="box-art-wrap">
+                <img class="box-art-img lg" src="${meiArt}" alt="Kitsune Lantern Blade" />
+              </span>
+              <div class="awards-nominee-studio">Kitsune Softworks (Mei)</div>
+              <div class="awards-nominee-title">Kitsune Lantern Blade</div>
+              <div class="badge">★ 8/10</div>
+            </div>
+
+            <div class="awards-nominee-card" id="nominee-kurogane">
+              <span class="box-art-wrap">
+                <img class="box-art-img lg" src="${kuroArt}" alt="Kurogane Protocol IX" />
+              </span>
+              <div class="awards-nominee-studio">Kurogane Corp Tokyo</div>
+              <div class="awards-nominee-title">Kurogane Protocol IX</div>
+              <div class="badge">★ 7/10</div>
+            </div>
+          </div>
+
+          <div class="awards-drumroll-box" id="awards-drumroll">
+            🥁 Drumroll across Kamakura Town Hall… Opening the sealed Golden Envelope!
+          </div>
+
+          <div class="awards-winner-reveal" id="awards-winner-reveal">
+            <div class="awards-winner-banner">
+              🏆 ${playerWins ? `WINNER: "${gameTitle}" by ${opts.studioName}!` : `HONORABLE FINALIST: "${gameTitle}"!`}
+            </div>
+            <div class="shop-keeper-note" style="margin-top:8px">
+              <img src="${staffPortrait(speakerId)}" alt="${staffName(speakerId)}" />
+              <div>
+                <strong>${staffName(speakerId)} accepts the Golden Cartridge:</strong>
+                <div style="margin-top:3px">"${quotes[speakerId] ?? quotes.haru}"</div>
+              </div>
+            </div>
+            <div class="awards-trophy-note">✨ Permanent Golden Cartridge Trophy mounted in your Hall of Fame & Studio Chronicle!</div>
+          </div>
+
+          <div class="btn-grid-2">
+            <button class="action-btn amber" id="btn-awards-reveal">✉ Open Golden Envelope</button>
+            <button class="action-btn" id="btn-awards-done">Accept Trophy & Return 🏆</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    this.overlay.classList.add("open");
+    this.audio.playAwardDrumroll();
+
+    let revealed = false;
+    const revealWinner = () => {
+      if (revealed) return;
+      revealed = true;
+      const drumEl = this.overlay.querySelector<HTMLElement>("#awards-drumroll");
+      const revEl = this.overlay.querySelector<HTMLElement>("#awards-winner-reveal");
+      const confettiEl = this.overlay.querySelector<HTMLElement>("#awards-confetti");
+      const winnerCard = this.overlay.querySelector<HTMLElement>(playerWins ? "#nominee-player" : "#nominee-mei");
+      const revBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-awards-reveal");
+      if (drumEl) drumEl.style.display = "none";
+      if (revEl) revEl.classList.add("revealed");
+      if (confettiEl) confettiEl.classList.add("active");
+      if (winnerCard) winnerCard.classList.add("winner");
+      if (revBtn) {
+        revBtn.disabled = true;
+        revBtn.textContent = "🏆 Golden Envelope Opened!";
+      }
+      this.audio.playMilestoneFanfare();
+    };
+
+    const timer = window.setTimeout(revealWinner, 900);
+    this.timers.push(timer);
+
+    const closeFn = () => {
+      this.audio.playUiClick();
+      this.close();
+      onComplete?.(record);
+    };
+    this.overlay.querySelector("#btn-awards-reveal")!.addEventListener("click", revealWinner);
+    this.overlay.querySelector("#btn-awards-close")!.addEventListener("click", closeFn);
+    this.overlay.querySelector("#btn-awards-done")!.addEventListener("click", closeFn);
   }
 }
