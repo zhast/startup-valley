@@ -1,0 +1,206 @@
+import { Filter, GlProgram, Matrix, Sprite, UniformGroup, type FilterSystem, type RenderSurface, type Texture } from "pixi.js";
+import type { WeatherKind } from "./types";
+
+const VERTEX_SRC = `
+in vec2 aPosition;
+out vec2 vTextureCoord;
+out vec2 vMaskUv;
+
+uniform vec4 uInputSize;
+uniform vec4 uOutputFrame;
+uniform vec4 uOutputTexture;
+uniform mat3 uFilterMatrix;
+
+vec4 filterVertexPosition(void) {
+    vec2 position = aPosition * uOutputFrame.zw + uOutputFrame.xy;
+    position.x = position.x * (2.0 / uOutputTexture.x) - 1.0;
+    position.y = position.y * (2.0 * uOutputTexture.z / uOutputTexture.y) - uOutputTexture.z;
+    return vec4(position, 0.0, 1.0);
+}
+
+vec2 filterTextureCoord(void) {
+    return aPosition * (uOutputFrame.zw * uInputSize.zw);
+}
+
+void main(void) {
+    gl_Position = filterVertexPosition();
+    vec2 uv = filterTextureCoord();
+    vTextureCoord = uv;
+    vMaskUv = (uFilterMatrix * vec3(uv, 1.0)).xy;
+}
+`;
+
+const FRAGMENT_SRC = `
+in vec2 vTextureCoord;
+in vec2 vMaskUv;
+out vec4 finalColor;
+
+uniform sampler2D uTexture;
+uniform sampler2D uMaskTexture;
+
+uniform vec4 uInputClamp;
+uniform vec2 uResolution;
+uniform vec2 uMaskScale;
+uniform float uTime;
+uniform float uGust;
+uniform float uWeatherBoost;
+
+void main(void) {
+    // Snap mask lookup to exact 640x360 virtual pixel centers
+    vec2 virtPx = floor(vMaskUv * uResolution);
+    vec2 maskUv = clamp((virtPx + 0.5) / uResolution, vec2(0.0), vec2(1.0));
+    vec3 m = texture(uMaskTexture, maskUv).rgb;
+
+    // Fast path: static architecture, timber walls, roof tiles & ground stay bit-exact!
+    if (m.r + m.g + m.b < 0.015) {
+        finalColor = texture(uTexture, vTextureCoord);
+        return;
+    }
+
+    vec2 dispPx = vec2(0.0);
+    float shimmer = 0.0;
+
+    // RED CHANNEL: Foliage & Cloth Wind Sway (pines, maples, bamboo, noren, awnings, banners)
+    if (m.r > 0.02) {
+        float phase = virtPx.x * 0.044 + virtPx.y * 0.030;
+        float gustWave = sin(uTime * 1.80 + phase) * 0.65 + sin(uTime * 3.15 + phase * 1.85) * 0.35;
+        float swayAmp = m.r * (0.95 + uGust * 1.25) * uWeatherBoost;
+        dispPx.x += floor(gustWave * swayAmp + 0.5);
+
+        float tipFlutter = max(0.0, m.r - 0.50) * 1.4;
+        float swayY = sin(uTime * 2.55 + phase * 1.35) * tipFlutter * (0.40 + uGust * 0.70);
+        dispPx.y += floor(swayY + 0.5);
+    }
+
+    // GREEN CHANNEL: Ocean Surf, Shoreline Foam Crawl & Koi Pond Water
+    if (m.g > 0.02) {
+        if (m.g > 0.78) {
+            // Shoreline foam edge & breaking surf crests (crisp 1px crawl in/out)
+            float crawl = sin(uTime * 1.55 - virtPx.x * 0.036 - virtPx.y * 0.044);
+            dispPx.x += floor(crawl * 1.15 + 0.5);
+            dispPx.y += floor(crawl * 0.80 + 0.5);
+            shimmer += 0.085 * smoothstep(0.42, 0.96, crawl);
+        } else {
+            // Open turquoise coastal water & Bamboo Hill koi pond ripples + shimmer bands
+            float wave = sin(uTime * 1.95 + virtPx.y * 0.24 + virtPx.x * 0.032);
+            dispPx.x += floor(wave * 1.05 + 0.5);
+            float band = sin(virtPx.y * 0.36 - uTime * 1.60 + sin(virtPx.x * 0.055 + uTime * 0.75) * 2.1);
+            float sparkle = step(0.84, band) * step(0.18, fract((virtPx.x + floor(uTime * 5.0)) * 0.125));
+            shimmer += sparkle * 0.075;
+        }
+    }
+
+    // BLUE CHANNEL: Moored Boat Tidal Bob (0.02..0.50) & Hanging Paper Lantern Swing (>0.50)
+    if (m.b > 0.02) {
+        if (m.b <= 0.50) {
+            // Moored wooden rowboat: crisp 1px vertical tide bobbing
+            float boatPhase = floor(virtPx.x / 96.0) * 1.7;
+            float bob = sin(uTime * 1.65 + boatPhase);
+            dispPx.y += floor(bob * 1.10 + 0.5);
+        } else {
+            // Hanging paper lantern: crisp 1px horizontal pendulum swing, cord-anchored at top
+            float lw = clamp((m.b - 0.54) / 0.46, 0.0, 1.0);
+            float lantId = floor(virtPx.x / 18.0) * 1.43 + floor(virtPx.y / 28.0) * 2.17;
+            float swing = sin(uTime * 2.25 + lantId + uGust * 0.85);
+            dispPx.x += floor(swing * lw * (1.05 + uGust * 0.65) + 0.5);
+        }
+    }
+
+    // Convert integer virtual-pixel offset into exact input-texture UV offset
+    vec2 safeScale = max(abs(uMaskScale), vec2(0.0001));
+    vec2 deltaUv = (dispPx / uResolution) / safeScale;
+    vec2 sampleUv = clamp(vTextureCoord - deltaUv, uInputClamp.xy, uInputClamp.zw);
+    vec4 col = texture(uTexture, sampleUv);
+
+    if (shimmer > 0.0 && col.a > 0.5) {
+        col.rgb = min(vec3(1.0), col.rgb + vec3(shimmer * 0.82, shimmer * 0.95, shimmer));
+    }
+
+    finalColor = col;
+}
+`;
+
+/**
+ * Shared Coastal Wind Gust Envelope (0..1):
+ * Gentle ambient coastal breeze punctuated by periodic 4.5-6.0s Kamakura sea gusts.
+ * Consumed by LivingWorldFilter, AmbientEffects (petal drift), and StudioAudio (wind rustle).
+ */
+export function computeWindGust(elapsedSec: number, weather: WeatherKind): number {
+  // Periodic smooth gust envelope peaking every ~5.2s with organic secondary modulation
+  const primary = Math.pow(Math.max(0, Math.sin(elapsedSec * 0.62) * 0.5 + 0.5), 3.0);
+  const secondary = Math.pow(Math.max(0, Math.sin(elapsedSec * 1.17 + 1.4) * 0.5 + 0.5), 2.5);
+  const base = weather === "rain" ? 0.38 : weather === "breeze" ? 0.24 : 0.12;
+  const gust = base + primary * 0.56 + secondary * 0.24;
+  return Math.max(0, Math.min(1, gust));
+}
+
+export function weatherBoostFor(weather: WeatherKind): number {
+  if (weather === "rain") return 1.42;
+  if (weather === "breeze") return 1.18;
+  return 0.92;
+}
+
+/**
+ * Custom PixiJS 8 GLSL Filter that animates foliage, cloth, ocean surf, koi pond water,
+ * moored boats, and hanging lanterns on exact whole 640x360 virtual pixels.
+ * Uses calculateSpriteMatrix against an invisible world-aligned maskSprite so BOTH
+ * `baseSprite` and foreground foliage/cloth occluders sway in 100% lockstep!
+ */
+export class LivingWorldFilter extends Filter {
+  private readonly maskSprite: Sprite;
+  private readonly filterUniforms: UniformGroup;
+
+  constructor(maskSprite: Sprite, width = 640, height = 360) {
+    const filterUniforms = new UniformGroup({
+      uFilterMatrix: { value: new Matrix(), type: "mat3x3<f32>" },
+      uResolution: { value: new Float32Array([width, height]), type: "vec2<f32>" },
+      uMaskScale: { value: new Float32Array([1, 1]), type: "vec2<f32>" },
+      uTime: { value: 0, type: "f32" },
+      uGust: { value: 0.25, type: "f32" },
+      uWeatherBoost: { value: 1.15, type: "f32" },
+    });
+
+    const glProgram = GlProgram.from({
+      vertex: VERTEX_SRC,
+      fragment: FRAGMENT_SRC,
+      name: "kamakura-living-world-filter",
+    });
+
+    const maskSource = maskSprite.texture.source;
+    maskSource.scaleMode = "nearest";
+
+    super({
+      glProgram,
+      padding: 4,
+      antialias: "off",
+      resolution: 1,
+      resources: {
+        filterUniforms,
+        uMaskTexture: maskSource,
+        uMaskSampler: maskSource.style,
+      },
+    });
+
+    this.maskSprite = maskSprite;
+    this.maskSprite.renderable = false;
+    this.filterUniforms = filterUniforms;
+  }
+
+  setAnimationState(elapsedSec: number, gust: number, weather: WeatherKind): void {
+    const u = this.filterUniforms.uniforms;
+    u.uTime = elapsedSec;
+    u.uGust = gust;
+    u.uWeatherBoost = weatherBoostFor(weather);
+  }
+
+  override apply(filterManager: FilterSystem, input: Texture, output: RenderSurface, clearMode: boolean): void {
+    const u = this.filterUniforms.uniforms;
+    const mat = u.uFilterMatrix as Matrix;
+    filterManager.calculateSpriteMatrix(mat, this.maskSprite);
+    const scaleArr = u.uMaskScale as Float32Array;
+    scaleArr[0] = mat.a || 1;
+    scaleArr[1] = mat.d || 1;
+    this.resources.uMaskTexture = this.maskSprite.texture.source;
+    filterManager.applyFilter(this, input, output, clearMode);
+  }
+}
