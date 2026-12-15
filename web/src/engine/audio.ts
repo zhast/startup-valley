@@ -2,10 +2,33 @@ import type { BubbleKind } from "./tycoonBubbles";
 import type { LightingMood, SceneId, WeatherKind } from "./types";
 
 const MUTE_KEY = "sv_kamakura_audio_muted_v1";
+const MUSIC_KEY = "sv_kamakura_music_on_v1";
+const SFX_KEY = "sv_kamakura_sfx_on_v1";
+const TRACK_KEY = "sv_kamakura_jukebox_track_v1";
+
+export type JukeboxTrackId = "auto" | "studio" | "town" | "shrine" | "expo" | "lofi_rain" | "midnight_boss";
+
+export interface JukeboxTrackMeta {
+  id: JukeboxTrackId;
+  title: string;
+  subtitle: string;
+  icon: string;
+  bpm: number;
+}
+
+export const JUKEBOX_TRACKS: JukeboxTrackMeta[] = [
+  { id: "auto",          title: "Auto by Scene",            subtitle: "Follows Studio, Town, Shrine & Expo",      icon: "🌊", bpm: 84 },
+  { id: "studio",        title: "Kamakura Morning Rhodes",  subtitle: "Warm D-major pentatonic studio keys",      icon: "🏠", bpm: 82 },
+  { id: "town",          title: "Coastal Lane Koto",        subtitle: "Breezy pentatonic afternoon plucks",       icon: "🏮", bpm: 92 },
+  { id: "shrine",        title: "Bamboo Hill Wind Flute",   subtitle: "Airy hirajoshi shrine chimes & breeze",    icon: "⛩", bpm: 68 },
+  { id: "expo",          title: "Enoshima Pier 16-Bit",     subtitle: "Festival harbor lantern arpeggio",         icon: "🎪", bpm: 112 },
+  { id: "lofi_rain",     title: "Rainy Shoji Lo-Fi",        subtitle: "Slow minor-7th Rhodes & soft eaves rain",  icon: "🌧", bpm: 72 },
+  { id: "midnight_boss", title: "Midnight Pixel Boss",      subtitle: "Ren's upbeat 16-bit tracker synth groove", icon: "⚡", bpm: 132 },
+];
 
 /**
  * Zero-asset synthesized Web Audio soundscape for Kamakura Seaside Studio & Town.
- * Supports distinct per-scene ambient motifs (Studio, Coastal Lane, Shrine Hill, Expo Pier),
+ * Supports 6 selectable Ren's Coastal Jukebox tracks (+ Auto by Scene), separate Music/SFX toggles,
  * cross-faded procedural rain-on-wooden-eaves ambience, wooden UI clicks, character blips,
  * Game Dev Tycoon bubble chimes, critic flips, coin clinks, shrine bell gong, koi plop,
  * photo shutter, tea pours, and Mikan cat purrs.
@@ -18,6 +41,9 @@ export class StudioAudio {
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
   private muted = false;
+  private musicEnabled = true;
+  private sfxEnabled = true;
+  private jukeboxTrack: JukeboxTrackId = "auto";
   private unlocked = false;
   private ambientTimer: number | null = null;
   private chordStep = 0;
@@ -32,6 +58,12 @@ export class StudioAudio {
   constructor() {
     try {
       this.muted = window.localStorage.getItem(MUTE_KEY) === "1";
+      const m = window.localStorage.getItem(MUSIC_KEY);
+      if (m !== null) this.musicEnabled = m !== "0";
+      const s = window.localStorage.getItem(SFX_KEY);
+      if (s !== null) this.sfxEnabled = s !== "0";
+      const tr = window.localStorage.getItem(TRACK_KEY) as JukeboxTrackId | null;
+      if (tr && JUKEBOX_TRACKS.some((t) => t.id === tr)) this.jukeboxTrack = tr;
     } catch {
       this.muted = false;
     }
@@ -44,8 +76,107 @@ export class StudioAudio {
     window.addEventListener("keydown", unlock, { passive: true });
   }
 
+  private canPlaySfx(): boolean {
+    return !this.muted && this.sfxEnabled && Boolean(this.ctx && this.masterGain);
+  }
+
   isMuted(): boolean {
     return this.muted;
+  }
+
+  isMusicEnabled(): boolean {
+    return this.musicEnabled;
+  }
+
+  isSfxEnabled(): boolean {
+    return this.sfxEnabled;
+  }
+
+  getJukeboxTrack(): JukeboxTrackId {
+    return this.jukeboxTrack;
+  }
+
+  getEffectiveTrackId(): Exclude<JukeboxTrackId, "auto"> {
+    return this.jukeboxTrack === "auto" ? this.scene : this.jukeboxTrack;
+  }
+
+  getEffectiveTrackMeta(): JukeboxTrackMeta {
+    const id = this.getEffectiveTrackId();
+    return JUKEBOX_TRACKS.find((t) => t.id === id) ?? JUKEBOX_TRACKS[1];
+  }
+
+  setMusicEnabled(on: boolean): void {
+    this.musicEnabled = on;
+    try {
+      window.localStorage.setItem(MUSIC_KEY, on ? "1" : "0");
+    } catch {
+      // ignore
+    }
+    this.syncAmbienceGains();
+    if (on && !this.muted) {
+      this.unlock();
+      this.playCurrentTrackPhrase();
+    }
+  }
+
+  setSfxEnabled(on: boolean): void {
+    this.sfxEnabled = on;
+    try {
+      window.localStorage.setItem(SFX_KEY, on ? "1" : "0");
+    } catch {
+      // ignore
+    }
+  }
+
+  setJukeboxTrack(id: JukeboxTrackId): void {
+    if (!JUKEBOX_TRACKS.some((t) => t.id === id)) return;
+    this.jukeboxTrack = id;
+    this.chordStep = 0;
+    try {
+      window.localStorage.setItem(TRACK_KEY, id);
+    } catch {
+      // ignore
+    }
+    this.syncAmbienceGains();
+    this.restartMotifLoop();
+    if (!this.muted && this.musicEnabled) {
+      this.unlock();
+      this.playCurrentTrackPhrase();
+    }
+  }
+
+  /** Returns 8 normalized (0..1) equalizer bar heights synced to the active track BPM. */
+  getEqLevels(timeSec: number): number[] {
+    const active = !this.muted && this.musicEnabled;
+    const meta = this.getEffectiveTrackMeta();
+    const beatHz = meta.bpm / 60;
+    const energy = meta.id === "midnight_boss" ? 1.0 : meta.id === "expo" ? 0.92 : meta.id === "lofi_rain" ? 0.68 : 0.78;
+    const levels: number[] = [];
+    for (let i = 0; i < 8; i++) {
+      if (!active) {
+        levels.push(0.08 + 0.03 * Math.sin(timeSec * 1.5 + i));
+        continue;
+      }
+      const phase = timeSec * beatHz * Math.PI * (0.7 + (i % 3) * 0.25) + i * 0.85;
+      const pulse = 0.5 + 0.5 * Math.sin(phase);
+      const sub = 0.5 + 0.5 * Math.cos(timeSec * beatHz * 1.6 - i * 0.55);
+      const envelope = i <= 1 || i >= 6 ? 0.82 : 1.0;
+      const val = Math.max(0.14, Math.min(1.0, (0.22 + pulse * 0.55 + sub * 0.25) * energy * envelope));
+      levels.push(val);
+    }
+    return levels;
+  }
+
+  private syncAmbienceGains(): void {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    const rainActive = this.raining || this.getEffectiveTrackId() === "lofi_rain";
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(this.musicEnabled && rainActive ? 0.095 : 0.0001, now, 0.4);
+    }
+    if (this.oceanGain) {
+      this.oceanGain.gain.setTargetAtTime(this.musicEnabled ? 0.10 : 0.0001, now, 0.3);
+    }
   }
 
   toggleMute(): boolean {
@@ -68,14 +199,15 @@ export class StudioAudio {
 
   setScene(scene: SceneId): void {
     this.scene = scene;
-    this.chordStep = 0;
+    if (this.jukeboxTrack === "auto") {
+      this.chordStep = 0;
+      this.restartMotifLoop();
+    }
   }
 
   setRaining(isRain: boolean): void {
     this.raining = isRain;
-    if (this.rainGain && this.ctx) {
-      this.rainGain.gain.setTargetAtTime(isRain ? 0.095 : 0.0001, this.ctx.currentTime, 0.6);
-    }
+    this.syncAmbienceGains();
   }
 
   setAmbientContext(mood: LightingMood, weather: WeatherKind): void {
@@ -85,7 +217,7 @@ export class StudioAudio {
 
   /** Synchronizes subtle pine/bamboo coastal wind-rustle audio to LivingWorldFilter gust strength (0..1). */
   setWindGust(gust: number): void {
-    if (!this.ctx || !this.windGain || !this.windFilter || this.muted) return;
+    if (!this.ctx || !this.windGain || !this.windFilter || this.muted || !this.musicEnabled) return;
     const clamped = Math.max(0, Math.min(1, gust));
     const now = this.ctx.currentTime;
     const targetGain = 0.006 + clamped * (this.raining ? 0.048 : 0.032);
@@ -186,9 +318,21 @@ export class StudioAudio {
     }
   }
 
-  private startSceneMotifLoop(): void {
-    if (this.ambientTimer !== null) return;
-    const motifsByScene: Record<SceneId, { chords: number[][]; wave: OscillatorType; gap: number; dur: number; vol: number }> = {
+  private restartMotifLoop(): void {
+    if (this.ambientTimer !== null) {
+      window.clearInterval(this.ambientTimer);
+      this.ambientTimer = null;
+    }
+    if (this.unlocked) this.startSceneMotifLoop();
+  }
+
+  private playCurrentTrackPhrase(): void {
+    if (this.muted || !this.musicEnabled || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
+    const trackId = this.getEffectiveTrackId();
+    const motifs: Record<
+      Exclude<JukeboxTrackId, "auto">,
+      { chords: number[][]; wave: OscillatorType; gap: number; dur: number; vol: number; bass?: number[] }
+    > = {
       studio: {
         // Warm D-major pentatonic Rhodes
         chords: [[293.66, 369.99, 440.0], [329.63, 440.0, 493.88], [246.94, 369.99, 440.0], [293.66, 329.63, 440.0]],
@@ -221,29 +365,70 @@ export class StudioAudio {
         dur: 0.35,
         vol: 0.014,
       },
+      lofi_rain: {
+        // Cozy slow-tempo minor-7th Rhodes (Am7 -> Fmaj7 -> Dm7 -> Em7)
+        chords: [
+          [220.0, 261.63, 329.63, 392.0],
+          [174.61, 220.0, 261.63, 329.63],
+          [146.83, 220.0, 261.63, 349.23],
+          [164.81, 246.94, 293.66, 392.0],
+        ],
+        wave: "sine",
+        gap: 0.24,
+        dur: 2.6,
+        vol: 0.025,
+      },
+      midnight_boss: {
+        // Ren's upbeat 16-bit chiptune groove with triangle bass
+        chords: [
+          [440.0, 523.25, 659.25, 880.0, 659.25, 523.25],
+          [349.23, 440.0, 523.25, 698.46, 523.25, 440.0],
+          [392.0, 493.88, 587.33, 783.99, 587.33, 493.88],
+          [329.63, 392.0, 493.88, 659.25, 587.33, 493.88],
+        ],
+        bass: [110.0, 87.31, 98.0, 82.41],
+        wave: "square",
+        gap: 0.125,
+        dur: 0.18,
+        vol: 0.016,
+      },
     };
 
-    this.ambientTimer = window.setInterval(() => {
-      if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
-      const spec = motifsByScene[this.scene] ?? motifsByScene.studio;
-      const chord = spec.chords[this.chordStep++ % spec.chords.length];
-      const now = this.ctx.currentTime;
-      chord.forEach((freq, idx) => {
-        this.softTone(freq, now + idx * spec.gap, spec.dur, spec.vol, spec.wave);
-      });
+    const spec = motifs[trackId] ?? motifs.studio;
+    const idxStep = this.chordStep++;
+    const chord = spec.chords[idxStep % spec.chords.length];
+    const now = this.ctx.currentTime;
+    chord.forEach((freq, idx) => {
+      this.softTone(freq, now + idx * spec.gap, spec.dur, spec.vol, spec.wave);
+    });
+    if (spec.bass) {
+      const bassNote = spec.bass[idxStep % spec.bass.length];
+      this.softTone(bassNote, now, 0.36, 0.032, "triangle");
+      this.softTone(bassNote * 1.5, now + 0.42, 0.28, 0.026, "triangle");
+    }
 
-      // Occasional gentle distant seagull call on sunny/breezy mornings
-      const nowMs = Date.now();
-      if (
-        this.weather !== "rain" &&
-        this.mood === "morning" &&
-        this.chordStep % 3 === 1 &&
-        nowMs - this.lastGullAt > 14000
-      ) {
-        this.lastGullAt = nowMs;
-        this.playDistantSeagull(now + 1.35);
-      }
-    }, 5200);
+    // Occasional gentle distant seagull call on sunny/breezy mornings
+    const nowMs = Date.now();
+    if (
+      this.weather !== "rain" &&
+      this.mood === "morning" &&
+      trackId !== "lofi_rain" &&
+      trackId !== "midnight_boss" &&
+      this.chordStep % 3 === 1 &&
+      nowMs - this.lastGullAt > 14000
+    ) {
+      this.lastGullAt = nowMs;
+      this.playDistantSeagull(now + 1.35);
+    }
+  }
+
+  private startSceneMotifLoop(): void {
+    if (this.ambientTimer !== null) return;
+    const trackId = this.getEffectiveTrackId();
+    const intervalMs = trackId === "midnight_boss" ? 1900 : trackId === "lofi_rain" ? 5600 : 5200;
+    this.ambientTimer = window.setInterval(() => {
+      this.playCurrentTrackPhrase();
+    }, intervalMs);
   }
 
   private playDistantSeagull(start: number): void {
@@ -279,29 +464,29 @@ export class StudioAudio {
   }
 
   playUiClick(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(520, now, 0.045, 0.09, "triangle");
     this.softTone(760, now + 0.015, 0.04, 0.05, "sine");
   }
 
   playDrawer(open: boolean): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(open ? 340 : 440, now, 0.08, 0.06, "triangle");
     this.softTone(open ? 480 : 310, now + 0.04, 0.09, 0.05, "sine");
   }
 
   playBlip(pitch = 380): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     const jitter = (Math.random() - 0.5) * 28;
     this.softTone(pitch + jitter, now, 0.042, 0.055, "square");
   }
 
   playBubble(kind: BubbleKind): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     if (kind === "bug") {
       this.softTone(185, now, 0.14, 0.08, "sawtooth");
       this.softTone(155, now + 0.07, 0.14, 0.07, "sawtooth");
@@ -326,39 +511,39 @@ export class StudioAudio {
   }
 
   playReviewCard(score: number): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     const base = score >= 8 ? 587.33 : score >= 6 ? 493.88 : 349.23;
     this.softTone(base, now, 0.14, 0.09, "triangle");
     this.softTone(base * (score >= 8 ? 1.5 : 1.25), now + 0.09, 0.24, 0.09, "sine");
   }
 
   playCoin(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(987.77, now, 0.08, 0.08, "sine");
     this.softTone(1318.5, now + 0.06, 0.22, 0.085, "triangle");
   }
 
   playPurr(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(120, now, 0.28, 0.07, "triangle");
     this.softTone(740, now + 0.08, 0.16, 0.06, "sine");
     this.softTone(980, now + 0.16, 0.20, 0.06, "sine");
   }
 
   playTeaPour(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     [440, 554.37, 659.25].forEach((f, i) => {
       this.softTone(f, now + i * 0.09, 0.25, 0.065, "sine");
     });
   }
 
   playShrineBell(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     // Resonant cedar-and-brass shrine suzu bell gong
     this.softTone(293.66, now, 1.4, 0.12, "sine");
     this.softTone(587.33, now + 0.02, 1.1, 0.07, "triangle");
@@ -367,23 +552,23 @@ export class StudioAudio {
   }
 
   playKoiPlop(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(310, now, 0.08, 0.075, "sine");
     this.softTone(620, now + 0.05, 0.14, 0.06, "sine");
   }
 
   playShutter(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(1200, now, 0.03, 0.08, "square");
     this.softTone(680, now + 0.035, 0.04, 0.06, "triangle");
   }
 
   /** Cozy harbor firework launch pop + sparkling pentatonic crackle for Chapter 5 Festival Finale! */
   playFireworkPop(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(145, now, 0.14, 0.08, "triangle");
     this.softTone(92, now + 0.02, 0.16, 0.06, "sine");
     const sparkles = [1046.5, 1318.5, 1568.0, 1760.0];
@@ -394,8 +579,8 @@ export class StudioAudio {
 
   /** Ascending pixel pop for desk bug-swat mini-juice! */
   playBugSplat(comboIndex = 0): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     const base = 440 * Math.pow(1.18, Math.min(4, comboIndex));
     this.softTone(base, now, 0.065, 0.085, "square");
     this.softTone(base * 1.45, now + 0.04, 0.10, 0.07, "triangle");
@@ -403,10 +588,10 @@ export class StudioAudio {
 
   /** Crisp 8-bit retro jump / action bleep for the playable CRT preview! */
   playRetroJump(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
-    const osc = this.ctx.createOscillator();
-    const gain = this.ctx.createGain();
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
+    const osc = this.ctx!.createOscillator();
+    const gain = this.ctx!.createGain();
     osc.type = "square";
     osc.frequency.setValueAtTime(260, now);
     osc.frequency.exponentialRampToValueAtTime(640, now + 0.11);
@@ -414,15 +599,15 @@ export class StudioAudio {
     gain.gain.linearRampToValueAtTime(0.065, now + 0.012);
     gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.13);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(this.masterGain!);
     osc.start(now);
     osc.stop(now + 0.15);
   }
 
   /** Bright 8-bit coin / combo chime for the playable CRT preview! */
   playRetroCoin(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     this.softTone(987.77, now, 0.055, 0.065, "square");
     this.softTone(1318.51, now + 0.055, 0.16, 0.065, "square");
   }
@@ -446,7 +631,7 @@ export class StudioAudio {
     const notes = melodies[topicId] ?? melodies.gaming;
     this.crtStep = 0;
     this.crtLoopTimer = window.setInterval(() => {
-      if (this.muted || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
+      if (this.muted || !this.musicEnabled || !this.ctx || !this.masterGain || this.ctx.state !== "running") return;
       const now = this.ctx.currentTime;
       const note = notes[this.crtStep % notes.length];
       this.softTone(note, now, 0.14, 0.032, "square");
@@ -466,8 +651,8 @@ export class StudioAudio {
 
   /** Warm celebratory fanfare for Career Milestones & Golden Cartridge Awards! */
   playMilestoneFanfare(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     const notes = [523.25, 659.25, 783.99, 1046.5, 1318.5];
     notes.forEach((f, i) => {
       this.softTone(f, now + i * 0.075, 0.34, 0.085, i === notes.length - 1 ? "triangle" : "sine");
@@ -476,8 +661,8 @@ export class StudioAudio {
 
   /** Soft snare-style suspense roll for Golden Cartridge Awards Ceremony! */
   playAwardDrumroll(): void {
-    if (this.muted || !this.ctx || !this.masterGain) return;
-    const now = this.ctx.currentTime;
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
     for (let i = 0; i < 10; i++) {
       this.softTone(165 + i * 14, now + i * 0.07, 0.05, 0.04 + i * 0.004, "triangle");
     }

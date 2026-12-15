@@ -2724,8 +2724,187 @@ html, body {
   background: linear-gradient(180deg, #f2fbfc 0%, #fffaf0 100%);
 }
 
+/* Phase 3: Ren's Coastal Jukebox & Studio Career Analytics Dashboard */
+.jukebox-now-playing {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #213440 0%, #2f2842 100%);
+  border: 2px solid #53d8c4;
+  color: #f6efe0;
+}
+
+.jukebox-ren-img {
+  width: 46px;
+  height: 46px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  border: 2px solid #ffcf56;
+  background: #17232c;
+  flex-shrink: 0;
+}
+
+.jukebox-np-kicker {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #53d8c4;
+}
+
+.jukebox-np-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff6e0;
+  margin-top: 1px;
+}
+
+.jukebox-np-sub {
+  font-size: 10.5px;
+  color: #d6cbb8;
+  margin-top: 2px;
+}
+
+.jukebox-eq-wrap {
+  padding: 3px;
+  border-radius: 6px;
+  background: #101920;
+  border: 1.5px solid #416878;
+  flex-shrink: 0;
+}
+
+#jukebox-eq-canvas {
+  display: block;
+  width: 96px;
+  height: 44px;
+  image-rendering: pixelated;
+}
+
+.jukebox-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.jukebox-track-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1.5px solid #d4bfa0;
+  background: #fffaf0;
+  color: #2c1d13;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.jukebox-track-btn:hover {
+  background: #f8ecd4;
+  border-color: #c28528;
+}
+
+.jukebox-track-btn.active {
+  background: linear-gradient(90deg, #e7f6f4 0%, #fff6e0 100%);
+  border-color: #2f6460;
+  box-shadow: inset 3px 0 0 #2f6460;
+}
+
+.jukebox-track-ico {
+  font-size: 15px;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.jukebox-track-meta {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.jukebox-track-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.jukebox-track-sub {
+  font-size: 10.5px;
+  color: #6b4e35;
+}
+
+.jukebox-track-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #f0e4cc;
+  color: #5b3b1f;
+  white-space: nowrap;
+}
+
+.jukebox-track-btn.active .jukebox-track-badge {
+  background: #2f6460;
+  color: #fffaf0;
+}
+
+.analytics-chips-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.analytics-chip {
+  background: #fffaf0;
+  border: 1.5px solid #d4bfa0;
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+
+.analytics-chip-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #7c5c3e;
+}
+
+.analytics-chip-val {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: #2c1d13;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.analytics-chart-wrap {
+  background: #fbf3e3;
+  border-radius: 9px;
+  overflow: hidden;
+}
+
+#career-analytics-canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: crisp-edges;
+}
+
 @media (max-width: 768px) {
   .jam-crisis-grid {
     grid-template-columns: 1fr;
+  }
+  .analytics-chips-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .jukebox-now-playing {
+    flex-wrap: wrap;
   }
 }

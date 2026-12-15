@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { StudioAudio } from "../engine/audio";
+import { JUKEBOX_TRACKS, type JukeboxTrackId, type StudioAudio } from "../engine/audio";
 import type { SceneId, SeasonId, WeatherKind } from "../engine/types";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import {
@@ -76,6 +76,7 @@ export class StudioModals {
   private readonly overlay: HTMLElement;
   private readonly audio: StudioAudio;
   private timers: number[] = [];
+  private eqRafId: number | null = null;
   private onPauseChange: (paused: boolean) => void;
 
   constructor(parent: HTMLElement, audio: StudioAudio, onPauseChange: (paused: boolean) => void) {
@@ -94,6 +95,10 @@ export class StudioModals {
   close(): void {
     for (const t of this.timers) window.clearTimeout(t);
     this.timers = [];
+    if (this.eqRafId !== null) {
+      window.cancelAnimationFrame(this.eqRafId);
+      this.eqRafId = null;
+    }
     this.overlay.classList.remove("open");
     this.overlay.innerHTML = "";
     this.onPauseChange(false);
@@ -487,6 +492,58 @@ export class StudioModals {
              .join("")}</div>`
         : "";
 
+    // Compute Studio Career Analytics summary chips
+    const scoredGames = history.filter((p) => typeof p.review?.score === "number");
+    const avgScore =
+      scoredGames.length > 0
+        ? (scoredGames.reduce((s, p) => s + Number(p.review.score), 0) / scoredGames.length).toFixed(1)
+        : "—";
+    const topicSales = new Map<string, number>();
+    const typeSales = new Map<string, number>();
+    for (const p of history) {
+      const val = Math.max(1, Number(p.salesCents ?? 0));
+      topicSales.set(p.topicId, (topicSales.get(p.topicId) ?? 0) + val);
+      typeSales.set(p.typeId, (typeSales.get(p.typeId) ?? 0) + val);
+    }
+    const topTopicId = [...topicSales.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const topTypeId = [...typeSales.entries()].sort((a, b) => b[1] - a[1])[0]?.[0];
+    const comboPct = Math.round((discMap.size / 60) * 100);
+    const notesFound = storyState.discoveredFieldNotes.length;
+    const goldenWins = trophies.filter((t) => t.won).length;
+
+    const analyticsHtml = `
+      <div class="section-label">📊 Studio Career Analytics</div>
+      <div class="analytics-chips-row" id="career-analytics-chips">
+        <div class="analytics-chip">
+          <div class="analytics-chip-lbl">Lifetime Revenue</div>
+          <div class="analytics-chip-val">${fmtMoney(totalSalesCents)}</div>
+        </div>
+        <div class="analytics-chip">
+          <div class="analytics-chip-lbl">Avg Critic Score</div>
+          <div class="analytics-chip-val">★ ${avgScore}${scoredGames.length ? "/10" : ""}</div>
+        </div>
+        <div class="analytics-chip">
+          <div class="analytics-chip-lbl">Top Theme & Genre</div>
+          <div class="analytics-chip-val">${topTopicId ? `${topicName(topTopicId)} · ${typeName(topTypeId ?? "")}` : "No Releases Yet"}</div>
+        </div>
+        <div class="analytics-chip">
+          <div class="analytics-chip-lbl">Field Notes</div>
+          <div class="analytics-chip-val">🌿 ${notesFound} / ${KAMAKURA_FIELD_NOTES.length}</div>
+        </div>
+        <div class="analytics-chip">
+          <div class="analytics-chip-lbl">Combo Matrix</div>
+          <div class="analytics-chip-val">★ ${comboPct}% (${discMap.size}/60)</div>
+        </div>
+        <div class="analytics-chip">
+          <div class="analytics-chip-lbl">Golden Cartridges</div>
+          <div class="analytics-chip-val">🏆 ${goldenWins}</div>
+        </div>
+      </div>
+      <div class="analytics-chart-wrap">
+        <canvas id="career-analytics-canvas" width="660" height="148"></canvas>
+      </div>
+    `;
+
     const milestonesHtml = `
       <div class="section-label">🏅 Studio Career Milestones (${unlockedSet.size} / ${CAREER_MILESTONES.length})</div>
       <div class="milestone-grid" id="career-milestone-grid">
@@ -519,7 +576,8 @@ export class StudioModals {
         </div>
         <div class="modal-body">
           ${trophiesHtml}
-          <div class="section-label">Pixel Cartridge Collection (${history.length})</div>
+          ${analyticsHtml}
+          <div class="section-label">Pixel Cartridge Collection (${history.length + jamCarts.length})</div>
           ${cartridgesHtml}
           ${milestonesHtml}
           ${
@@ -554,6 +612,10 @@ export class StudioModals {
 
     this.overlay.classList.add("open");
     this.audio.playUiClick();
+    const chartCanvas = this.overlay.querySelector<HTMLCanvasElement>("#career-analytics-canvas");
+    if (chartCanvas) {
+      this.drawCareerAnalyticsChart(chartCanvas, history);
+    }
     const closeFn = () => {
       this.audio.playUiClick();
       this.close();
@@ -1708,5 +1770,288 @@ export class StudioModals {
     this.overlay.classList.add("open");
     this.audio.playUiClick();
     render();
+  }
+
+  /** Renders a crisp offline pixel-styled Revenue Bar + Critic Score Star-Line Trajectory Chart. */
+  private drawCareerAnalyticsChart(canvas: HTMLCanvasElement, history: any[]): void {
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const W = canvas.width;
+    const H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+
+    // Warm parchment background + cedar border
+    ctx.fillStyle = "#fbf3e3";
+    ctx.fillRect(0, 0, W, H);
+    ctx.strokeStyle = "#cfb48d";
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, W - 2, H - 2);
+
+    // Legend header
+    ctx.font = "bold 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillStyle = "#4c3621";
+    ctx.fillText("REVENUE & CRITIC SCORE TRAJECTORY", 14, 17);
+
+    // Legend swatches (right-aligned)
+    ctx.fillStyle = "#2d7c73";
+    ctx.fillRect(W - 210, 9, 10, 8);
+    ctx.fillStyle = "#3e2b19";
+    ctx.font = "10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText("Revenue ($)", W - 196, 17);
+
+    ctx.fillStyle = "#d98218";
+    ctx.fillRect(W - 108, 12, 12, 3);
+    ctx.fillStyle = "#3e2b19";
+    ctx.fillText("Score (/10)", W - 92, 17);
+
+    const padL = 52;
+    const padR = 38;
+    const padT = 28;
+    const padB = 28;
+    const plotW = W - padL - padR;
+    const plotH = H - padT - padB;
+
+    // Horizontal grid lines (0, 5/10, 10/10)
+    ctx.strokeStyle = "rgba(130, 96, 62, 0.22)";
+    ctx.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) {
+      const y = Math.round(padT + (plotH * i) / 4) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(padL, y);
+      ctx.lineTo(W - padR, y);
+      ctx.stroke();
+    }
+
+    // History is newest-first in harness; chart runs chronologically left -> right
+    const games = [...history].reverse().slice(-10);
+    if (games.length === 0) {
+      ctx.fillStyle = "#7a5b3b";
+      ctx.font = "12px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillText("Ship your first Kamakura cartridge to chart studio revenue & review trajectory!", W / 2, padT + plotH / 2 + 4);
+      ctx.textAlign = "left";
+      return;
+    }
+
+    const maxRev = Math.max(10000, ...games.map((g) => Number(g.salesCents ?? 0)));
+    // Left Y-axis revenue labels
+    ctx.fillStyle = "#6c5035";
+    ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.textAlign = "right";
+    ctx.fillText(fmtMoney(maxRev), padL - 6, padT + 4);
+    ctx.fillText(fmtMoney(maxRev / 2), padL - 6, padT + plotH / 2 + 3);
+    ctx.fillText("$0", padL - 6, padT + plotH + 3);
+
+    // Right Y-axis score labels
+    ctx.textAlign = "left";
+    ctx.fillStyle = "#a35a08";
+    ctx.fillText("10★", W - padR + 5, padT + 4);
+    ctx.fillText("5★", W - padR + 5, padT + plotH / 2 + 3);
+    ctx.fillText("0★", W - padR + 5, padT + plotH + 3);
+
+    const slotW = plotW / Math.max(1, games.length);
+    const barW = Math.max(14, Math.min(44, Math.floor(slotW * 0.54)));
+    const pts: Array<{ x: number; y: number; score: number }> = [];
+
+    games.forEach((g, idx) => {
+      const cx = Math.round(padL + slotW * idx + slotW / 2);
+      const rev = Math.max(0, Number(g.salesCents ?? 0));
+      const revFrac = Math.min(1, rev / maxRev);
+      const barH = Math.max(4, Math.round(revFrac * (plotH - 4)));
+      const bx = Math.round(cx - barW / 2);
+      const by = padT + plotH - barH;
+
+      // Pixel-crisp teal revenue bar with lighter top highlight
+      ctx.fillStyle = "#2b7b72";
+      ctx.fillRect(bx, by, barW, barH);
+      ctx.fillStyle = "#48a99e";
+      ctx.fillRect(bx, by, barW, Math.min(4, barH));
+      ctx.strokeStyle = "#1d5751";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(bx + 0.5, by + 0.5, barW - 1, barH - 1);
+
+      const score = Math.max(0, Math.min(10, Number(g.review?.score ?? 0)));
+      const sy = Math.round(padT + plotH - (score / 10) * plotH);
+      pts.push({ x: cx, y: sy, score });
+
+      // X-axis short game label
+      const rawName = displayProductName(g);
+      const shortName = rawName.length > 10 ? `${rawName.slice(0, 9)}…` : rawName;
+      ctx.fillStyle = "#4c3621";
+      ctx.font = "9.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(shortName, cx, H - 9);
+    });
+
+    // Critic Score Trajectory Line
+    if (pts.length > 1) {
+      ctx.strokeStyle = "#d98218";
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      pts.forEach((p, i) => {
+        if (i === 0) ctx.moveTo(p.x, p.y);
+        else ctx.lineTo(p.x, p.y);
+      });
+      ctx.stroke();
+    }
+
+    // Amber score nodes + crisp score tags
+    pts.forEach((p) => {
+      ctx.fillStyle = "#fff4d2";
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#b55d05";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = "#7a3b00";
+      ctx.font = "bold 10px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(`${p.score}`, p.x, Math.max(padT + 10, p.y - 8));
+    });
+    ctx.textAlign = "left";
+  }
+
+  /** Ren's Pocket Coastal Jukebox — 6 pure-Web-Audio tracks + Auto by Scene + animated 8-bar pixel EQ! */
+  showJukebox(onTrackChange?: (label: string) => void): void {
+    this.close();
+    this.onPauseChange(true);
+
+    const renderJukebox = () => {
+      const selected = this.audio.getJukeboxTrack();
+      const effective = this.audio.getEffectiveTrackMeta();
+      const musicOn = this.audio.isMusicEnabled() && !this.audio.isMuted();
+      const sfxOn = this.audio.isSfxEnabled() && !this.audio.isMuted();
+
+      this.overlay.innerHTML = `
+        <div class="modal-card" id="jukebox-modal">
+          <div class="modal-header" style="background:linear-gradient(135deg,#243b4a 0%,#3a2f4d 100%)">
+            <div>
+              <h3>♪ Ren's Coastal Jukebox</h3>
+              <div style="font-size:11.5px;opacity:0.86;margin-top:2px">Pure Web Audio Coastal Synth · Zero External Files</div>
+            </div>
+            <button class="drawer-close" id="btn-jukebox-close" aria-label="Close">×</button>
+          </div>
+          <div class="modal-body">
+            <div class="jukebox-now-playing">
+              <img src="${staffPortrait("ren")}" alt="Ren" class="jukebox-ren-img" />
+              <div style="flex:1;min-width:0">
+                <div class="jukebox-np-kicker">${musicOn ? "● NOW PLAYING" : "⏸ MUSIC PAUSED"}</div>
+                <div class="jukebox-np-title" id="jukebox-np-title">${effective.icon} ${effective.title}</div>
+                <div class="jukebox-np-sub">${selected === "auto" ? "Auto-following current Kamakura scene" : effective.subtitle} · ${effective.bpm} BPM</div>
+              </div>
+              <div class="jukebox-eq-wrap">
+                <canvas id="jukebox-eq-canvas" width="96" height="44"></canvas>
+              </div>
+            </div>
+
+            <div class="btn-grid-2">
+              <button type="button" class="action-btn compact ${musicOn ? "amber" : "soft"}" id="btn-jukebox-music">
+                ${musicOn ? "♪ Music: ON" : "♪ Music: OFF"}
+              </button>
+              <button type="button" class="action-btn compact ${sfxOn ? "amber" : "soft"}" id="btn-jukebox-sfx">
+                ${sfxOn ? "🔊 SFX: ON" : "🔇 SFX: OFF"}
+              </button>
+            </div>
+
+            <div class="section-label">Coastal Tape Deck (6 Tracks + Auto)</div>
+            <div class="jukebox-track-list" id="jukebox-track-list">
+              ${JUKEBOX_TRACKS.map((t) => {
+                const isActive = t.id === selected;
+                return `
+                  <button type="button" class="jukebox-track-btn ${isActive ? "active" : ""}" data-track="${t.id}">
+                    <span class="jukebox-track-ico">${t.icon}</span>
+                    <span class="jukebox-track-meta">
+                      <span class="jukebox-track-name">${t.title}</span>
+                      <span class="jukebox-track-sub">${t.subtitle}</span>
+                    </span>
+                    <span class="jukebox-track-badge">${isActive ? "▶ Active" : `${t.bpm} BPM`}</span>
+                  </button>
+                `;
+              }).join("")}
+            </div>
+          </div>
+        </div>
+      `;
+
+      this.overlay.querySelector("#btn-jukebox-close")!.addEventListener("click", () => {
+        this.audio.playUiClick();
+        this.close();
+      });
+
+      this.overlay.querySelector("#btn-jukebox-music")!.addEventListener("click", () => {
+        if (this.audio.isMuted()) this.audio.setMuted(false);
+        this.audio.setMusicEnabled(!this.audio.isMusicEnabled());
+        this.audio.playUiClick();
+        renderJukebox();
+      });
+
+      this.overlay.querySelector("#btn-jukebox-sfx")!.addEventListener("click", () => {
+        if (this.audio.isMuted()) this.audio.setMuted(false);
+        this.audio.setSfxEnabled(!this.audio.isSfxEnabled());
+        this.audio.playUiClick();
+        renderJukebox();
+      });
+
+      this.overlay.querySelectorAll<HTMLButtonElement>(".jukebox-track-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const id = btn.dataset.track as JukeboxTrackId;
+          if (this.audio.isMuted()) this.audio.setMuted(false);
+          if (!this.audio.isMusicEnabled()) this.audio.setMusicEnabled(true);
+          this.audio.setJukeboxTrack(id);
+          this.audio.playUiClick();
+          const meta = this.audio.getEffectiveTrackMeta();
+          onTrackChange?.(`${meta.icon} ${meta.title}`);
+          renderJukebox();
+        });
+      });
+
+      startEqLoop();
+    };
+
+    const startEqLoop = () => {
+      if (this.eqRafId !== null) {
+        window.cancelAnimationFrame(this.eqRafId);
+        this.eqRafId = null;
+      }
+      const tick = (nowMs: number) => {
+        const canvas = this.overlay.querySelector<HTMLCanvasElement>("#jukebox-eq-canvas");
+        if (!canvas || !this.isOpen()) {
+          this.eqRafId = null;
+          return;
+        }
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          const W = canvas.width;
+          const H = canvas.height;
+          ctx.fillStyle = "#17232c";
+          ctx.fillRect(0, 0, W, H);
+          const levels = this.audio.getEqLevels(nowMs / 1000);
+          const barW = 8;
+          const gap = 3;
+          const startX = 6;
+          for (let i = 0; i < levels.length; i++) {
+            const x = startX + i * (barW + gap);
+            const segs = Math.max(1, Math.round(levels[i] * 8));
+            for (let s = 0; s < 8; s++) {
+              const y = H - 5 - s * 5;
+              if (s < segs) {
+                ctx.fillStyle = s >= 6 ? "#ffcf56" : s >= 3 ? "#53d8c4" : "#2e9c92";
+              } else {
+                ctx.fillStyle = "rgba(83, 216, 196, 0.14)";
+              }
+              ctx.fillRect(x, y, barW, 3);
+            }
+          }
+        }
+        this.eqRafId = window.requestAnimationFrame(tick);
+      };
+      this.eqRafId = window.requestAnimationFrame(tick);
+    };
+
+    this.overlay.classList.add("open");
+    this.audio.playUiClick();
+    renderJukebox();
   }
 }

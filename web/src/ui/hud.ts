@@ -186,6 +186,12 @@ export class StudioHud {
       this.audioBtn.textContent = muted ? "🔇" : "🔊";
       if (!muted) this.app.audio.playUiClick();
     });
+    this.dom.jukeboxBtn.addEventListener("click", () => {
+      this.modals.showJukebox((label) => {
+        this.audioBtn.textContent = this.app.audio.isMuted() ? "🔇" : "🔊";
+        this.toast(`♪ Now playing: ${label}`);
+      });
+    });
     this.guideBtn.addEventListener("click", () => this.modals.showStudioGuide());
     this.mailBtn.addEventListener("click", () => {
       if (!this.currentMail) return;
