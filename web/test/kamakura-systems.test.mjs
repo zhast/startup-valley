@@ -3732,3 +3732,17 @@ test("cross-day reload: computeWorldNextActionCue surfaces an accepted Freelance
     tone: "teal",
   });
 });
+
+test("dialogue CSS: mobile portrait dialogue constrains right grid track and wraps long chapter badges without ellipsis truncation", () => {
+  const modalCss = readFileSync(resolve(WEB_SRC, "ui/styles/modals-dialogue.css"), "utf8");
+  const respCss = readFileSync(resolve(WEB_SRC, "ui/styles/responsive.css"), "utf8");
+  assert.match(modalCss, /\.dialogue-box\s*\{[^}]*grid-template-columns:\s*116px\s+minmax\(0,\s*1fr\)/s);
+  assert.match(respCss, /\.dialogue-box\s*\{[^}]*grid-template-columns:\s*76px\s+minmax\(0,\s*1fr\)/s);
+  assert.match(modalCss, /\.dialogue-main\s*\{[^}]*min-width:\s*0/s);
+  const badgeRule = modalCss.match(/\.dialogue-main\s+\.badge\s*\{([^}]*)\}/s);
+  assert.ok(badgeRule, "Expected .dialogue-main .badge wrap rule");
+  assert.match(badgeRule[1], /white-space:\s*normal/);
+  assert.match(badgeRule[1], /overflow-wrap:\s*anywhere/);
+  assert.doesNotMatch(badgeRule[1], /text-overflow:\s*ellipsis/, "Must wrap chapter titles readably rather than truncating with ellipsis");
+  assert.match(modalCss, /\.dialogue-top-row\s+\.drawer-close\s*\{[^}]*flex-shrink:\s*0/s);
+});

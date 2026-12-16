@@ -3575,6 +3575,65 @@ try {
   }
   console.log("CROSS_DAY_RELOAD_CONTINUITY_PASS:", JSON.stringify({ commissionReload, startedCommission, slipReload, awardsReloadCheck }));
 
+  // =========================================================================
+  // 5l. MOBILE 390x844 & 360x640 LONG-HEADING STORY DIALOGUE WRAP & CLOSE BOUNDS
+  // =========================================================================
+  const mobileDialogueChecks = [];
+  for (const vp of [
+    { width: 390, height: 844 },
+    { width: 360, height: 640 },
+  ]) {
+    await page.setViewportSize(vp);
+    await page.waitForTimeout(180);
+    await page.evaluate(() => {
+      window.__SV_DIORAMA__.hud.playChapterCutscene(5, true);
+    });
+    await page.waitForSelector("#portrait-dialogue.open #dialogue-chapter-banner", { timeout: 6000 });
+    await page.keyboard.press("Enter");
+    await page.waitForTimeout(220);
+    const bounds = await page.evaluate(() => {
+      const box = document.querySelector("#portrait-dialogue .dialogue-box")?.getBoundingClientRect();
+      const text = document.getElementById("dialogue-text")?.getBoundingClientRect();
+      const closeBtn = document.getElementById("dialogue-close")?.getBoundingClientRect();
+      const bannerEl = document.getElementById("dialogue-chapter-banner");
+      const banner = bannerEl?.getBoundingClientRect();
+      const nextBtn = document.getElementById("btn-dialogue-next")?.getBoundingClientRect();
+      const vw = window.innerWidth;
+      return {
+        vw,
+        bannerText: bannerEl?.textContent?.trim() || "",
+        bannerScrollOverflow: bannerEl ? bannerEl.scrollWidth - bannerEl.clientWidth : 999,
+        bannerInsideBox: Boolean(box && banner && banner.right <= box.right - 2 && banner.right <= vw),
+        textInsideBox: Boolean(box && text && text.right <= box.right - 2 && text.right <= vw),
+        closeInsideBox: Boolean(box && closeBtn && closeBtn.right <= box.right - 2 && closeBtn.right <= vw),
+        nextInsideBox: Boolean(box && nextBtn && nextBtn.right <= box.right - 2 && nextBtn.right <= vw),
+        bannerWrapped: Boolean(banner && banner.height >= 28),
+      };
+    });
+    if (
+      !bounds.bannerText.includes("Chapter 5 · The Enoshima Lantern Expo Finale") ||
+      bounds.bannerScrollOverflow > 1 ||
+      !bounds.bannerInsideBox ||
+      !bounds.textInsideBox ||
+      !bounds.closeInsideBox ||
+      !bounds.nextInsideBox ||
+      !bounds.bannerWrapped
+    ) {
+      throw new Error(`Mobile long-heading dialogue wrap/bounds check failed at ${vp.width}x${vp.height}: ${JSON.stringify(bounds)}`);
+    }
+    // Verify Next advances cleanly and Close button is genuinely clickable in viewport!
+    await page.click("#btn-dialogue-next");
+    await page.waitForTimeout(160);
+    await page.click("#dialogue-close");
+    await page.waitForTimeout(160);
+    const closedOk = (await page.locator("#portrait-dialogue.open").count()) === 0;
+    if (!closedOk) throw new Error(`#dialogue-close click failed to close Chapter 5 dialogue at ${vp.width}x${vp.height}`);
+    mobileDialogueChecks.push({ viewport: `${vp.width}x${vp.height}`, ...bounds, closedOk });
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(140);
+  console.log("MOBILE_LONG_DIALOGUE_WRAP_PASS:", JSON.stringify(mobileDialogueChecks));
+
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
   const pyOut = execFileSync(
