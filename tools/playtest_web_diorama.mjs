@@ -2171,6 +2171,7 @@ try {
   await page.waitForTimeout(100);
   await page.locator('#pitch-topic-chips .pitch-chip[data-topic="cooking"]').click();
   await page.waitForTimeout(120);
+  const cookingTradeoffWarn = await page.evaluate(() => document.getElementById("pitch-tradeoff-main")?.textContent?.trim() || "");
   await page.locator('#pitch-topic-chips .pitch-chip[data-topic="gaming"]').click();
   await page.waitForTimeout(120);
   await page.click("#pitch-advanced-summary");
@@ -2179,14 +2180,21 @@ try {
     audienceVal: document.getElementById("sel-audience")?.value || "",
     mktVal: document.getElementById("sel-mkt")?.value || "",
     collapsedSummary: document.querySelector(".pitch-advanced-meta")?.textContent?.trim() || "",
+    tradeoffMain: document.getElementById("pitch-tradeoff-main")?.textContent?.trim() || "",
+    tradeoffLast: document.getElementById("pitch-tradeoff-last")?.textContent?.trim() || "",
+    courseDiscoveredTag: document.querySelector('#pitch-type-chips .pitch-chip[data-type="course"] .chip-tag')?.textContent?.trim() || "",
   }));
   if (
     game2AudiencePromoCheck.audienceVal !== "regulars" ||
     game2AudiencePromoCheck.mktVal !== "small" ||
     !game2AudiencePromoCheck.collapsedSummary.includes("Regulars") ||
-    !game2AudiencePromoCheck.collapsedSummary.includes("Small ad ($50)")
+    !game2AudiencePromoCheck.collapsedSummary.includes("Small ad ($50)") ||
+    !cookingTradeoffWarn.includes("needs a past") ||
+    !game2AudiencePromoCheck.tradeoffMain.includes("+2★ on returning") ||
+    !game2AudiencePromoCheck.tradeoffLast.startsWith("Last (") ||
+    !game2AudiencePromoCheck.courseDiscoveredTag
   ) {
-    throw new Error(`Game #2 Pitch Audience & paid Launch Promo persistence/summary check failed: ${JSON.stringify(game2AudiencePromoCheck)}`);
+    throw new Error(`Game #2 Pitch Audience/Tradeoff/Discovery check failed: ${JSON.stringify({ cookingTradeoffWarn, ...game2AudiencePromoCheck })}`);
   }
   console.log("PITCH_AUDIENCE_AND_PROMO_PERSISTENCE_PASS:", JSON.stringify(game2AudiencePromoCheck));
   await page.click("#btn-start-dev");

@@ -21,6 +21,7 @@ import {
   typeName,
 } from "../japaneseTheme";
 import {
+  buildPitchTradeoffBrief,
   computeBuildCardGuidance,
   computePitchDisclosureDefaults,
   computeTeamCraftReadiness,
@@ -459,8 +460,13 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     const discoveredKey = `${pitch.selectedTopic}:${pitch.selectedType}`;
     const shippedHistory: any[] = tycoon.history ?? [];
     const discoveredByKey = new Map<string, string>();
+    const priorScoreByKey = new Map<string, number>();
+    const shippedTopicIds = new Set<string>();
     for (const p of shippedHistory) {
-      if (p.fit) discoveredByKey.set(`${p.topicId}:${p.typeId}`, p.fit);
+      if (p.topicId) shippedTopicIds.add(String(p.topicId));
+      const k = `${p.topicId}:${p.typeId}`;
+      if (p.fit && !discoveredByKey.has(k)) discoveredByKey.set(k, p.fit);
+      if (p.review?.score && !priorScoreByKey.has(k)) priorScoreByKey.set(k, Number(p.review.score));
     }
     const rumoredSet = getRumoredCombos();
     const favoredIds = new Set<string>(extractFavoredTopicIds(tycoon.calendar));
@@ -544,6 +550,72 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     });
     const teamCount = readiness.teamCount;
 
+    const latestShipped = shippedHistory[0] ?? null;
+    const latestBugCount = latestShipped
+      ? typeof latestShipped.bugs === "number"
+        ? Math.max(0, latestShipped.bugs)
+        : Math.max(0, Number(latestShipped.bugs?.count ?? 0))
+      : 0;
+    const latestLaunchCtx = latestShipped
+      ? {
+          title: displayProductName(latestShipped),
+          topicId: String(latestShipped.topicId ?? ""),
+          topicName: topicName(latestShipped.topicId, latestShipped.topicName),
+          score: Number(latestShipped.review?.score ?? 0),
+          fit: String(latestShipped.fit ?? "good"),
+          bugs: latestBugCount,
+          wasRivalClash: Boolean(rivalTopicId && latestShipped.topicId === rivalTopicId),
+        }
+      : null;
+
+    const buildCurrentBrief = () =>
+      buildPitchTradeoffBrief({
+        selectedTopicId: pitch.selectedTopic,
+        selectedTopicName: topicName(pitch.selectedTopic),
+        selectedTypeName: typeName(pitch.selectedType, selTypeObj?.name),
+        typeWeights: {
+          devDays: baseDays,
+          priceCents: Number(selTypeObj?.priceCents ?? 1900),
+          design: Number(selTypeObj?.design ?? 2),
+          tech: Number(selTypeObj?.tech ?? 2),
+          hype: Number(selTypeObj?.hype ?? 2),
+        },
+        estDays,
+        teamDesign: readiness.totalDesign,
+        teamTech: readiness.totalTech,
+        teamHype: readiness.totalHype,
+        discoveredFit,
+        priorComboScore: priorScoreByKey.get(discoveredKey) ?? null,
+        isRumored,
+        isFavored,
+        isRivalTopic,
+        selectedSize: pitch.selectedSize,
+        selectedAudience: pitch.selectedAudience,
+        selectedPrice: Number(pitch.selectedPrice ?? 100),
+        selectedFocus: pitch.selectedFocus,
+        hasPriorOnTopic: shippedTopicIds.has(pitch.selectedTopic),
+        lastLaunch: latestLaunchCtx,
+      });
+    const pitchBrief = buildCurrentBrief();
+
+    const formatSizeOption = (s: any): string => {
+      if (s.id === "short") return `${s.label} (−1d)`;
+      if (s.id === "long") return `${s.label} (+1d)`;
+      return `Standard`;
+    };
+    const formatAudienceOption = (a: any): string => {
+      if (a.id === "regulars") {
+        return pitchBrief.hasPriorOnTopic ? `${a.label} ✓` : `${a.label} (0★)`;
+      }
+      if (a.id === "newcomers") return `${a.label} (+2★)`;
+      return `${a.label}`;
+    };
+    const formatPriceOption = (p: any): string => {
+      const pct = Number(p.percent ?? 100);
+      const dollars = Math.max(1, Math.round((Number(selTypeObj?.priceCents ?? 1900) * pct) / 10000));
+      return `${p.label} ($${dollars})`;
+    };
+
     const focusPillsHtml = PITCH_FOCUS_PILLS.map((fp) => {
       const matchOpt = focuses.find((f: any) => f.id === fp.id);
       const lbl = matchOpt?.id === "tech" ? "Code" : matchOpt?.label || fp.label;
@@ -592,6 +664,12 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         const fitTag =
           knownFit === "great"
             ? `<span class="chip-tag great" title="Discovered Great Fit">★</span>`
+            : knownFit === "good"
+            ? `<span class="chip-tag good" title="Discovered Good Fit">○</span>`
+            : knownFit === "okay"
+            ? `<span class="chip-tag okay" title="Discovered Okay Fit">△</span>`
+            : knownFit === "bad"
+            ? `<span class="chip-tag bad" title="Discovered Tough Fit">×</span>`
             : pairRumored
             ? `<span class="chip-tag rumor" title="Rumored Great Fit">💡</span>`
             : "";
@@ -617,9 +695,9 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
             <button type="button" class="icon-mini-btn" id="btn-roll-title" title="Generate cozy Japanese indie title">🎲</button>
           </div>
           <div class="pitch-rhythm-strip">
-            <span>⏱ ${estDays}d Build</span>
-            <span>👥 ${teamCount} Dev${teamCount === 1 ? "" : "s"}</span>
-            <span>${isFavored ? "🔥 +20% Trend" : isRivalTopic ? "⚠ -10% Rival" : "🌊 Cozy Indie"}</span>
+            <span>⏱ ${estDays}d · $${pitchBrief.unitPriceDollars}</span>
+            <span>${pitchBrief.genreLeadLabel}</span>
+            <span>${isFavored ? "🔥 +20% Trend" : isRivalTopic ? "⚠ −10% Rival" : `👥 ${teamCount} Dev${teamCount === 1 ? "" : "s"}`}</span>
           </div>
         </div>
       </div>
@@ -628,7 +706,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         <div class="pitch-chip-grid" id="pitch-topic-chips">${topicChipsHtml}</div>
       </div>
       <div class="field-row">
-        <label>Genre <span style="opacity:0.7;font-weight:500">(★ Discovered Great · 💡 Field Note Hint)</span></label>
+        <label>Genre <span style="opacity:0.7;font-weight:500">(★/○/△/× Discovered · 💡 Hint)</span></label>
         <div class="pitch-chip-grid" id="pitch-type-chips">${typeChipsHtml}</div>
       </div>
       <div class="team-readiness-strip" id="team-readiness-strip">
@@ -636,6 +714,10 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         ${readiness.inspiredCount > 0 ? `<span class="readiness-pill inspired">✨ ${readiness.inspiredCount} Inspired</span>` : ""}
         <span class="readiness-pill engine">${readiness.engineLabel}</span>
         <span class="readiness-pill tone-${readiness.synergyTone}">${readiness.synergyLabel}</span>
+      </div>
+      <div class="pitch-tradeoff-brief tone-${pitchBrief.tradeoffTone}" id="pitch-tradeoff-brief">
+        <div class="tradeoff-main" id="pitch-tradeoff-main">${pitchBrief.tradeoffLine}</div>
+        ${pitchBrief.lastLaunchLine ? `<div class="tradeoff-last" id="pitch-tradeoff-last">${pitchBrief.lastLaunchLine}</div>` : ""}
       </div>
       <details class="pitch-advanced" id="pitch-advanced-details" ${pitchDisclosure.advancedOpen ? "open" : ""}>
         <summary id="pitch-advanced-summary">
@@ -655,15 +737,15 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           <div class="field-grid-3">
             <div class="field-row">
               <label for="sel-size">Scope</label>
-              <select id="sel-size">${sizes.map((s) => `<option value="${s.id}" ${s.id === pitch.selectedSize ? "selected" : ""}>${s.label}</option>`).join("")}</select>
+              <select id="sel-size">${sizes.map((s) => `<option value="${s.id}" ${s.id === pitch.selectedSize ? "selected" : ""}>${formatSizeOption(s)}</option>`).join("")}</select>
             </div>
             <div class="field-row">
               <label for="sel-audience">Audience</label>
-              <select id="sel-audience">${audiences.map((a) => `<option value="${a.id}" ${a.id === pitch.selectedAudience ? "selected" : ""}>${a.label}</option>`).join("")}</select>
+              <select id="sel-audience">${audiences.map((a) => `<option value="${a.id}" ${a.id === pitch.selectedAudience ? "selected" : ""}>${formatAudienceOption(a)}</option>`).join("")}</select>
             </div>
             <div class="field-row">
               <label for="sel-price">Price</label>
-              <select id="sel-price">${prices.map((p) => `<option value="${p.percent}" ${Number(p.percent) === pitch.selectedPrice ? "selected" : ""}>${p.label}</option>`).join("")}</select>
+              <select id="sel-price">${prices.map((p) => `<option value="${p.percent}" ${Number(p.percent) === pitch.selectedPrice ? "selected" : ""}>${formatPriceOption(p)}</option>`).join("")}</select>
             </div>
           </div>
           <div class="field-grid-2">
@@ -778,25 +860,40 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           meta.textContent = nextDisc.summaryLine;
           meta.title = nextDisc.summaryLine;
         }
+        const briefBox = card.querySelector<HTMLElement>("#pitch-tradeoff-brief");
+        const briefMain = card.querySelector<HTMLElement>("#pitch-tradeoff-main");
+        if (briefBox && briefMain) {
+          const updatedBrief = buildCurrentBrief();
+          briefBox.className = `pitch-tradeoff-brief tone-${updatedBrief.tradeoffTone}`;
+          briefMain.textContent = updatedBrief.tradeoffLine;
+        }
       });
     });
+    const preserveAdvOpen = () => {
+      if (advDetails?.open) ctx.setPitchAdvancedOpen(true);
+    };
     card.querySelector<HTMLSelectElement>("#sel-size")!.addEventListener("change", (e) => {
+      preserveAdvOpen();
       pitch.selectedSize = (e.target as HTMLSelectElement).value;
       ctx.renderDrawer();
     });
     card.querySelector<HTMLSelectElement>("#sel-audience")!.addEventListener("change", (e) => {
+      preserveAdvOpen();
       pitch.selectedAudience = (e.target as HTMLSelectElement).value || "everyone";
       ctx.renderDrawer();
     });
     card.querySelector<HTMLSelectElement>("#sel-price")!.addEventListener("change", (e) => {
+      preserveAdvOpen();
       pitch.selectedPrice = Number((e.target as HTMLSelectElement).value || 100);
       ctx.renderDrawer();
     });
     card.querySelector<HTMLSelectElement>("#sel-mkt")!.addEventListener("change", (e) => {
+      preserveAdvOpen();
       pitch.selectedMarketing = (e.target as HTMLSelectElement).value || "none";
       ctx.renderDrawer();
     });
     card.querySelector<HTMLSelectElement>("#sel-engine")!.addEventListener("change", (e) => {
+      preserveAdvOpen();
       pitch.selectedEngine = (e.target as HTMLSelectElement).value;
       pitch.userSelectedEngine = pitch.selectedEngine;
       ctx.renderDrawer();

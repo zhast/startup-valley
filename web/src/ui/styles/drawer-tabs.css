@@ -1021,6 +1021,73 @@
   color: #842319;
 }
 
+.pitch-tradeoff-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 4px 7px;
+  border-radius: 7px;
+  background: #fbf4e6;
+  border: 1px solid #d5ba8e;
+  border-left: 3px solid #8a6c48;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #422b19;
+}
+
+.pitch-tradeoff-brief.tone-good {
+  background: #f0f9f2;
+  border-color: #b7d7bf;
+  border-left-color: #2f7d47;
+  color: #1e4b2b;
+}
+
+.pitch-tradeoff-brief.tone-amber {
+  background: #fdf6e3;
+  border-color: #dfbe80;
+  border-left-color: #c27d1a;
+  color: #633906;
+}
+
+.pitch-tradeoff-brief.tone-warn {
+  background: #fdf0ee;
+  border-color: #dfb0a8;
+  border-left-color: #c54d40;
+  color: #782319;
+}
+
+.pitch-tradeoff-brief .tradeoff-main {
+  font-weight: 700;
+}
+
+.pitch-tradeoff-brief .tradeoff-last {
+  font-size: 10px;
+  color: #63462c;
+  border-top: 1px dashed rgba(138, 108, 72, 0.28);
+  padding-top: 2px;
+}
+
+.pitch-chip .chip-tag.good {
+  color: #1f6b64;
+  font-weight: 800;
+}
+
+.pitch-chip .chip-tag.okay {
+  color: #9c5d0b;
+  font-weight: 800;
+}
+
+.pitch-chip .chip-tag.bad {
+  color: #a63226;
+  font-weight: 800;
+}
+
+.pitch-chip.selected .chip-tag.good,
+.pitch-chip.selected .chip-tag.okay,
+.pitch-chip.selected .chip-tag.bad {
+  color: #fff6e0;
+}
+
 .craft-focus-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

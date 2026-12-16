@@ -1646,3 +1646,197 @@ export function computeBoardRdDisclosure(input: BoardRdDisclosureInput): BoardRd
 export function shouldDeferEarlyMidBuildSpark(input: { day: number; shippedCount: number }): boolean {
   return input.shippedCount === 0 && input.day <= 3;
 }
+
+export interface PitchTradeoffBriefInput {
+  selectedTopicId: string;
+  selectedTopicName: string;
+  selectedTypeName: string;
+  typeWeights: {
+    devDays: number;
+    priceCents: number;
+    design: number;
+    tech: number;
+    hype: number;
+  };
+  estDays: number;
+  teamDesign: number;
+  teamTech: number;
+  teamHype: number;
+  discoveredFit: string | null;
+  priorComboScore?: number | null;
+  isRumored: boolean;
+  isFavored: boolean;
+  isRivalTopic: boolean;
+  selectedSize: string;
+  selectedAudience: string;
+  selectedPrice: number;
+  selectedFocus: string;
+  hasPriorOnTopic: boolean;
+  lastLaunch?: {
+    title: string;
+    topicId: string;
+    topicName: string;
+    score: number;
+    fit: string;
+    bugs: number;
+    wasRivalClash: boolean;
+  } | null;
+}
+
+export interface PitchTradeoffBrief {
+  genreLeadLabel: string;
+  unitPriceDollars: number;
+  hasPriorOnTopic: boolean;
+  tradeoffLine: string;
+  tradeoffTone: "neutral" | "good" | "amber" | "warn";
+  lastLaunchLine: string | null;
+}
+
+function fitShortLabel(fit: string): string {
+  if (fit === "great") return "★ Great";
+  if (fit === "good") return "○ Good";
+  if (fit === "okay") return "△ Okay";
+  if (fit === "bad") return "× Tough";
+  return fit;
+}
+
+export function buildPitchTradeoffBrief(input: PitchTradeoffBriefInput): PitchTradeoffBrief {
+  const { design: wD, tech: wC, hype: wH } = input.typeWeights;
+  const maxW = Math.max(wD, wC, wH);
+  let genreLeadLabel = "Balanced";
+  let genreLeadKey: "design" | "tech" | "hype" | "mixed" = "mixed";
+  if (wD === maxW && wD > wC && wD > wH) {
+    genreLeadLabel = "Design-led";
+    genreLeadKey = "design";
+  } else if (wC === maxW && wC > wD && wC > wH) {
+    genreLeadLabel = "Code-led";
+    genreLeadKey = "tech";
+  } else if (wH === maxW && wH > wD && wH > wC) {
+    genreLeadLabel = "Hype-led";
+    genreLeadKey = "hype";
+  } else if (wD === maxW && wH === maxW) {
+    genreLeadLabel = "Des+Hype";
+    genreLeadKey = "design";
+  }
+
+  const pricePct = input.selectedPrice === 80 || input.selectedPrice === 120 ? input.selectedPrice : 100;
+  const effPriceCents = Math.round((Math.max(100, Number(input.typeWeights.priceCents || 900)) * pricePct) / 100);
+  const unitPriceDollars = Math.max(1, Math.round(effPriceCents / 100));
+  const priceTag = `$${unitPriceDollars}`;
+
+  const crewTopKey: "design" | "tech" | "hype" =
+    input.teamDesign >= input.teamTech && input.teamDesign >= input.teamHype
+      ? "design"
+      : input.teamTech >= input.teamDesign && input.teamTech >= input.teamHype
+      ? "tech"
+      : "hype";
+  const crewTopLabel =
+    crewTopKey === "design"
+      ? `Design ${input.teamDesign}`
+      : crewTopKey === "tech"
+      ? `Code ${input.teamTech}`
+      : `Hype ${input.teamHype}`;
+
+  // 1. Check for active non-default Strategy levers so the player sees exact cause/consequence
+  const leverNotes: string[] = [];
+  let tradeoffTone: PitchTradeoffBrief["tradeoffTone"] = "neutral";
+
+  if (input.selectedAudience === "regulars") {
+    if (input.hasPriorOnTopic) {
+      leverNotes.push(`Regulars (+2★ on returning ${input.selectedTopicName})`);
+      tradeoffTone = "good";
+    } else {
+      leverNotes.push(`Regulars needs a past ${input.selectedTopicName} game for +2★ (currently +0★)`);
+      tradeoffTone = "warn";
+    }
+  } else if (input.selectedAudience === "newcomers") {
+    leverNotes.push("Newcomers (+2★ fans, −10% copies)");
+    tradeoffTone = "amber";
+  }
+
+  if (input.selectedSize === "short") {
+    leverNotes.push("Short (−1d build, −10% copies)");
+    if (tradeoffTone === "neutral") tradeoffTone = "amber";
+  } else if (input.selectedSize === "long") {
+    leverNotes.push("Long (+1d build, +10% copies)");
+    if (tradeoffTone === "neutral") tradeoffTone = "amber";
+  }
+
+  if (pricePct === 80) {
+    leverNotes.push(`−20% price (${priceTag}, +20% copies)`);
+    if (tradeoffTone === "neutral") tradeoffTone = "amber";
+  } else if (pricePct === 120) {
+    leverNotes.push(`+20% price (${priceTag}, −20% copies)`);
+    if (tradeoffTone === "neutral") tradeoffTone = "amber";
+  }
+
+  if (input.selectedFocus && input.selectedFocus !== "balanced") {
+    const fLbl = input.selectedFocus === "tech" ? "Code" : input.selectedFocus === "design" ? "Design" : "Hype";
+    const matchesLead = input.selectedFocus === genreLeadKey;
+    leverNotes.push(matchesLead ? `+1 ${fLbl} focus (matches ${input.selectedTypeName})` : `+1 ${fLbl} focus`);
+    if (tradeoffTone === "neutral") tradeoffTone = matchesLead ? "good" : "neutral";
+  }
+
+  let tradeoffLine: string;
+  if (leverNotes.length > 0) {
+    tradeoffLine = `${leverNotes.slice(0, 3).join(" · ")}.`;
+  } else if (input.isRivalTopic) {
+    tradeoffLine = `Kitsune Softworks clashes on ${input.selectedTopicName} (−10% copies), though ${genreLeadLabel} ${priceTag} ships in ${input.estDays}d.`;
+    tradeoffTone = "warn";
+  } else if (input.discoveredFit === "great") {
+    const scoreTxt = input.priorComboScore ? ` (★${input.priorComboScore}/10 last)` : "";
+    tradeoffLine = `Proven ★ Great pair${scoreTxt}${input.isFavored ? " + 🔥 +20% trend" : ""} · ${priceTag} ${genreLeadLabel}, ${input.estDays}d build.`;
+    tradeoffTone = "good";
+  } else if (input.discoveredFit === "okay" || input.discoveredFit === "bad") {
+    const scoreTxt = input.priorComboScore ? ` (★${input.priorComboScore}/10)` : "";
+    tradeoffLine = `Past pair hit ${fitShortLabel(input.discoveredFit)}${scoreTxt} — familiar turf, while a fresh Genre or Theme could uncover ★ Great.`;
+    tradeoffTone = "amber";
+  } else if (input.discoveredFit === "good") {
+    const scoreTxt = input.priorComboScore ? ` (★${input.priorComboScore}/10)` : "";
+    tradeoffLine = `Dependable ○ Good pair${scoreTxt} · ${priceTag} ${genreLeadLabel} (${input.estDays}d), or test an untried Genre to hunt ★ Great.`;
+    tradeoffTone = "neutral";
+  } else if (input.isFavored) {
+    tradeoffLine =
+      input.estDays <= 2
+        ? `🔥 +20% season demand & quick ${input.estDays}d turn, trading a smaller ${priceTag} ticket (${genreLeadLabel}).`
+        : `🔥 +20% season demand & ${priceTag} ${genreLeadLabel} ticket, trading a longer ${input.estDays}d build.`;
+    tradeoffTone = "good";
+  } else if (input.isRumored) {
+    tradeoffLine = `💡 Field Note rumor hints at strong fit · ${genreLeadLabel} ${priceTag} (${input.estDays}d build).`;
+    tradeoffTone = "good";
+  } else if (genreLeadKey === crewTopKey) {
+    tradeoffLine = `${genreLeadLabel} ${priceTag} fits your crew's top stat (${crewTopLabel}), trading ${input.estDays}d build time on an untried pair.`;
+    tradeoffTone = "neutral";
+  } else {
+    tradeoffLine = `${genreLeadLabel} ${priceTag} (${input.estDays}d) leans away from your ${crewTopLabel} strength — fresh untried bet.`;
+    tradeoffTone = "neutral";
+  }
+
+  // 2. Concise 1-line bridge from last launch's authoritative post-mortem (only after Game #1)
+  let lastLaunchLine: string | null = null;
+  if (input.lastLaunch) {
+    const { title, score, fit, bugs, wasRivalClash, topicName } = input.lastLaunch;
+    const shortTitle = title.length > 18 ? `${title.slice(0, 16).trimEnd()}…` : title;
+    const fitLbl = fitShortLabel(fit);
+    if (bugs > 0 && (fit === "okay" || fit === "bad")) {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${fitLbl} & ${bugs} bug${bugs === 1 ? "" : "s"} — squash bugs or try a fresh pairing.`;
+    } else if (bugs > 0) {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${bugs} bug${bugs === 1 ? "" : "s"} docked polish — squashing bugs lifts reviews.`;
+    } else if (fit === "okay" || fit === "bad") {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${fitLbl} fit — untried Genres or 💡 Field Notes can raise the ceiling.`;
+    } else if (wasRivalClash) {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10): hit Kitsune's −10% rival theme — other themes avoid the copy cut.`;
+    } else {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10 · ${fitLbl}): returning to ${topicName} unlocks Regulars (+2★).`;
+    }
+  }
+
+  return {
+    genreLeadLabel,
+    unitPriceDollars,
+    hasPriorOnTopic: input.hasPriorOnTopic,
+    tradeoffLine,
+    tradeoffTone,
+    lastLaunchLine,
+  };
+}

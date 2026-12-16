@@ -3277,3 +3277,139 @@ test("sceneDirector: object-fit:cover projection is bijective across 16:9, portr
   assert.equal(zeroProj.scale, 1);
   assert.deepEqual(sceneDirector.clientToCoverStagePoint(100, 50, { left: 0, top: 0, width: 0, height: 0 }, 640, 360), { x: 100, y: 50 });
 });
+
+test("pitchTradeoff: surfaces genre craft emphasis, unit price scaling, and contrasting second-game tradeoffs without prescribing a dominant option", () => {
+  const lastLaunch = {
+    title: "Pixel Shrine: Odyssey",
+    topicId: "gaming",
+    topicName: "Pixel Dungeon",
+    score: 7,
+    fit: "okay",
+    bugs: 1,
+    wasRivalClash: false,
+  };
+
+  // Pitch A: Trending fast 2d Code-led Pixel Puzzle ($19)
+  const pitchA = storyEngine.buildPitchTradeoffBrief({
+    selectedTopicId: "fitness",
+    selectedTopicName: "Coastal Surfing",
+    selectedTypeName: "Pixel Puzzle",
+    typeWeights: { devDays: 2, priceCents: 1900, design: 2, tech: 3, hype: 1 },
+    estDays: 2,
+    teamDesign: 5,
+    teamTech: 4,
+    teamHype: 3,
+    discoveredFit: null,
+    isRumored: false,
+    isFavored: true,
+    isRivalTopic: false,
+    selectedSize: "catalog",
+    selectedAudience: "everyone",
+    selectedPrice: 100,
+    selectedFocus: "balanced",
+    hasPriorOnTopic: false,
+    lastLaunch,
+  });
+  assert.equal(pitchA.genreLeadLabel, "Code-led");
+  assert.equal(pitchA.unitPriceDollars, 19);
+  assert.equal(pitchA.hasPriorOnTopic, false);
+  assert.match(pitchA.tradeoffLine, /\+20% season demand/);
+  assert.match(pitchA.tradeoffLine, /\$19/);
+  assert.match(pitchA.lastLaunchLine, /★7\/10/);
+  assert.match(pitchA.lastLaunchLine, /1 bug/);
+
+  // Pitch B: Repeat Game #1 pair (Pixel Dungeon x Cozy RPG, discovered Okay)
+  const pitchB = storyEngine.buildPitchTradeoffBrief({
+    selectedTopicId: "gaming",
+    selectedTopicName: "Pixel Dungeon",
+    selectedTypeName: "Cozy RPG",
+    typeWeights: { devDays: 3, priceCents: 4900, design: 3, tech: 1, hype: 2 },
+    estDays: 3,
+    teamDesign: 5,
+    teamTech: 4,
+    teamHype: 3,
+    discoveredFit: "okay",
+    priorComboScore: 7,
+    isRumored: false,
+    isFavored: false,
+    isRivalTopic: false,
+    selectedSize: "catalog",
+    selectedAudience: "everyone",
+    selectedPrice: 100,
+    selectedFocus: "balanced",
+    hasPriorOnTopic: true,
+    lastLaunch,
+  });
+  assert.equal(pitchB.genreLeadLabel, "Design-led");
+  assert.equal(pitchB.unitPriceDollars, 49);
+  assert.equal(pitchB.hasPriorOnTopic, true);
+  assert.equal(pitchB.tradeoffTone, "amber");
+  assert.match(pitchB.tradeoffLine, /△ Okay/);
+  assert.match(pitchB.tradeoffLine, /★7\/10/);
+});
+
+test("pitchTradeoff: explains active Strategy levers accurately including Regulars eligibility warning and price-vs-copies tradeoff", () => {
+  // Regulars on an UNTRIED theme warns clearly (+0★)
+  const warnBrief = storyEngine.buildPitchTradeoffBrief({
+    selectedTopicId: "fitness",
+    selectedTopicName: "Coastal Surfing",
+    selectedTypeName: "Cozy RPG",
+    typeWeights: { devDays: 3, priceCents: 4900, design: 3, tech: 1, hype: 2 },
+    estDays: 4,
+    teamDesign: 5,
+    teamTech: 4,
+    teamHype: 3,
+    discoveredFit: null,
+    isRumored: false,
+    isFavored: true,
+    isRivalTopic: false,
+    selectedSize: "long",
+    selectedAudience: "regulars",
+    selectedPrice: 120,
+    selectedFocus: "design",
+    hasPriorOnTopic: false,
+    lastLaunch: null,
+  });
+  assert.equal(warnBrief.unitPriceDollars, 59);
+  assert.equal(warnBrief.tradeoffTone, "warn");
+  assert.match(warnBrief.tradeoffLine, /needs a past Coastal Surfing game/);
+  assert.match(warnBrief.tradeoffLine, /Long \(\+1d build, \+10% copies\)/);
+  assert.match(warnBrief.tradeoffLine, /\+20% price \(\$59, −20% copies\)/);
+  assert.equal(warnBrief.lastLaunchLine, null);
+
+  // Regulars on a RETURNING theme confirms +2★ and -20% price shows +20% copies
+  const activeBrief = storyEngine.buildPitchTradeoffBrief({
+    selectedTopicId: "gaming",
+    selectedTopicName: "Pixel Dungeon",
+    selectedTypeName: "Cozy RPG",
+    typeWeights: { devDays: 3, priceCents: 4900, design: 3, tech: 1, hype: 2 },
+    estDays: 2,
+    teamDesign: 5,
+    teamTech: 4,
+    teamHype: 3,
+    discoveredFit: "okay",
+    isRumored: false,
+    isFavored: false,
+    isRivalTopic: false,
+    selectedSize: "short",
+    selectedAudience: "regulars",
+    selectedPrice: 80,
+    selectedFocus: "balanced",
+    hasPriorOnTopic: true,
+    lastLaunch: {
+      title: "Sunrise Swell",
+      topicId: "fitness",
+      topicName: "Coastal Surfing",
+      score: 8,
+      fit: "great",
+      bugs: 0,
+      wasRivalClash: false,
+    },
+  });
+  assert.equal(activeBrief.unitPriceDollars, 39);
+  assert.equal(activeBrief.tradeoffTone, "good");
+  assert.match(activeBrief.tradeoffLine, /Regulars \(\+2★ on returning Pixel Dungeon\)/);
+  assert.match(activeBrief.tradeoffLine, /Short \(−1d build, −10% copies\)/);
+  assert.match(activeBrief.tradeoffLine, /−20% price \(\$39, \+20% copies\)/);
+  assert.match(activeBrief.lastLaunchLine, /returning to Coastal Surfing unlocks Regulars/);
+});
