@@ -3940,3 +3940,193 @@ test("post-launch investments: computeTeamCraftReadiness includes studio upgrade
   assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "creative", raise: { salaryCents: 18000 }, profitShare: { salaryCents: 6000 } }), 12000);
   assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "theo" }), null);
 });
+
+test("payroll squeeze: computeEffectiveStaffCraft & computeTeamCraftReadiness match harness Part-Time and Raise math", () => {
+  // Theo (1/2/3) Part-Time: Math.floor(1/2)=0, Math.floor(2/2)=1, Math.floor(3/2)=1
+  const theoPart = storyEngine.computeEffectiveStaffCraft({
+    id: "theo",
+    design: 1,
+    tech: 2,
+    hype: 3,
+    pace: { value: "part" },
+    raise: { raised: false, stat: "design" },
+  });
+  assert.deepEqual(
+    { d: theoPart.design, t: theoPart.tech, h: theoPart.hype, modified: theoPart.modified },
+    { d: 0, t: 1, h: 1, modified: true },
+  );
+
+  // Mina (3/2/1) Raised: +1 to lowest stored stat (hype) -> 3/2/2
+  const minaRaised = storyEngine.computeEffectiveStaffCraft({
+    id: "mira",
+    design: 3,
+    tech: 2,
+    hype: 1,
+    pace: { value: "full" },
+    raise: { raised: true, stat: "hype" },
+  });
+  assert.deepEqual(
+    { d: minaRaised.design, t: minaRaised.tech, h: minaRaised.hype, raiseStat: minaRaised.raiseStat },
+    { d: 3, t: 2, h: 2, raiseStat: "hype" },
+  );
+
+  // Stacked Part-Time + Raise: halves first (3/2/1 -> 1/1/0), then +1 to lowest raw stat (hype -> 1/1/1, NOT halved)
+  const minaPartRaised = storyEngine.computeEffectiveStaffCraft({
+    id: "mira",
+    design: 3,
+    tech: 2,
+    hype: 1,
+    pace: { value: "part" },
+    raise: { raised: true },
+  });
+  assert.deepEqual(
+    { d: minaPartRaised.design, t: minaPartRaised.tech, h: minaPartRaised.hype, raiseStat: minaPartRaised.raiseStat },
+    { d: 1, t: 1, h: 1, raiseStat: "hype" },
+  );
+
+  // Tie order when raise.stat omitted: design -> tech -> hype
+  const tieRaised = storyEngine.computeEffectiveStaffCraft({
+    id: "theo",
+    design: 2,
+    tech: 2,
+    hype: 2,
+    pace: { value: "full" },
+    raise: { raised: true },
+  });
+  assert.deepEqual({ d: tieRaised.design, t: tieRaised.tech, h: tieRaised.hype, raiseStat: tieRaised.raiseStat }, { d: 3, t: 2, h: 2, raiseStat: "design" });
+
+  // Team Readiness with Founder (2/2/2), Mina (3/2/1), Theo (1/2/3) + second_monitor (+3 Code)
+  const baseCrew = [
+    { id: "founder", hired: true, design: 2, tech: 2, hype: 2, pace: { value: "full" }, raise: { raised: false } },
+    { id: "mira", hired: true, design: 3, tech: 2, hype: 1, pace: { value: "full" }, raise: { raised: false, stat: "hype" } },
+    { id: "theo", hired: true, design: 1, tech: 2, hype: 3, pace: { value: "full" }, raise: { raised: false, stat: "design" } },
+  ];
+  const mon = [{ id: "second_monitor", kind: "tech", owned: true }];
+
+  // Part-Time Theo: 6/9/6 -> 5/8/4 (matches authoritative Day 27 dev craft!)
+  const rPart = storyEngine.computeTeamCraftReadiness({
+    staff: [baseCrew[0], baseCrew[1], { ...baseCrew[2], pace: { value: "part" } }],
+    upgrades: mon,
+    officeLevel: 1,
+  });
+  assert.equal(rPart.totalDesign, 5);
+  assert.equal(rPart.totalTech, 8);
+  assert.equal(rPart.totalHype, 4);
+  assert.equal(rPart.partTimeCount, 1);
+  assert.equal(rPart.raisedCount, 0);
+
+  // Raised Mina: 6/9/6 -> 6/9/7 (matches authoritative Day 27 dev craft!)
+  const rRaise = storyEngine.computeTeamCraftReadiness({
+    staff: [baseCrew[0], { ...baseCrew[1], raise: { raised: true, stat: "hype" } }, baseCrew[2]],
+    upgrades: mon,
+    officeLevel: 1,
+  });
+  assert.equal(rRaise.totalDesign, 6);
+  assert.equal(rRaise.totalTech, 9);
+  assert.equal(rRaise.totalHype, 7);
+  assert.equal(rRaise.partTimeCount, 0);
+  assert.equal(rRaise.raisedCount, 1);
+});
+
+test("payroll squeeze: computeStaffCompensationSummary derives exact harness salaries across all 6 pace/raise/share states", () => {
+  // Theo ($100 base = 10000c)
+  const theoFull = storyEngine.computeStaffCompensationSummary({
+    id: "theo", pace: { value: "full" }, raise: { raised: false, salaryCents: 15000 }, profitShare: { shared: false, salaryCents: 5000, percent: 10 },
+  });
+  assert.equal(theoFull.baseSalaryCents, 10000);
+  assert.equal(theoFull.currentSalaryCents, 10000);
+  assert.equal(theoFull.togglePaceSalaryCents, 5000);
+
+  // Theo Part-Time (harness reports raise.salaryCents = 7500, profitShare.salaryCents = 0)
+  const theoPart = storyEngine.computeStaffCompensationSummary({
+    id: "theo", pace: { value: "part" }, raise: { raised: false, salaryCents: 7500 }, profitShare: { shared: false, salaryCents: 0, percent: 10 },
+  });
+  assert.equal(theoPart.baseSalaryCents, 10000);
+  assert.equal(theoPart.currentSalaryCents, 5000);
+  assert.equal(theoPart.togglePaceSalaryCents, 10000);
+  assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "theo", pace: { value: "part" }, raise: { salaryCents: 7500 }, profitShare: { salaryCents: 0 } }), 10000);
+
+  // Theo Profit Share full-time -> $50/s, toggling to Part-Time drops to $0/s
+  const theoShareFull = storyEngine.computeStaffCompensationSummary({
+    id: "theo", pace: { value: "full" }, raise: { raised: false, salaryCents: 15000 }, profitShare: { shared: true, salaryCents: 5000, percent: 10 },
+  });
+  assert.equal(theoShareFull.currentSalaryCents, 5000);
+  assert.equal(theoShareFull.togglePaceSalaryCents, 0);
+
+  // Theo Profit Share + Part-Time -> $0/s, toggling to Full-Time restores $50/s
+  const theoSharePart = storyEngine.computeStaffCompensationSummary({
+    id: "theo", pace: { value: "part" }, raise: { raised: false, salaryCents: 7500 }, profitShare: { shared: true, salaryCents: 0, percent: 10 },
+  });
+  assert.equal(theoSharePart.currentSalaryCents, 0);
+  assert.equal(theoSharePart.togglePaceSalaryCents, 5000);
+
+  // Mina ($80 base) Raised full-time -> $120/s, toggling Part-Time -> $60/s
+  const minaRaiseFull = storyEngine.computeStaffCompensationSummary({
+    id: "mira", pace: { value: "full" }, raise: { raised: true, salaryCents: 12000 }, profitShare: { shared: false, salaryCents: 4000, percent: 10 },
+  });
+  assert.equal(minaRaiseFull.currentSalaryCents, 12000);
+  assert.equal(minaRaiseFull.togglePaceSalaryCents, 6000);
+
+  // Mina Raised + Part-Time -> $60/s, toggling Full-Time -> $120/s
+  const minaRaisePart = storyEngine.computeStaffCompensationSummary({
+    id: "mira", pace: { value: "part" }, raise: { raised: true, salaryCents: 6000 }, profitShare: { shared: false, salaryCents: 0, percent: 10 },
+  });
+  assert.equal(minaRaisePart.currentSalaryCents, 6000);
+  assert.equal(minaRaisePart.togglePaceSalaryCents, 12000);
+
+  // Founder & missing-payload legacy safety
+  assert.equal(storyEngine.computeStaffCompensationSummary({ id: "founder" }).currentSalaryCents, 0);
+  assert.equal(storyEngine.computeStaffCompensationSummary({ id: "theo" }).currentSalaryCents, null);
+});
+
+test("payroll squeeze: buildTeamPayrollSummary & buildSeasonPlanner fix Day 28 grammar and give honest shortfall guidance", () => {
+  // Solo founder ($0 payroll) -> null banner (keeps Day 1 clean)
+  assert.equal(storyEngine.buildTeamPayrollSummary({ payrollCents: 0, paydayLabel: "Spring 28", dayOfSeason: 1, cashCents: 20000 }), null);
+
+  // Day 26 constrained ($135 cash vs $180 payroll -> $45 short, danger tone)
+  const squeeze = storyEngine.buildTeamPayrollSummary({ payrollCents: 18000, paydayLabel: "Spring 28", dayOfSeason: 26, cashCents: 13500 });
+  assert.ok(squeeze);
+  assert.equal(squeeze.tone, "danger");
+  assert.equal(squeeze.shortfallCents, 4500);
+  assert.match(squeeze.text, /\$180 due Spring 28 \(in 2d\)/);
+  assert.match(squeeze.text, /\$45 short/);
+  assert.match(squeeze.text, /Part-Time or Profit Share/);
+
+  // Fractional-cent shortfall ($179.60 cash vs $180 payroll) never says "$0 short"
+  const fracShort = storyEngine.buildTeamPayrollSummary({ payrollCents: 18000, paydayLabel: "Spring 28", dayOfSeason: 28, cashCents: 17960 });
+  assert.ok(fracShort);
+  assert.match(fracShort.text, /\(today\)/);
+  assert.match(fracShort.text, /\$1 short/);
+  assert.doesNotMatch(fracShort.text, /\$0 short/);
+
+  // Covered after cutting payroll to $130
+  const covered = storyEngine.buildTeamPayrollSummary({ payrollCents: 13000, paydayLabel: "Spring 28", dayOfSeason: 26, cashCents: 13500 });
+  assert.ok(covered);
+  assert.equal(covered.tone, "amber"); // within 4d of payday
+  assert.match(covered.text, /Covered by \$135 cash/);
+
+  // Season Planner on Day 28 (paydayDaysLeft === 0) with active non-ready build:
+  // NEVER says "in today" and NEVER advises locked Freelance Contract while building!
+  const plannerBuilding = storyEngine.buildSeasonPlanner({
+    calendar: { season: "spring", seasonName: "Spring", dayOfSeason: 28, year: 1, favoredTopics: ["fitness"] },
+    payroll: { cents: 18000, payday: "Spring 28" },
+    developing: { ready: false, devDays: 2, devDaysRequired: 3, topicId: "cooking" },
+    cashCents: 13500,
+  });
+  assert.equal(plannerBuilding.hintTone, "danger");
+  assert.match(plannerBuilding.strategicHint, /lands today \(\$45 short\)/);
+  assert.doesNotMatch(plannerBuilding.strategicHint, /in today/i);
+  assert.doesNotMatch(plannerBuilding.strategicHint, /Freelance Contract/i);
+  assert.match(plannerBuilding.strategicHint, /Part-Time\/Profit Share/);
+
+  // Season Planner on Day 28 with NO active build: Freelance Commission IS valid advice
+  const plannerIdle = storyEngine.buildSeasonPlanner({
+    calendar: { season: "spring", seasonName: "Spring", dayOfSeason: 28, year: 1, favoredTopics: ["fitness"] },
+    payroll: { cents: 18000, payday: "Spring 28" },
+    developing: null,
+    cashCents: 13500,
+  });
+  assert.equal(plannerIdle.hintTone, "danger");
+  assert.match(plannerIdle.strategicHint, /lands today \(\$45 short\)/);
+  assert.match(plannerIdle.strategicHint, /Freelance Contract/);
+});

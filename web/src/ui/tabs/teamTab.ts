@@ -6,17 +6,40 @@ import {
   staffPortrait,
   staffRole,
 } from "../japaneseTheme";
-import { computeTeamMemberMood, deriveAuthoritativeBaseSalaryCents, hasMatchaInspiredToday, loadStoryState } from "../storyEngine";
+import {
+  buildTeamPayrollSummary,
+  computeEffectiveStaffCraft,
+  computeStaffCompensationSummary,
+  computeTeamMemberMood,
+  deriveAuthoritativeBaseSalaryCents,
+  hasMatchaInspiredToday,
+  loadStoryState,
+} from "../storyEngine";
 import { fmtMoney, type DrawerTabContext } from "./tabContext";
 
 export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx: DrawerTabContext): void {
   const staffList: any[] = tycoon.staff ?? [];
   const candidates: any[] = journey.candidates ?? [];
+  const cashCents = Number(ctx.state?.journey?.company?.cashCents ?? 0);
 
   const hiredSection = document.createElement("div");
   hiredSection.className = "section-label";
   hiredSection.textContent = "Kamakura Studio Roster";
   body.appendChild(hiredSection);
+
+  const payrollSummary = buildTeamPayrollSummary({
+    payrollCents: Number(tycoon.payroll?.cents ?? 0),
+    paydayLabel: tycoon.payroll?.payday,
+    dayOfSeason: Number(tycoon.calendar?.dayOfSeason ?? 1),
+    cashCents,
+  });
+  if (payrollSummary) {
+    const payBanner = document.createElement("div");
+    payBanner.className = `season-planner-hint tone-${payrollSummary.tone}`;
+    payBanner.id = "team-payroll-banner";
+    payBanner.textContent = `💴 ${payrollSummary.text}`;
+    body.appendChild(payBanner);
+  }
 
   const storyState = loadStoryState();
   const day = Number(ctx.state?.clock?.day ?? 1);
@@ -31,6 +54,25 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
     card.className = "card";
     const friendRec = s.id === "founder" ? { hearts: 0 } : getFriendship(s.id);
     const hearts = s.id === "founder" ? "" : "♥".repeat(friendRec.hearts) + "♡".repeat(5 - friendRec.hearts);
+    const eff = computeEffectiveStaffCraft(s);
+    const comp = computeStaffCompensationSummary(s);
+    const statLblFor = (st: string | null) => (st === "tech" ? "Code" : st === "design" ? "Design" : "Hype");
+    let salaryBadgeHtml = "";
+    if (s.id !== "founder" && comp.currentSalaryCents !== null) {
+      const tags: string[] = [];
+      if (comp.isPartTime) tags.push("Part-Time");
+      if (comp.isRaised) tags.push("Raised");
+      const shareSuffix = comp.isShared ? ` + ${comp.profitSharePercent}% share` : "";
+      const tagSuffix = tags.length > 0 ? ` · ${tags.join(" · ")}` : "";
+      salaryBadgeHtml = `<span class="stat-chip" data-salary-char="${s.id}">💴 ${fmtMoney(comp.currentSalaryCents)}/s${shareSuffix}${tagSuffix}</span>`;
+    }
+    let craftModNoteHtml = "";
+    if (eff.modified) {
+      const parts: string[] = [];
+      if (eff.isPartTime) parts.push("Part-Time ½ craft");
+      if (eff.isRaised && eff.raiseStat) parts.push(`Raise +1 ${statLblFor(eff.raiseStat)}`);
+      craftModNoteHtml = `<div class="staff-mood-tip" data-craft-mod-char="${s.id}">Daily craft: ${eff.design}/${eff.tech}/${eff.hype} (${parts.join(" · ")}; base ${eff.rawDesign}/${eff.rawTech}/${eff.rawHype})</div>`;
+    }
     const mood = computeTeamMemberMood({
       charId: String(s.id),
       isDeveloping: Boolean(dev && !dev.ready),
@@ -56,10 +98,12 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
           </div>
           <div class="staff-mood-tip">${mood.tip}</div>
           <div class="stat-chips" style="margin-top:4px">
-            <span class="stat-chip">Des ${s.design}</span>
-            <span class="stat-chip">Code ${s.tech}</span>
-            <span class="stat-chip">Hype ${s.hype}</span>
+            <span class="stat-chip">Des ${eff.design}</span>
+            <span class="stat-chip">Code ${eff.tech}</span>
+            <span class="stat-chip">Hype ${eff.hype}</span>
+            ${salaryBadgeHtml}
           </div>
+          ${craftModNoteHtml}
         </div>
       </div>
     `;
@@ -94,21 +138,30 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
         const nextPace: "full" | "part" = s.pace.value === "full" ? "part" : "full";
         const pb = document.createElement("button");
         pb.className = "action-btn soft compact";
-        pb.textContent = s.pace.value === "full" ? "Full-Time → Part-Time" : "Part-Time → Full-Time";
+        const nextPayTxt = comp.togglePaceSalaryCents !== null ? `${fmtMoney(comp.togglePaceSalaryCents)}/s · ` : "";
+        pb.textContent =
+          s.pace.value === "full"
+            ? `Part-Time (${nextPayTxt}½ craft)`
+            : `Full-Time (${nextPayTxt}full craft)`;
         pb.disabled = !s.pace.enabled;
-        pb.title = sanitizeText(s.pace.reason || "Switch between Full-Time and Part-Time (half salary & lighter workload).");
+        pb.title = sanitizeText(
+          s.pace.reason ||
+            (s.pace.value === "full"
+              ? `Switch to Part-Time (${nextPayTxt}halves each daily craft stat, rounded down; reversible anytime).`
+              : `Return to Full-Time (${nextPayTxt}restores full daily craft).`),
+        );
         pb.addEventListener("click", () =>
           void ctx.runAction(() => ctx.worker.setPace(s.id, nextPace), `${staffName(s.id)} switched to ${nextPace === "part" ? "Part-Time" : "Full-Time"}!`),
         );
         row.appendChild(pb);
       }
       if (s.raise && !s.raise.raised) {
-        const statLbl = s.raise.stat === "tech" ? "Code" : s.raise.stat === "design" ? "Design" : "Hype";
+        const statLbl = statLblFor(s.raise.stat);
         const rb = document.createElement("button");
         rb.className = "action-btn soft compact";
-        rb.textContent = `Give Raise (+1 ${statLbl})`;
+        rb.textContent = `Raise (+1 ${statLbl} · ${fmtMoney(s.raise.salaryCents)}/s)`;
         rb.disabled = !s.raise.enabled;
-        rb.title = sanitizeText(s.raise.reason || `Raise seasonal salary to ${fmtMoney(s.raise.salaryCents)} for +1 permanent ${statLbl}.`);
+        rb.title = sanitizeText(s.raise.reason || `Raise seasonal salary to ${fmtMoney(s.raise.salaryCents)}/season for +1 daily ${statLbl}.`);
         rb.addEventListener("click", () =>
           void ctx.runAction(() => ctx.worker.giveRaise(s.id), `Gave ${staffName(s.id)} a raise (+1 ${statLbl})!`),
         );
@@ -117,9 +170,12 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
       if (s.profitShare && !s.profitShare.shared) {
         const ps = document.createElement("button");
         ps.className = "action-btn soft compact";
-        ps.textContent = `Profit Share (${s.profitShare.percent}%)`;
+        ps.textContent = `Profit Share (${fmtMoney(s.profitShare.salaryCents)}/s + ${s.profitShare.percent}% sales)`;
         ps.disabled = !s.profitShare.enabled;
-        ps.title = sanitizeText(s.profitShare.reason || `Lower fixed salary to ${fmtMoney(s.profitShare.salaryCents)} in exchange for ${s.profitShare.percent}% sales share.`);
+        ps.title = sanitizeText(
+          s.profitShare.reason ||
+            `Cut fixed seasonal pay to ${fmtMoney(s.profitShare.salaryCents)}/season with full craft, in exchange for ${s.profitShare.percent}% of future sales cash.`,
+        );
         ps.addEventListener("click", () =>
           void ctx.runAction(() => ctx.worker.offerProfitShare(s.id), `${staffName(s.id)} accepted ${s.profitShare.percent}% studio profit share!`),
         );

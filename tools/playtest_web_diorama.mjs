@@ -3813,6 +3813,142 @@ try {
   await page.waitForTimeout(140);
   console.log("MOBILE_LONG_DIALOGUE_WRAP_PASS:", JSON.stringify(mobileDialogueChecks));
 
+  // =========================================================================
+  // 5m. PAYROLL TRADEOFF LEGIBILITY & EFFECTIVE CRAFT AGREEMENT (DESKTOP + 390x844)
+  // =========================================================================
+  // Ensure any ready build from 5k is shipped so we can also verify Projects Pitch Readiness!
+  await page.evaluate(async () => {
+    const { worker, hud } = window.__SV_DIORAMA__;
+    let b = await worker.bootstrap();
+    if (b.journey?.tycoon?.developing?.ready) {
+      await worker.releaseProject(b.journey.tycoon.developing.id);
+      b = await worker.bootstrap();
+      await hud.syncFromBootstrap(b, true);
+    }
+  });
+  await page.waitForTimeout(180);
+  // Open Studio -> Team tab
+  if (!(await page.locator("#studio-drawer.open").count())) {
+    await page.click("#btn-studio");
+  }
+  await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  await page.click('.drawer-tab[data-tab="team"]');
+  await page.waitForTimeout(160);
+  const payrollBeforeToggle = await page.evaluate(() => {
+    const st = window.__SV_DIORAMA__.hud.state;
+    const tycoon = st?.journey?.tycoon;
+    const hired = (tycoon?.staff || []).filter((s) => s.hired && s.id !== "founder");
+    const target = hired.find((s) => s.pace?.enabled) || null;
+    const banner = document.getElementById("team-payroll-banner")?.textContent?.trim() || "";
+    const salaryChip = target ? document.querySelector(`[data-salary-char="${target.id}"]`)?.textContent?.trim() || "" : "";
+    return {
+      payrollCents: Number(tycoon?.payroll?.cents ?? 0),
+      targetId: target?.id || null,
+      targetPace: target?.pace?.value || null,
+      targetRaw: target ? { d: target.design, t: target.tech, h: target.hype } : null,
+      banner,
+      salaryChip,
+    };
+  });
+  if (
+    payrollBeforeToggle.payrollCents <= 0 ||
+    !payrollBeforeToggle.targetId ||
+    !payrollBeforeToggle.banner.includes("Payroll:") ||
+    !payrollBeforeToggle.salaryChip.includes("/s")
+  ) {
+    throw new Error(`Payroll Team banner/salary chip missing: ${JSON.stringify(payrollBeforeToggle)}`);
+  }
+  // Click the target staff member's Part-Time/Full-Time toggle button with visible $/s tradeoff
+  const targetCardName = payrollBeforeToggle.targetId === "mira" ? "Mina" : payrollBeforeToggle.targetId === "theo" ? "Theo" : "Sora";
+  const paceBtnSel = `#drawer-body .card:has-text("${targetCardName}") button:has-text("craft")`;
+  const paceBtnTextBefore = (await page.locator(paceBtnSel).first().textContent())?.trim() || "";
+  if (!paceBtnTextBefore.includes("/s")) {
+    throw new Error(`Expected visible $/s tradeoff on pace button, got: "${paceBtnTextBefore}"`);
+  }
+  await page.locator(paceBtnSel).first().click();
+  await page.waitForTimeout(220);
+  // Dismiss any story dialogue triggered by action if applicable, then re-verify Team card & Projects readiness
+  if (await page.locator("#portrait-dialogue.open").count()) {
+    await page.click("#dialogue-close");
+    await page.waitForTimeout(140);
+  }
+  if (!(await page.locator("#studio-drawer.open").count())) {
+    await page.click("#btn-studio");
+    await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  }
+  await page.click('.drawer-tab[data-tab="team"]');
+  await page.waitForTimeout(160);
+  const payrollAfterToggle = await page.evaluate((tid) => {
+    const tycoon = window.__SV_DIORAMA__.hud.state?.journey?.tycoon;
+    const person = (tycoon?.staff || []).find((s) => s.id === tid);
+    const modNote = document.querySelector(`[data-craft-mod-char="${tid}"]`)?.textContent?.trim() || "";
+    const salaryChip = document.querySelector(`[data-salary-char="${tid}"]`)?.textContent?.trim() || "";
+    return {
+      payrollCents: Number(tycoon?.payroll?.cents ?? 0),
+      pace: person?.pace?.value,
+      modNote,
+      salaryChip,
+    };
+  }, payrollBeforeToggle.targetId);
+  if (payrollAfterToggle.pace === payrollBeforeToggle.targetPace) {
+    throw new Error(`Pace toggle did not update authoritative staff pace: ${JSON.stringify({ payrollBeforeToggle, payrollAfterToggle })}`);
+  }
+  if (payrollAfterToggle.pace === "part" && (!payrollAfterToggle.modNote.includes("Part-Time") || !payrollAfterToggle.salaryChip.includes("Part-Time"))) {
+    throw new Error(`Part-Time effective craft/salary badge missing after toggle: ${JSON.stringify(payrollAfterToggle)}`);
+  }
+  // Switch to Projects tab and verify Pitch Readiness matches authoritative effective craft (if no active build)!
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(160);
+  const pitchMatchCheck = await page.evaluate(() => {
+    const tycoon = window.__SV_DIORAMA__.hud.state?.journey?.tycoon;
+    if (tycoon?.developing) return { skipped: "developing" };
+    const strip = document.getElementById("team-readiness-strip")?.textContent?.replace(/\s+/g, " ").trim() || "";
+    const hired = (tycoon?.staff || []).filter((s) => s.hired);
+    let expD = 0, expT = 0, expH = 0;
+    for (const s of hired) {
+      const part = s.id !== "founder" && s.pace?.value === "part";
+      let d = part ? Math.floor(s.design / 2) : s.design;
+      let t = part ? Math.floor(s.tech / 2) : s.tech;
+      let h = part ? Math.floor(s.hype / 2) : s.hype;
+      if (s.id !== "founder" && s.raise?.raised) {
+        if (s.raise.stat === "design") d += 1;
+        else if (s.raise.stat === "tech") t += 1;
+        else h += 1;
+      }
+      expD += d; expT += t; expH += h;
+    }
+    const owned = (tycoon?.upgrades || []).filter((u) => u.owned);
+    const tc = Math.max(1, hired.length);
+    const officeBonus = Number(tycoon?.office?.level ?? 1) >= 2 ? 1 : 0;
+    expD += owned.filter((u) => u.kind === "design" || u.id === "standing_desk").length * tc + officeBonus;
+    expT += owned.filter((u) => u.kind === "tech" || u.id === "second_monitor").length * tc + officeBonus;
+    expH += owned.filter((u) => u.kind === "hype" || u.id === "ring_light").length * tc;
+    return { strip, expected: `Des ${expD} · Code ${expT} · Hype ${expH}` };
+  });
+  if (!pitchMatchCheck.skipped && !pitchMatchCheck.strip.includes(pitchMatchCheck.expected)) {
+    throw new Error(`Pitch Readiness strip disagreed with authoritative effective craft: ${JSON.stringify(pitchMatchCheck)}`);
+  }
+  // Check narrow mobile 390x844 Team drawer overflow === 0
+  await page.click('.drawer-tab[data-tab="team"]');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.waitForTimeout(160);
+  const mobileTeamOverflow = await page.evaluate(() => {
+    const el = document.getElementById("drawer-body");
+    return el ? el.scrollWidth - el.clientWidth : 999;
+  });
+  if (mobileTeamOverflow > 1) {
+    throw new Error(`Team drawer overflowed horizontally at 390x844: ${mobileTeamOverflow}px`);
+  }
+  // Restore viewport & toggle pace back cleanly
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(120);
+  await page.locator(paceBtnSel).first().click();
+  await page.waitForTimeout(180);
+  if (await page.locator("#studio-drawer.open").count()) {
+    await page.click("#btn-drawer-close");
+  }
+  console.log("PAYROLL_TRADEOFF_LEGIBILITY_PASS:", JSON.stringify({ payrollBeforeToggle, payrollAfterToggle, pitchMatchCheck, mobileTeamOverflow }));
+
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
   const pyOut = execFileSync(

@@ -213,9 +213,18 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
 
   let strategicHint = "";
   let hintTone: "great" | "amber" | "danger" | "good" = "good";
+  const paydayWhen = paydayDaysLeft === 0 ? "today" : `in ${paydayDaysLeft}d`;
 
   if (paydayCents > 0 && paydayDaysLeft <= 4 && cashCents < paydayCents) {
-    strategicHint = `Season Payday (${fmtDollars(paydayCents)}) in ${paydayDaysLeft === 0 ? "today" : `${paydayDaysLeft}d`} — ship or accept a Freelance Contract to stay cash-positive!`;
+    const shortfallDollars = Math.max(1, Math.ceil((paydayCents - cashCents) / 100));
+    const shortfallTag = `$${shortfallDollars.toLocaleString()} short`;
+    if (dev && !dev.ready) {
+      strategicHint = `Season Payday (${fmtDollars(paydayCents)}) lands ${paydayWhen} (${shortfallTag}) — adjust Team Part-Time/Profit Share, take a Studio loan, or let balance dip negative until launch.`;
+    } else if (dev && dev.ready) {
+      strategicHint = `Season Payday (${fmtDollars(paydayCents)}) lands ${paydayWhen} (${shortfallTag}) — ship your ready build, or cut fixed pay via Team Part-Time/Profit Share.`;
+    } else {
+      strategicHint = `Season Payday (${fmtDollars(paydayCents)}) lands ${paydayWhen} (${shortfallTag}) — accept a Freelance Contract, or trim fixed pay in Team.`;
+    }
     hintTone = "danger";
   } else if (launchDaysLeft !== null && nextEvDays !== null && Math.abs(launchDaysLeft - nextEvDays) <= 2) {
     strategicHint = `Projected launch aligns with ${nextEvName} — book an Expo Booth or cut a Trailer to ride the wave!`;
@@ -233,7 +242,7 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
     strategicHint = `${nextSeasonName} arrives in ${flipInDays}d with fresh +20% seasonal trends — time your next pitch to match!`;
     hintTone = "amber";
   } else if (paydayCents > 0 && paydayDaysLeft <= 6) {
-    strategicHint = `Season Payday (${fmtDollars(paydayCents)}) lands in ${paydayDaysLeft}d · Next event: ${nextEvName ?? "Festival"} in ${nextEvDays ?? "?"}d.`;
+    strategicHint = `Season Payday (${fmtDollars(paydayCents)}) lands ${paydayWhen} · Next event: ${nextEvName ?? "Festival"} in ${nextEvDays ?? "?"}d.`;
     hintTone = "amber";
   } else if (nextEvName && nextEvDays !== null) {
     strategicHint = `${nextEvName} is ${nextEvDays}d away — plan a trending build so launch week overlaps the celebration!`;

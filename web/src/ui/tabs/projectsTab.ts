@@ -601,9 +601,13 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (readiness.upgradeBonusDesign > 0) upgradeParts.push(`+${readiness.upgradeBonusDesign} Des`);
     if (readiness.upgradeBonusTech > 0) upgradeParts.push(`+${readiness.upgradeBonusTech} Code`);
     if (readiness.upgradeBonusHype > 0) upgradeParts.push(`+${readiness.upgradeBonusHype} Hype`);
-    const statPillTitle = upgradeParts.length > 0
-      ? `Daily build craft (includes ${upgradeParts.join(", ")} from studio upgrades)`
-      : "Daily build craft from active studio team";
+    const modifierParts: string[] = [];
+    if (readiness.partTimeCount > 0) modifierParts.push(`${readiness.partTimeCount} Part-Time`);
+    if (readiness.raisedCount > 0) modifierParts.push(`${readiness.raisedCount} Raised`);
+    const detailNotes = [...upgradeParts, ...modifierParts];
+    const statPillTitle = detailNotes.length > 0
+      ? `Effective daily build craft (reflects ${detailNotes.join(", ")})`
+      : "Effective daily build craft from active studio team";
     const teamCount = readiness.teamCount;
 
     const latestShipped = shippedHistory[0] ?? null;

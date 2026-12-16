@@ -195,11 +195,19 @@ export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCo
 
   // 3. Finances, Loans, Publisher Deal Quick-Access & Studio Save Backup Controls
   const pay = tycoon.payroll;
+  const cashCents = Number(ctx.state?.journey?.company?.cashCents ?? 0);
+  const payCents = Number(pay?.cents ?? 0);
+  const shortfallCents = Math.max(0, payCents - cashCents);
+  const shortfallLine =
+    payCents > 0 && shortfallCents > 0
+      ? `<div class="card-sub" style="color:#8a2626"><strong>Shortfall:</strong> $${Math.max(1, Math.ceil(shortfallCents / 100)).toLocaleString()} short of next payday — adjust Team Part-Time/Profit Share, take a loan below, or let balance dip negative until launch.</div>`
+      : "";
   const pCard = document.createElement("div");
   pCard.className = "card";
   pCard.innerHTML = `
-    <div class="card-title"><span>Studio Finances & Save Backup</span><span class="badge" id="payroll-amount">${fmtMoney(pay?.cents ?? 0)} / Season</span></div>
-    <div class="card-sub">Next payday: <strong>${pay?.payday || "Season Day 28"}</strong>. Keep a cash cushion for team salaries & patches!</div>
+    <div class="card-title"><span>Studio Finances & Save Backup</span><span class="badge" id="payroll-amount">${fmtMoney(payCents)} / Season</span></div>
+    <div class="card-sub">Next payday: <strong>${pay?.payday || "Season Day 28"}</strong>. Keep a cash cushion for team salaries &amp; patches!</div>
+    ${shortfallLine}
     ${pay?.notice ? `<div class="card-sub" style="color:#8a2626"><strong>Recent:</strong> ${sanitizeText(pay.notice)}</div>` : ""}
   `;
 

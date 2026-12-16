@@ -1186,6 +1186,8 @@ export interface TeamCraftReadiness {
   upgradeBonusTech: number;
   upgradeBonusHype: number;
   trainingTodayCount: number;
+  partTimeCount: number;
+  raisedCount: number;
   teamCount: number;
   inspiredCount: number;
   engineLabel: string;
@@ -1193,23 +1195,249 @@ export interface TeamCraftReadiness {
   synergyTone: "great" | "amber" | "danger" | "good";
 }
 
+export interface EffectiveStaffCraft {
+  design: number;
+  tech: number;
+  hype: number;
+  rawDesign: number;
+  rawTech: number;
+  rawHype: number;
+  isPartTime: boolean;
+  isRaised: boolean;
+  raiseStat: "design" | "tech" | "hype" | null;
+  modified: boolean;
+}
+
+export interface StaffCompensationSummary {
+  baseSalaryCents: number | null;
+  currentSalaryCents: number | null;
+  togglePaceSalaryCents: number | null;
+  raiseSalaryCents: number | null;
+  profitShareSalaryCents: number | null;
+  profitSharePercent: number;
+  isPartTime: boolean;
+  isRaised: boolean;
+  isShared: boolean;
+}
+
+export interface TeamPayrollSummary {
+  payrollCents: number;
+  cashCents: number;
+  shortfallCents: number;
+  daysUntilPayday: number;
+  paydayLabel: string;
+  tone: "danger" | "amber" | "good";
+  text: string;
+}
+
+function lowestRawCraftStat(design: number, tech: number, hype: number): "design" | "tech" | "hype" {
+  let stat: "design" | "tech" | "hype" = "design";
+  let low = design;
+  if (tech < low) {
+    stat = "tech";
+    low = tech;
+  }
+  if (hype < low) {
+    stat = "hype";
+  }
+  return stat;
+}
+
+/**
+ * Mirrors authoritative harness `raisedDayCraft` (`harness/src/tycoon.ts:1562-1591`):
+ * Part-time halves each stored stat with `Math.floor(stat / 2)`, then a raise adds +1
+ * to the lowest stored stat (authoritative `raise.stat` when provided).
+ */
+export function computeEffectiveStaffCraft(staffMember: {
+  id?: string;
+  design?: number;
+  tech?: number;
+  hype?: number;
+  pace?: { value?: string } | null;
+  raise?: { raised?: boolean; stat?: string } | null;
+}): EffectiveStaffCraft {
+  const rawDesign = Math.max(0, Math.floor(Number(staffMember?.design ?? 0) || 0));
+  const rawTech = Math.max(0, Math.floor(Number(staffMember?.tech ?? 0) || 0));
+  const rawHype = Math.max(0, Math.floor(Number(staffMember?.hype ?? 0) || 0));
+  const isFounder = staffMember?.id === "founder";
+  const isPartTime = !isFounder && staffMember?.pace?.value === "part";
+  const isRaised = !isFounder && staffMember?.raise?.raised === true;
+
+  let design = isPartTime ? Math.floor(rawDesign / 2) : rawDesign;
+  let tech = isPartTime ? Math.floor(rawTech / 2) : rawTech;
+  let hype = isPartTime ? Math.floor(rawHype / 2) : rawHype;
+
+  let raiseStat: "design" | "tech" | "hype" | null = null;
+  if (isRaised) {
+    const rawStat = staffMember?.raise?.stat;
+    raiseStat =
+      rawStat === "design" || rawStat === "tech" || rawStat === "hype"
+        ? rawStat
+        : lowestRawCraftStat(rawDesign, rawTech, rawHype);
+    if (raiseStat === "design") design += 1;
+    else if (raiseStat === "tech") tech += 1;
+    else hype += 1;
+  }
+
+  return {
+    design,
+    tech,
+    hype,
+    rawDesign,
+    rawTech,
+    rawHype,
+    isPartTime,
+    isRaised,
+    raiseStat,
+    modified: isPartTime || isRaised,
+  };
+}
+
 /**
  * Derives a staff member's authoritative base seasonal salary from harness
- * `raise.salaryCents` (1.5x) and `profitShare.salaryCents` (0.5x) without
- * hardcoding any balance numbers in the frontend.
+ * `raise.salaryCents` and `profitShare.salaryCents` across both full-time
+ * and part-time states without hardcoding any balance numbers in the frontend.
  */
 export function deriveAuthoritativeBaseSalaryCents(staffMember: any): number | null {
   if (!staffMember || staffMember.id === "founder") return 0;
   const raised = Number(staffMember.raise?.salaryCents);
   const shared = Number(staffMember.profitShare?.salaryCents);
+  const isPart = staffMember.pace?.value === "part";
+  if (isPart) {
+    if (Number.isFinite(raised) && raised > 0) {
+      // Harness computes raised = paced + floor(paced / 2) = floor(3 * paced / 2);
+      // ceil(2 * raised / 3) is the exact integer inverse for all non-negative paced.
+      const paced = Math.ceil((raised * 2) / 3);
+      return paced * 2;
+    }
+    return null;
+  }
   if (Number.isFinite(raised) && Number.isFinite(shared) && raised > 0 && raised >= shared) {
     return Math.max(0, raised - shared);
   }
   return null;
 }
 
+/**
+ * Computes exact authoritative current and alternate seasonal salaries for a
+ * staff member directly from the harness payload (`pace`, `raise`, `profitShare`).
+ */
+export function computeStaffCompensationSummary(staffMember: any): StaffCompensationSummary {
+  const isFounder = !staffMember || staffMember.id === "founder";
+  const isPartTime = !isFounder && staffMember.pace?.value === "part";
+  const isRaised = !isFounder && staffMember.raise?.raised === true;
+  const isShared = !isFounder && staffMember.profitShare?.shared === true;
+  const profitSharePercent = Number.isFinite(Number(staffMember?.profitShare?.percent))
+    ? Number(staffMember.profitShare.percent)
+    : 10;
+
+  if (isFounder) {
+    return {
+      baseSalaryCents: 0,
+      currentSalaryCents: 0,
+      togglePaceSalaryCents: 0,
+      raiseSalaryCents: 0,
+      profitShareSalaryCents: 0,
+      profitSharePercent: 0,
+      isPartTime: false,
+      isRaised: false,
+      isShared: false,
+    };
+  }
+
+  const rawRaise = Number(staffMember.raise?.salaryCents);
+  const rawShare = Number(staffMember.profitShare?.salaryCents);
+  const raiseSalaryCents = Number.isFinite(rawRaise) && rawRaise >= 0 ? rawRaise : null;
+  const profitShareSalaryCents = Number.isFinite(rawShare) && rawShare >= 0 ? rawShare : null;
+  const baseSalaryCents = deriveAuthoritativeBaseSalaryCents(staffMember);
+
+  const calcFor = (pace: "full" | "part", raised: boolean, shared: boolean): number | null => {
+    if (baseSalaryCents === null) return null;
+    const paced = pace === "part" ? Math.floor(baseSalaryCents / 2) : baseSalaryCents;
+    if (shared) return Math.max(0, paced - Math.floor(baseSalaryCents / 2));
+    return raised ? paced + Math.floor(paced / 2) : paced;
+  };
+
+  const currentSalaryCents = isShared
+    ? profitShareSalaryCents ?? calcFor(isPartTime ? "part" : "full", false, true)
+    : isRaised
+    ? raiseSalaryCents ?? calcFor(isPartTime ? "part" : "full", true, false)
+    : calcFor(isPartTime ? "part" : "full", false, false);
+
+  const nextPace: "full" | "part" = isPartTime ? "full" : "part";
+  const togglePaceSalaryCents = calcFor(nextPace, isRaised, isShared);
+
+  return {
+    baseSalaryCents,
+    currentSalaryCents,
+    togglePaceSalaryCents,
+    raiseSalaryCents,
+    profitShareSalaryCents,
+    profitSharePercent,
+    isPartTime,
+    isRaised,
+    isShared,
+  };
+}
+
+/**
+ * Pure summary for the Team tab's payroll strip, reflecting authoritative
+ * current cash vs current season payroll due without promising future sales.
+ */
+export function buildTeamPayrollSummary(input: {
+  payrollCents: number;
+  paydayLabel?: string | null;
+  dayOfSeason?: number | null;
+  cashCents: number;
+  seasonLengthDays?: number;
+}): TeamPayrollSummary | null {
+  const payrollCents = Math.max(0, Math.floor(Number(input.payrollCents ?? 0) || 0));
+  if (payrollCents <= 0) return null;
+  const seasonLen = Math.max(1, Math.floor(Number(input.seasonLengthDays ?? 28) || 28));
+  const dayOfSeason = Math.max(1, Math.min(seasonLen, Math.floor(Number(input.dayOfSeason ?? 1) || 1)));
+  const daysUntilPayday = Math.max(0, seasonLen - dayOfSeason);
+  const cashCents = Math.trunc(Number(input.cashCents ?? 0) || 0);
+  const shortfallCents = Math.max(0, payrollCents - cashCents);
+  const paydayLabel = String(input.paydayLabel || `Season Day ${seasonLen}`).trim();
+  const whenText = daysUntilPayday === 0 ? "today" : `in ${daysUntilPayday}d`;
+
+  const fmtWhole = (cents: number) => {
+    const d = Math.round(cents / 100);
+    return `${d < 0 ? "-" : ""}$${Math.abs(d).toLocaleString()}`;
+  };
+  const fmtShortfall = (cents: number) => `$${Math.max(1, Math.ceil(cents / 100)).toLocaleString()}`;
+
+  let tone: TeamPayrollSummary["tone"] = "good";
+  if (shortfallCents > 0 && daysUntilPayday <= 4) tone = "danger";
+  else if (shortfallCents > 0 || daysUntilPayday <= 4) tone = "amber";
+
+  const text =
+    shortfallCents > 0
+      ? `Payroll: ${fmtWhole(payrollCents)} due ${paydayLabel} (${whenText}) · ${fmtShortfall(shortfallCents)} short — Part-Time or Profit Share trims fixed pay before payday (balance dips negative if short).`
+      : `Payroll: ${fmtWhole(payrollCents)} due ${paydayLabel} (${whenText}) · Covered by ${fmtWhole(cashCents)} cash.`;
+
+  return {
+    payrollCents,
+    cashCents,
+    shortfallCents,
+    daysUntilPayday,
+    paydayLabel,
+    tone,
+    text,
+  };
+}
+
 export function computeTeamCraftReadiness(input: {
-  staff: Array<{ id?: string; hired?: boolean; design?: number; tech?: number; hype?: number; trainedToday?: boolean }>;
+  staff: Array<{
+    id?: string;
+    hired?: boolean;
+    design?: number;
+    tech?: number;
+    hype?: number;
+    trainedToday?: boolean;
+    pace?: { value?: string } | null;
+    raise?: { raised?: boolean; stat?: string } | null;
+  }>;
   upgrades?: Array<{ id?: string; owned?: boolean; kind?: string }>;
   officeLevel?: number;
   inspiredCount?: number;
@@ -1220,9 +1448,12 @@ export function computeTeamCraftReadiness(input: {
   isRivalTopic?: boolean;
 }): TeamCraftReadiness {
   const active = (input.staff ?? []).filter((s) => s.hired !== false);
-  const baseDesign = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.design ?? 0)), 0) : 2;
-  const baseTech = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.tech ?? 0)), 0) : 2;
-  const baseHype = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.hype ?? 0)), 0) : 2;
+  const effectiveStaff = active.map((s) => computeEffectiveStaffCraft(s));
+  const baseDesign = effectiveStaff.length > 0 ? effectiveStaff.reduce((sum, s) => sum + s.design, 0) : 2;
+  const baseTech = effectiveStaff.length > 0 ? effectiveStaff.reduce((sum, s) => sum + s.tech, 0) : 2;
+  const baseHype = effectiveStaff.length > 0 ? effectiveStaff.reduce((sum, s) => sum + s.hype, 0) : 2;
+  const partTimeCount = effectiveStaff.filter((s) => s.isPartTime).length;
+  const raisedCount = effectiveStaff.filter((s) => s.isRaised).length;
   const teamCount = Math.max(1, active.length);
   const ownedUpgrades = (input.upgrades ?? []).filter((u) => u && u.owned);
   const officeBonus = Number(input.officeLevel ?? 1) >= 2 && teamCount > 0 ? 1 : 0;
@@ -1272,6 +1503,8 @@ export function computeTeamCraftReadiness(input: {
     upgradeBonusTech,
     upgradeBonusHype,
     trainingTodayCount,
+    partTimeCount,
+    raisedCount,
     teamCount,
     inspiredCount,
     engineLabel,
