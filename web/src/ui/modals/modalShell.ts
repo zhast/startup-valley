@@ -15,6 +15,8 @@ export interface DayLedgerData {
   payrollNotice?: string;
   nextEvent: any;
   morningMailPreview?: { from: string; subject: string } | null;
+  highlights?: Array<{ icon: string; label: string; tone: "great" | "amber" | "good" }>;
+  canOpenGazette?: boolean;
 }
 
 /** Shared modal host surface passed to extracted modal builders under `web/src/ui/modals/`. */

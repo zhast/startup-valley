@@ -42,6 +42,7 @@ export class StudioDecorLayer {
   private mikanGlow: Graphics | null = null;
   private placedIds: StudioDecorId[] = [];
   private posters: StudioPosterSpec[] = [];
+  private launchDayActive = false;
   private tier: 1 | 2 = 1;
 
   constructor() {
@@ -64,10 +65,15 @@ export class StudioDecorLayer {
     return [...this.placedIds];
   }
 
-  sync(tier: 1 | 2, placedIds: StudioDecorId[], posters: StudioPosterSpec[]): void {
+  isLaunchDayBuntingVisible(): boolean {
+    return this.launchDayActive;
+  }
+
+  sync(tier: 1 | 2, placedIds: StudioDecorId[], posters: StudioPosterSpec[], launchDayActive = false): void {
     this.tier = tier;
     this.placedIds = [...placedIds];
     this.posters = posters.slice(0, 3);
+    this.launchDayActive = launchDayActive;
     this.rebuild();
   }
 
@@ -274,6 +280,41 @@ export class StudioDecorLayer {
       g.rect(mx + 1, my - 5, 5, 1).fill({ color: 0x3b2214 });
       node.addChild(glow, g);
       this.addPropItem(node, isT2 ? 210 : 230);
+    }
+
+    // 7. LAUNCH DAY CELEBRATION BUNTING (draped cleanly along open shoji doorway lintel when a game is actively selling!)
+    if (this.launchDayActive) {
+      // Strictly clear of StaticBox (Tier 1: 452..494, 62..86; Tier 2: 560..600, 108..128)
+      const [sx, sy] = isT2 ? [232, 164] : [254, 152];
+      const [ex, ey] = isT2 ? [294, 195] : [318, 184];
+      const node = new Container();
+      const g = new Graphics();
+
+      // Twine cord with gentle isometric catenary sag (exact integer virtual pixels)
+      for (let step = 0; step <= 24; step++) {
+        const t = step / 24;
+        const bx = Math.round(sx + (ex - sx) * t);
+        const sag = Math.round(Math.sin(t * Math.PI) * 4);
+        const by = Math.round(sy + (ey - sy) * t + sag);
+        g.rect(bx, by, 1, 1).fill({ color: 0x3b2314, alpha: 0.92 });
+      }
+
+      // 6 festive pixel triangular pennants in coastal indigo, coral, gold, and jade
+      const flagColors = [0xd94b3d, 0xf2be42, 0x2f8c83, 0x4368a6, 0xf27d63, 0xf2be42];
+      for (let i = 0; i < flagColors.length; i++) {
+        const t = (i + 0.8) / (flagColors.length + 0.6);
+        const fx = Math.round(sx + (ex - sx) * t);
+        const sag = Math.round(Math.sin(t * Math.PI) * 4);
+        const fy = Math.round(sy + (ey - sy) * t + sag + 1);
+        const col = flagColors[i];
+        // Crisp 5px-wide downward triangular pixel pennant + 1px dark shadow trim
+        g.rect(fx - 2, fy, 5, 1).fill({ color: col, alpha: 0.96 });
+        g.rect(fx - 1, fy + 1, 3, 2).fill({ color: col, alpha: 0.96 });
+        g.rect(fx, fy + 3, 1, 1).fill({ color: 0xfff3c4, alpha: 0.96 });
+        g.rect(fx - 2, fy + 1, 1, 1).fill({ color: 0x2c1910, alpha: 0.35 });
+      }
+      node.addChild(g);
+      this.addPropItem(node, isT2 ? 225 : 238);
     }
   }
 

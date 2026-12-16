@@ -701,6 +701,7 @@ export function getUnlockedKeepsakes(): string[] {
 // ---------------------------------------------------------------------------
 export interface DialogueContext {
   activeGameName: string | null;
+  liveSellingTitle?: string | null;
   bugsRemaining: number;
   lastScore: number | null;
   lastGameName: string | null;
@@ -773,6 +774,18 @@ let talkTurnCounter = 0;
 export function buildCharacterDialogue(charId: string, ctx: DialogueContext): string {
   const lines: string[] = [];
   talkTurnCounter += 1;
+
+  if (ctx.liveSellingTitle) {
+    if (charId === "kaito") {
+      return `Launch Day buzz is unreal! I just biked a fresh stack of "${ctx.liveSellingTitle}" cartridges straight to Kamakura Station!`;
+    }
+    if (charId === "aoi") {
+      return `Shoppers have been lining up by the noren all morning for "${ctx.liveSellingTitle}"! Your boxed art is stealing the whole window!`;
+    }
+    if (charId === "haru") {
+      return `Raise a matcha bowl to Launch Week! Every regular on the deck is raving about "${ctx.liveSellingTitle}" today!`;
+    }
+  }
 
   if (ctx.isLunch) {
     if (charId === "mira") lines.push("Nothing resets my design brain like warm matcha on the cedar deck. Hear those waves?");

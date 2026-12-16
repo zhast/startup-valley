@@ -64,6 +64,7 @@ export class DioramaApp {
   private readonly barkLayer = new Container();
   private lastDecorIds: StudioDecorId[] = [];
   private lastDecorPosters: StudioPosterSpec[] = [];
+  private lastLaunchDayActive = false;
 
   private loaded: LoadedDiorama | null = null;
   private founder: CharacterActor | null = null;
@@ -289,7 +290,7 @@ export class DioramaApp {
     for (const up of loaded.upgradeSprites.values()) this.worldLayer.addChild(up);
     if (loaded.catHitbox) this.worldLayer.addChild(loaded.catHitbox);
     if (scene === "studio") {
-      this.decor.sync(tier, this.lastDecorIds, this.lastDecorPosters);
+      this.decor.sync(tier, this.lastDecorIds, this.lastDecorPosters, this.lastLaunchDayActive);
       this.decor.wallLayer.zIndex = 120;
       this.decor.propLayer.zIndex = 235;
       this.worldLayer.addChild(this.decor.wallLayer, this.decor.propLayer);
@@ -572,12 +573,27 @@ export class DioramaApp {
   isCameraTourActive(): boolean { return this.camera.isTourActive(); }
   getActivePortalLabel(): string | null { return this.widgets.getActivePortalLabel(); }
   getTier(): 1 | 2 { return this.studioTier; }
-  syncStudioDecor(placedIds: StudioDecorId[], posters: StudioPosterSpec[]): void {
+  syncStudioDecor(placedIds: StudioDecorId[], posters: StudioPosterSpec[], launchDayActive = false): void {
     this.lastDecorIds = [...placedIds];
     this.lastDecorPosters = posters.slice(0, 3);
-    if (this.currentScene === "studio") this.decor.sync(this.studioTier, this.lastDecorIds, this.lastDecorPosters);
+    this.lastLaunchDayActive = launchDayActive;
+    if (this.currentScene === "studio") this.decor.sync(this.studioTier, this.lastDecorIds, this.lastDecorPosters, this.lastLaunchDayActive);
   }
   getPlacedStudioDecorIds(): StudioDecorId[] { return this.decor.getPlacedIds(); }
+  isLaunchDayBuntingVisible(): boolean { return this.currentScene === "studio" && this.decor.isLaunchDayBuntingVisible(); }
+
+  /** Floating golden +$ and ★ sales sparkles over the studio veranda when daily launch sales land! */
+  burstDailySalesCelebration(deltaCents: number, title?: string): void {
+    if (deltaCents <= 0) return;
+    this.audio.playCoin();
+    const dollars = Math.round(deltaCents / 100);
+    const fx = this.founder?.x ?? 320;
+    const fy = (this.founder?.y ?? 220) - 42;
+    this.bubbles.spawn(fx, fy, "ship", `+$${dollars.toLocaleString()} ★`, true);
+    if (title) {
+      this.bubbles.spawn(fx + 26, fy - 8, "ship", `★ ${title.slice(0, 14)}!`, true);
+    }
+  }
   async setFounderOutfit(outfitId: FounderOutfitId): Promise<void> {
     if (this.founder) await this.founder.applyOutfitPalette(outfitId);
   }

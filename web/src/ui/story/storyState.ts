@@ -1216,3 +1216,44 @@ export function computeTeamCraftReadiness(input: {
     synergyTone,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Living Launch-Day Detection & End-of-Day Highlights Chips
+// ---------------------------------------------------------------------------
+export interface DayHighlightChip {
+  icon: string;
+  label: string;
+  tone: "great" | "amber" | "good";
+}
+
+export function getActiveLaunchProduct(history: any[] | null | undefined): any | null {
+  if (!Array.isArray(history)) return null;
+  return history.find((p) => p && p.status === "released") ?? null;
+}
+
+export function buildDayHighlights(input: {
+  day: number;
+  matchaDone: boolean;
+  giftGivenToday?: boolean;
+  fieldNotesTotal: number;
+  earnedSealsCount: number;
+  activeLaunchTitle?: string | null;
+}): DayHighlightChip[] {
+  const chips: DayHighlightChip[] = [];
+  if (input.activeLaunchTitle) {
+    chips.push({ icon: "🎉", label: `Launch Week: ${input.activeLaunchTitle}`, tone: "amber" });
+  }
+  if (input.matchaDone) {
+    chips.push({ icon: "🍵", label: "Matcha Whisk Served", tone: "great" });
+  }
+  if (input.giftGivenToday) {
+    chips.push({ icon: "🎁", label: "Coastal Gift Shared", tone: "great" });
+  }
+  if (input.fieldNotesTotal > 0) {
+    chips.push({ icon: "✦", label: `${input.fieldNotesTotal}/12 Field Notes`, tone: "good" });
+  }
+  if (input.earnedSealsCount > 0) {
+    chips.push({ icon: "🌸", label: `${input.earnedSealsCount} Seasonal Seal${input.earnedSealsCount === 1 ? "" : "s"}`, tone: "amber" });
+  }
+  return chips;
+}

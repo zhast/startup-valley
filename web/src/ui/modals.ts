@@ -143,8 +143,8 @@ export class StudioModals {
     renderReviewCeremony(this.host, product, onDone, market);
   }
 
-  showDayLedger(data: DayLedgerData, onWakeUp?: () => void): void {
-    renderDayLedger(this.host, data, onWakeUp);
+  showDayLedger(data: DayLedgerData, onWakeUp?: () => void, onWakeAndReadGazette?: () => void): void {
+    renderDayLedger(this.host, data, onWakeUp, onWakeAndReadGazette);
   }
 
   showWelcomeCard(initialName: string, onStart: (studioName: string) => void): void {

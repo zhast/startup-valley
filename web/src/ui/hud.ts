@@ -56,6 +56,7 @@ import {
   evaluatePendingChapter,
   evaluateSeasonalChallenges,
   evaluateStudioDecor,
+  getActiveLaunchProduct,
   getDiscoveredFieldNotes,
   getFounderOutfit,
   getRumoredCombos,
@@ -1037,7 +1038,8 @@ export class StudioHud {
         score: j.score,
       })),
     ].slice(0, 3);
-    this.app.syncStudioDecor(placed, posters);
+    const launchDayActive = Boolean(getActiveLaunchProduct(history));
+    this.app.syncStudioDecor(placed, posters, launchDayActive);
   }
 
   openAwardsCeremony(product?: any, markYearSeen = false): boolean {
@@ -1262,6 +1264,7 @@ export class StudioHud {
       checkCareerMilestones: (show) => this.checkCareerMilestones(show),
       openAwardsCeremony: (p, m) => this.openAwardsCeremony(p, m),
       openMidBuildSparkCard: (force) => this.openMidBuildSparkCard(force),
+      openMorningGazette: () => this.openMorningGazette(),
       toast: (msg) => this.toast(msg),
     };
   }

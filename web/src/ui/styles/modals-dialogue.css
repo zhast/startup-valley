@@ -1901,3 +1901,51 @@
   image-rendering: pixelated;
   flex-shrink: 0;
 }
+
+/* Phase 2: End-of-Day Studio Ledger Highlights */
+.ledger-highlights-box {
+  padding: 8px 10px;
+  border-radius: 9px;
+  background: #fbf3e1;
+  border: 1px solid #d5ba8e;
+}
+
+.ledger-highlights-title {
+  font-size: 9.5px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #78532f;
+  margin-bottom: 5px;
+}
+
+.ledger-highlights-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.ledger-highlight-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  border: 1px solid #cbb38d;
+  background: #fffdf7;
+  color: #3d2616;
+}
+
+.ledger-highlight-chip.tone-great {
+  border-color: #2f7d47;
+  background: #e6f6ea;
+  color: #19532b;
+}
+
+.ledger-highlight-chip.tone-amber {
+  border-color: #c88725;
+  background: #fff3cf;
+  color: #7c4805;
+}

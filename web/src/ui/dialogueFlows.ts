@@ -14,6 +14,7 @@ import {
 import {
   buildChapterScene,
   claimRegionalGift,
+  getActiveLaunchProduct,
   getTotalGiftsInPouch,
   giveRegionalGift,
   hasMatchaInspiredToday,
@@ -190,6 +191,7 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
   const dev = tycoon?.developing ?? null;
   const history: any[] = tycoon?.history ?? [];
   const lastShipped = history[0] ?? null;
+  const activeLaunch = getActiveLaunchProduct(history);
 
   const { record, heartGained } = recordFriendlyChat(charId, day, 1);
   if (heartGained) host.app.spawnHeartAt(charId);
@@ -199,6 +201,7 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
     ? milestone.text
     : buildCharacterDialogue(charId, {
         activeGameName: dev ? displayProductName(dev) : null,
+        liveSellingTitle: activeLaunch ? displayProductName(activeLaunch) : null,
         bugsRemaining: typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0,
         lastScore: lastShipped?.review?.score ?? null,
         lastGameName: lastShipped ? displayProductName(lastShipped) : null,

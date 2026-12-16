@@ -3,7 +3,7 @@ import type { DioramaApp } from "../engine/dioramaApp";
 import type { SeasonId, WeatherKind } from "../engine/types";
 import { buildMorningMail, displayProductName, sanitizeText } from "./japaneseTheme";
 import type { StudioModals } from "./modals";
-import { loadStoryState } from "./storyEngine";
+import { buildDayHighlights, getActiveLaunchProduct, hasMatchaInspiredToday, loadStoryState } from "./storyEngine";
 import type { OfflineWorkerClient } from "./workerClient";
 
 export interface HudLifecycleHost {
@@ -21,6 +21,7 @@ export interface HudLifecycleHost {
   checkCareerMilestones: (showToast?: boolean) => number;
   openAwardsCeremony: (product?: any, markYearSeen?: boolean) => boolean;
   openMidBuildSparkCard: (force?: boolean) => boolean;
+  openMorningGazette: () => void;
   toast: (msg: string) => void;
 }
 
@@ -115,6 +116,50 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
     const nextSeason = (tycoon.calendar?.season ?? "spring") as SeasonId;
     const nextWeather = host.weatherForDay(nextDay, nextSeason);
     const nextMail = buildMorningMail(nextDay, host.studioName, tycoon, nextWeather);
+    const cashAfterCents = Number(company.cashCents ?? cashBefore);
+    const cashDelta = cashAfterCents - cashBefore;
+    const liveLaunch = getActiveLaunchProduct(tycoon.history ?? []);
+    const liveLaunchTitle = liveLaunch ? displayProductName(liveLaunch) : null;
+    const storySnap = loadStoryState();
+    const highlights = buildDayHighlights({
+      day: prevDay,
+      matchaDone: hasMatchaInspiredToday(prevDay),
+      giftGivenToday: storySnap.giftTokenDay === prevDay && storySnap.giftTokensRemaining === 0,
+      fieldNotesTotal: storySnap.discoveredFieldNotes.length,
+      earnedSealsCount: storySnap.earnedSeasonalSeals.length,
+      activeLaunchTitle: liveLaunchTitle,
+    });
+
+    const runPostWakeEvents = (openGazetteImmediately: boolean) => {
+      if (cashDelta > 0 && liveLaunchTitle) {
+        host.app.burstDailySalesCelebration(cashDelta, liveLaunchTitle);
+      }
+      if (openGazetteImmediately) {
+        host.openMorningGazette();
+        return;
+      }
+      host.toast(`Day ${nextDay} begins at ${host.studioName}.`);
+      window.setTimeout(() => {
+        host.checkCareerMilestones(true);
+        const curStory = loadStoryState();
+        const curYear = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(nextDay / 28)));
+        const isYearEndAwards =
+          nextDay > 1 &&
+          (nextDay % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
+          (tycoon?.history ?? []).length > 0 &&
+          !curStory.annualAwardYearsSeen.includes(curYear);
+        if (isYearEndAwards && !host.isAnyModalOpen() && !host.isDialogueOpen()) {
+          host.openAwardsCeremony(undefined, true);
+          return;
+        }
+        host.maybeTriggerStoryChapter();
+        const activeDev = host.state?.journey?.tycoon?.developing;
+        if (activeDev && !activeDev.ready && Number(activeDev.devDays ?? 0) >= 1) {
+          host.openMidBuildSparkCard(false);
+        }
+      }, 220);
+    };
+
     host.modals.showDayLedger(
       {
         studioName: host.studioName,
@@ -123,36 +168,18 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
         calendarLabel: tycoon.calendar?.label ?? `Spring ${nextDay} · Year 1`,
         nextWeather,
         cashBeforeCents: cashBefore,
-        cashAfterCents: Number(company.cashCents ?? cashBefore),
+        cashAfterCents,
         fansBefore,
         fansAfter: Number(company.reputation ?? fansBefore),
         devSummary,
         payrollNotice: tycoon.payroll?.notice || "",
         nextEvent: tycoon.calendar?.nextEvent ?? null,
         morningMailPreview: nextMail ? { from: nextMail.from, subject: nextMail.subject } : null,
+        highlights,
+        canOpenGazette: nextDay >= 2,
       },
-      () => {
-        host.toast(`Day ${nextDay} begins at ${host.studioName}.`);
-        window.setTimeout(() => {
-          host.checkCareerMilestones(true);
-          const curStory = loadStoryState();
-          const curYear = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(nextDay / 28)));
-          const isYearEndAwards =
-            nextDay > 1 &&
-            (nextDay % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
-            (tycoon?.history ?? []).length > 0 &&
-            !curStory.annualAwardYearsSeen.includes(curYear);
-          if (isYearEndAwards && !host.isAnyModalOpen() && !host.isDialogueOpen()) {
-            host.openAwardsCeremony(undefined, true);
-            return;
-          }
-          host.maybeTriggerStoryChapter();
-          const activeDev = host.state?.journey?.tycoon?.developing;
-          if (activeDev && !activeDev.ready && Number(activeDev.devDays ?? 0) >= 1) {
-            host.openMidBuildSparkCard(false);
-          }
-        }, 220);
-      },
+      () => runPostWakeEvents(false),
+      () => runPostWakeEvents(true),
     );
   } catch (e: any) {
     host.toast(sanitizeText(e.message || "Could not advance day"));

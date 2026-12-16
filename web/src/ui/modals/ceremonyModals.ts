@@ -164,7 +164,12 @@ export function renderReviewCeremony(
   });
 }
 
-export function renderDayLedger(host: ModalHost, data: DayLedgerData, onWakeUp?: () => void): void {
+export function renderDayLedger(
+  host: ModalHost,
+  data: DayLedgerData,
+  onWakeUp?: () => void,
+  onWakeAndReadGazette?: () => void,
+): void {
   host.beginOpen();
 
   const cashDelta = data.cashAfterCents - data.cashBeforeCents;
@@ -210,6 +215,18 @@ export function renderDayLedger(host: ModalHost, data: DayLedgerData, onWakeUp?:
             <span>${fmtMoney(data.cashAfterCents)}</span>
           </div>
         </div>
+        ${
+          data.highlights && data.highlights.length > 0
+            ? `<div class="ledger-highlights-box" id="ledger-highlights">
+                <div class="ledger-highlights-title">Today's Kamakura Highlights</div>
+                <div class="ledger-highlights-row">
+                  ${data.highlights
+                    .map((h) => `<span class="ledger-highlight-chip tone-${h.tone}">${h.icon} ${h.label}</span>`)
+                    .join("")}
+                </div>
+              </div>`
+            : ""
+        }
         <div class="tomorrow-box">
           <div>
             <strong>Tomorrow's Kamakura Forecast:</strong> ${weatherBadge}
@@ -221,7 +238,14 @@ export function renderDayLedger(host: ModalHost, data: DayLedgerData, onWakeUp?:
             }
           </div>
         </div>
-        <button class="action-btn" id="btn-ledger-wake">Wake Up — Start Day ${data.nextDay}</button>
+        <div class="${data.canOpenGazette && onWakeAndReadGazette ? "btn-grid-2" : ""}">
+          <button class="action-btn ${data.canOpenGazette && onWakeAndReadGazette ? "soft" : ""}" id="btn-ledger-wake">Wake Up — Start Day ${data.nextDay}</button>
+          ${
+            data.canOpenGazette && onWakeAndReadGazette
+              ? `<button class="action-btn amber" id="btn-ledger-gazette">Wake Up & Read Gazette 📰</button>`
+              : ""
+          }
+        </div>
       </div>
     </div>
   `;
@@ -234,6 +258,11 @@ export function renderDayLedger(host: ModalHost, data: DayLedgerData, onWakeUp?:
     host.audio.playUiClick();
     host.close();
     onWakeUp?.();
+  });
+  host.overlay.querySelector("#btn-ledger-gazette")?.addEventListener("click", () => {
+    host.audio.playUiClick();
+    host.close();
+    onWakeAndReadGazette?.();
   });
 }
 
