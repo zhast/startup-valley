@@ -175,6 +175,7 @@ export class AmbientEffects {
   private calmMotion = false;
   private projectActive = false;
   private activeTopicId: string | null = null;
+  private launchShowcaseTopicId: string | null = null;
   private onTramBell: (() => void) | null = null;
   private skiffX = 28;
   private tramTimer = 8;
@@ -352,6 +353,14 @@ export class AmbientEffects {
   setProjectActive(active: boolean, topicId?: string | null): void {
     this.projectActive = active;
     this.activeTopicId = active ? (topicId ?? this.activeTopicId ?? "gaming") : null;
+  }
+
+  setLaunchShowcaseTopic(topicId: string | null): void {
+    this.launchShowcaseTopicId = topicId;
+  }
+
+  getLaunchShowcaseTopic(): string | null {
+    return this.launchShowcaseTopicId;
   }
 
   /** Enables rising pixel sky lanterns & harbor fireworks for the Chapter 5 Enoshima Finale! */
@@ -902,6 +911,25 @@ export class AmbientEffects {
         if (Math.floor(this.elapsed * 4.2 + i) % 2 === 0) {
           this.fxGfx.rect(innerX + 2, innerY + rows * 2, 2, 1).fill({ color: 0xffffff, alpha: 0.74 });
         }
+      } else if (this.sceneId === "studio" && this.launchShowcaseTopicId) {
+        // Launch-week subtle theme-tinted monitor showcase confined cleanly to the screen rows (never covering desk/keyboard)
+        const pal = getThemeMonitorPalette(this.launchShowcaseTopicId);
+        const innerX = mx + 2;
+        const innerY = my + 2;
+        const innerW = Math.max(4, mw - 4);
+        const screenH = Math.min(8, Math.max(4, Math.floor(mh * 0.45)));
+        this.fxGfx.rect(mx, my, mw, screenH + 2).fill({ color: pal.glow, alpha: 0.08 * lanternStrength });
+        const rows = Math.min(3, Math.floor(screenH / 2));
+        const animTick = this.calmMotion ? 0 : Math.floor(this.elapsed * 2.2 + i);
+        for (let r = 0; r < rows; r++) {
+          const lineLen = Math.max(4, Math.min(innerW - 4, Math.floor(innerW * (0.45 + ((r + animTick) % 3) * 0.14))));
+          const col = pal.bars[(r + i) % pal.bars.length];
+          this.fxGfx.rect(innerX, innerY + r * 2, lineLen, 1).fill({ color: col, alpha: 0.48 });
+        }
+        const rx = innerX + Math.max(2, innerW - 3);
+        const phase = animTick % 2;
+        this.fxGfx.rect(rx, innerY + phase, 3, 1).fill({ color: pal.accent, alpha: 0.72 });
+        this.fxGfx.rect(rx, innerY + 2, 3, 1).fill({ color: pal.bars[0], alpha: 0.60 });
       } else {
         // Gentle ambient CRT / idle screen shimmer
         const flick = 0.05 + (Math.sin(this.elapsed * 4.4 + i * 2.1) * 0.5 + 0.5) * 0.06;

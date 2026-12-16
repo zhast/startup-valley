@@ -644,12 +644,19 @@ try {
     const haru = app?.npcs?.get?.("haru");
     return {
       bunting: app.isLaunchDayBuntingVisible(),
+      launchShowcase: app.getLaunchShowcaseState(),
       bubbles,
       haruBarkVisible: Boolean(haru?.barkBox?.visible),
     };
   });
-  if (!liveCelebrationCheck.bunting || liveCelebrationCheck.bubbles <= 0 || !liveCelebrationCheck.haruBarkVisible) {
-    throw new Error(`Expected live post-ceremony studio celebration (bunting + bubbles + Haru cheer), got: ${JSON.stringify(liveCelebrationCheck)}`);
+  if (
+    !liveCelebrationCheck.bunting ||
+    !liveCelebrationCheck.launchShowcase?.verandaBox ||
+    !liveCelebrationCheck.launchShowcase?.monitorTopicId ||
+    liveCelebrationCheck.bubbles <= 0 ||
+    !liveCelebrationCheck.haruBarkVisible
+  ) {
+    throw new Error(`Expected live post-ceremony studio celebration (bunting + veranda box + demo monitor + bubbles + Haru cheer), got: ${JSON.stringify(liveCelebrationCheck)}`);
   }
 
   // Verify Calm Post-Launch Breathing Room: NO modal hijack right after Review Ceremony,
@@ -2631,6 +2638,8 @@ try {
       tier: app.getTier(),
       placedDecor: app.getPlacedStudioDecorIds().length,
       buntingVisible: app.isLaunchDayBuntingVisible(),
+      launchBoxVisible: app.getLaunchShowcaseState().verandaBox,
+      launchMonitorTopic: app.getLaunchShowcaseState().monitorTopicId,
       sparkShownCount: hud.getSparkCardShownCount(),
       postWakeCount: hud.getPostWakeExecutions().length,
       deltaPopupCount: document.querySelectorAll("#hud-deltas .hud-delta-float").length,
@@ -2647,6 +2656,8 @@ try {
     resetAudit.tier !== 1 ||
     resetAudit.placedDecor !== 0 ||
     resetAudit.buntingVisible ||
+    resetAudit.launchBoxVisible ||
+    resetAudit.launchMonitorTopic !== null ||
     resetAudit.sparkShownCount !== 0 ||
     resetAudit.postWakeCount !== 0 ||
     resetAudit.deltaPopupCount !== 0 ||

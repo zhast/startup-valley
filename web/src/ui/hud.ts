@@ -1407,8 +1407,17 @@ export class StudioHud {
         score: j.score,
       })),
     ].slice(0, 3);
-    const launchDayActive = Boolean(getActiveLaunchProduct(history));
-    this.app.syncStudioDecor(placed, posters, launchDayActive);
+    const activeLaunch = getActiveLaunchProduct(history);
+    const launchDayActive = Boolean(activeLaunch);
+    const activeLaunchPoster = activeLaunch
+      ? {
+          productId: String(activeLaunch.id || ""),
+          topicId: String(activeLaunch.topicId || "gaming"),
+          title: displayProductName(activeLaunch),
+          score: Number(activeLaunch.review?.score ?? 0),
+        }
+      : null;
+    this.app.syncStudioDecor(placed, posters, launchDayActive, activeLaunchPoster);
   }
 
   openAwardsCeremony(product?: any, markYearSeen = false): boolean {

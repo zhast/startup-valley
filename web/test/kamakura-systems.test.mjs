@@ -3746,3 +3746,42 @@ test("dialogue CSS: mobile portrait dialogue constrains right grid track and wra
   assert.doesNotMatch(badgeRule[1], /text-overflow:\s*ellipsis/, "Must wrap chapter titles readably rather than truncating with ellipsis");
   assert.match(modalCss, /\.dialogue-top-row\s+\.drawer-close\s*\{[^}]*flex-shrink:\s*0/s);
 });
+
+test("first launch payoff: formatDayLedgerDevSummary celebrates same-day launch instead of resting, and post-mortem grammar handles 1 bug", () => {
+  const shipped = {
+    id: "p1",
+    name: "Fitness Template Pack",
+    topicId: "fitness",
+    typeId: "template_pack",
+    releasedDay: 3,
+    review: { score: 7 },
+    salesCents: 38000,
+    fans: 4,
+    bugs: 1,
+    fit: "okay",
+    design: 10,
+    tech: 8,
+    hype: 6,
+  };
+  japaneseTheme.saveCustomGameTitle("p1", "Wavebound: Shonan");
+  const launchNight = hudActionsMod.formatDayLedgerDevSummary({
+    dev: null,
+    bugsClearedToday: 0,
+    bugsAfter: 0,
+    shippedToday: shipped,
+  });
+  assert.equal(launchNight, '🚀 Shipped "Wavebound: Shonan" (★ 7/10 · $380 · +4★)!');
+
+  const idleNight = hudActionsMod.formatDayLedgerDevSummary({
+    dev: null,
+    bugsClearedToday: 0,
+    bugsAfter: 0,
+    shippedToday: null,
+  });
+  assert.equal(idleNight, "Studio rested & refreshed");
+
+  const pm1 = japaneseTheme.computeLaunchPostMortem(shipped, { trendTopicIds: ["fitness"], rivalTopicId: null });
+  assert.match(pm1.minaTip, /Clear that 1 remaining bug before shipping/);
+  const pm2 = japaneseTheme.computeLaunchPostMortem({ ...shipped, bugs: 2 }, { trendTopicIds: ["fitness"], rivalTopicId: null });
+  assert.match(pm2.minaTip, /Clear those 2 remaining bugs before shipping/);
+});

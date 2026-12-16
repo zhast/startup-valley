@@ -72,6 +72,7 @@ export class DioramaApp {
   private lastDecorIds: StudioDecorId[] = [];
   private lastDecorPosters: StudioPosterSpec[] = [];
   private lastLaunchDayActive = false;
+  private lastLaunchPoster: StudioPosterSpec | null = null;
   private dailySalesCelebrationCount = 0;
   private lastSalesCelebrationCents = 0;
 
@@ -324,10 +325,11 @@ export class DioramaApp {
     for (const up of loaded.upgradeSprites.values()) this.worldLayer.addChild(up);
     if (loaded.catHitbox) this.worldLayer.addChild(loaded.catHitbox);
     if (scene === "studio") {
-      this.decor.sync(tier, this.lastDecorIds, this.lastDecorPosters, this.lastLaunchDayActive);
+      this.decor.sync(tier, this.lastDecorIds, this.lastDecorPosters, this.lastLaunchDayActive, this.lastLaunchPoster);
       this.decor.wallLayer.zIndex = 120;
       this.decor.propLayer.zIndex = 235;
-      this.worldLayer.addChild(this.decor.wallLayer, this.decor.propLayer);
+      this.decor.tabletopLayer.zIndex = 278;
+      this.worldLayer.addChild(this.decor.wallLayer, this.decor.propLayer, this.decor.tabletopLayer);
     }
     this.stationUiLayer.addChild(loaded.stationPins);
 
@@ -668,14 +670,30 @@ export class DioramaApp {
   isCameraTourActive(): boolean { return this.camera.isTourActive(); }
   getActivePortalLabel(): string | null { return this.widgets.getActivePortalLabel(); }
   getTier(): 1 | 2 { return this.studioTier; }
-  syncStudioDecor(placedIds: StudioDecorId[], posters: StudioPosterSpec[], launchDayActive = false): void {
+  syncStudioDecor(
+    placedIds: StudioDecorId[],
+    posters: StudioPosterSpec[],
+    launchDayActive = false,
+    launchPoster: StudioPosterSpec | null = null,
+  ): void {
     this.lastDecorIds = [...placedIds];
     this.lastDecorPosters = posters.slice(0, 3);
     this.lastLaunchDayActive = launchDayActive;
-    if (this.currentScene === "studio") this.decor.sync(this.studioTier, this.lastDecorIds, this.lastDecorPosters, this.lastLaunchDayActive);
+    this.lastLaunchPoster = launchPoster;
+    const showcaseTopic = launchDayActive ? (launchPoster?.topicId ?? posters[0]?.topicId ?? null) : null;
+    this.ambient.setLaunchShowcaseTopic(showcaseTopic);
+    if (this.currentScene === "studio") {
+      this.decor.sync(this.studioTier, this.lastDecorIds, this.lastDecorPosters, this.lastLaunchDayActive, this.lastLaunchPoster);
+    }
   }
   getPlacedStudioDecorIds(): StudioDecorId[] { return this.decor.getPlacedIds(); }
   isLaunchDayBuntingVisible(): boolean { return this.currentScene === "studio" && this.decor.isLaunchDayBuntingVisible(); }
+  getLaunchShowcaseState(): { verandaBox: boolean; monitorTopicId: string | null } {
+    return {
+      verandaBox: this.currentScene === "studio" && this.decor.hasVerandaLaunchBox(),
+      monitorTopicId: this.currentScene === "studio" ? this.ambient.getLaunchShowcaseTopic() : null,
+    };
+  }
 
   getDailySalesCelebrationStats(): { count: number; lastCents: number } {
     return { count: this.dailySalesCelebrationCount, lastCents: this.lastSalesCelebrationCents };
@@ -692,6 +710,8 @@ export class DioramaApp {
     this.lastDecorIds = [];
     this.lastDecorPosters = [];
     this.lastLaunchDayActive = false;
+    this.lastLaunchPoster = null;
+    this.ambient.setLaunchShowcaseTopic(null);
     this.activeWorldCue = null;
     this.nearbyStationId = null;
     this.setProjectActive(false, 0, "even", null);
@@ -699,7 +719,7 @@ export class DioramaApp {
     this.refreshFieldNotes(new Set());
     this.setZoom(1.0);
     await this.loadScene("studio", 1);
-    this.decor.sync(1, [], [], false);
+    this.decor.sync(1, [], [], false, null);
     this.setSeasonAndWeather("spring", "breeze");
     this.setMood("morning", true);
     this.setClockSpeed(1);
@@ -945,13 +965,15 @@ export class DioramaApp {
   burstShipCelebration(opts?: { title?: string; score?: number; isFirstLaunch?: boolean }): void {
     if (!this.loaded) return;
     this.audio.playCoin();
+    const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
+    const clampBubbleX = (x: number) => Math.max(viewMinX + 46, Math.min(viewMaxX - 46, x));
     for (const emp of this.employees.values()) {
-      this.bubbles.spawn(emp.x, emp.y - 40, "ship", opts?.isFirstLaunch ? "We shipped! ♥" : "Shipped! ★", true);
+      this.bubbles.spawn(clampBubbleX(emp.x), emp.y - 38, "ship", opts?.isFirstLaunch ? "We shipped! ♥" : "Shipped! ★", true);
     }
     if (this.founder) {
-      this.bubbles.spawn(this.founder.x, this.founder.y - 42, "hype", "LAUNCHED!", true);
+      this.bubbles.spawn(clampBubbleX(this.founder.x), this.founder.y - 54, "hype", "LAUNCHED!", true);
     }
-    const shortTitle = opts?.title ? (opts.title.length > 16 ? `${opts.title.slice(0, 15)}…` : opts.title) : null;
+    const shortTitle = opts?.title ? (opts.title.length > 24 ? `${opts.title.slice(0, 23)}…` : opts.title) : null;
     const cheerLine = shortTitle
       ? opts?.isFirstLaunch
         ? `We did it! "${shortTitle}" is out! ♥`
@@ -961,11 +983,10 @@ export class DioramaApp {
       : "Our newest cartridge is out! ♥";
     const greeter = this.npcs.get("haru") ?? this.employees.get("mira") ?? [...this.npcs.values()][0] ?? null;
     if (greeter) {
-      const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
       greeter.setBarkViewportXBounds(viewMinX, viewMaxX);
       this.faceEachOther(greeter);
       greeter.triggerBark(cheerLine, -12, -2);
-      this.bubbles.spawn(greeter.x, greeter.y - 44, "heart", "♥", true);
+      this.bubbles.spawn(clampBubbleX(greeter.x), greeter.y - 44, "heart", "♥", true);
     }
   }
 

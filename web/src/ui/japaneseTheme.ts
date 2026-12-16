@@ -1377,7 +1377,7 @@ export function computeLaunchPostMortem(
   if (score >= 9) {
     minaTip = "Gold Foil hit! Spin up a Sequel or enter the Golden Cartridge Awards while Kamakura fans are buzzing!";
   } else if (bugCount > 0) {
-    minaTip = `Clear those ${bugCount} remaining bug${bugCount === 1 ? "" : "s"} before shipping (or swat desk bugs!) to keep critics from docking polish points.`;
+    minaTip = `Clear ${bugCount === 1 ? "that 1 remaining bug" : `those ${bugCount} remaining bugs`} before shipping (or swat desk bugs!) to keep critics from docking polish points.`;
   } else if (fit === "bad" || fit === "okay") {
     minaTip = "Explore glinting Kamakura Field Notes to uncover 💡 Great Combo rumors before picking your next Theme × Genre!";
   } else if (isRivalClash) {

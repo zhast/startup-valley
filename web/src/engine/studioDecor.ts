@@ -37,12 +37,14 @@ function hexToNum(hex: string, fallback: number): number {
 export class StudioDecorLayer {
   readonly wallLayer = new Container();
   readonly propLayer = new Container();
+  readonly tabletopLayer = new Container();
   private readonly items: Container[] = [];
   private lanternNodes: Array<{ node: Container; glow: Graphics; baseX: number; baseY: number; phase: number }> = [];
   private mikanGlow: Graphics | null = null;
   private placedIds: StudioDecorId[] = [];
   private posters: StudioPosterSpec[] = [];
   private launchDayActive = false;
+  private launchPoster: StudioPosterSpec | null = null;
   private tier: 1 | 2 = 1;
 
   constructor() {
@@ -50,11 +52,14 @@ export class StudioDecorLayer {
     this.wallLayer.eventMode = "none";
     this.propLayer.sortableChildren = true;
     this.propLayer.eventMode = "none";
+    this.tabletopLayer.sortableChildren = true;
+    this.tabletopLayer.eventMode = "none";
   }
 
   clear(): void {
     this.wallLayer.removeChildren();
     this.propLayer.removeChildren();
+    this.tabletopLayer.removeChildren();
     this.items.forEach((c) => c.destroy({ children: true }));
     this.items.length = 0;
     this.lanternNodes = [];
@@ -69,11 +74,22 @@ export class StudioDecorLayer {
     return this.launchDayActive;
   }
 
-  sync(tier: 1 | 2, placedIds: StudioDecorId[], posters: StudioPosterSpec[], launchDayActive = false): void {
+  hasVerandaLaunchBox(): boolean {
+    return this.launchDayActive && Boolean(this.launchPoster ?? this.posters[0]);
+  }
+
+  sync(
+    tier: 1 | 2,
+    placedIds: StudioDecorId[],
+    posters: StudioPosterSpec[],
+    launchDayActive = false,
+    launchPoster: StudioPosterSpec | null = null,
+  ): void {
     this.tier = tier;
     this.placedIds = [...placedIds];
     this.posters = posters.slice(0, 3);
     this.launchDayActive = launchDayActive;
+    this.launchPoster = launchPoster;
     this.rebuild();
   }
 
@@ -87,6 +103,12 @@ export class StudioDecorLayer {
     node.zIndex = zIndex;
     this.items.push(node);
     this.propLayer.addChild(node);
+  }
+
+  private addTabletopItem(node: Container, zIndex: number): void {
+    node.zIndex = zIndex;
+    this.items.push(node);
+    this.tabletopLayer.addChild(node);
   }
 
   private rebuild(): void {
@@ -317,6 +339,40 @@ export class StudioDecorLayer {
       }
       node.addChild(g);
       this.addPropItem(node, isT2 ? 225 : 238);
+
+      // 7b. VERANDA LAUNCH CARTRIDGE DISPLAY EASEL (your actual boxed game displayed on the tea table during Launch Week!)
+      const activeSpec = this.launchPoster ?? this.posters[0] ?? null;
+      if (activeSpec) {
+        // Tier 1: squarely on the sunlit veranda tea table beside the teapot (centered in 1280x720 & 390x844; >180px from StaticBox)
+        // Tier 2: loft veranda coffee table (>300px from StaticBox)
+        const [bx, by] = isT2 ? [252, 222] : [288, 232];
+        const pal = TOPIC_POSTER_PAL[activeSpec.topicId] ?? TOPIC_POSTER_PAL.gaming;
+        const saved = activeSpec.productId ? getCartridgeDesign(activeSpec.productId) : null;
+        const shell = CARTRIDGE_SHELLS.find((s) => s.id === (activeSpec.shellId || saved?.shellId)) ?? CARTRIDGE_SHELLS[0];
+        const shellCol = hexToNum(shell.frame, 0xb82e36);
+        const isGold = Number(activeSpec.score ?? 0) >= 9;
+
+        const boxNode = new Container();
+        const bg = new Graphics();
+        // Soft tabletop shadow + mini cedar easel feet
+        bg.rect(bx - 1, by + 12, 13, 2).fill({ color: 0x26150b, alpha: 0.44 });
+        bg.rect(bx + 1, by + 11, 2, 2).rect(bx + 8, by + 11, 2, 2).fill({ color: 0x4c2d1b });
+        // Crisp 11x13 boxed cartridge standing proudly on the easel
+        bg.rect(bx, by, 11, 12).fill({ color: isGold ? 0xd9a132 : 0x3b2214 });
+        bg.rect(bx + 1, by + 1, 9, 10).fill({ color: 0xf7ecd4 });
+        // Cartridge shell top accent header strip
+        bg.rect(bx + 2, by + 2, 7, 2).fill({ color: shellCol });
+        // Dynamic Theme artwork (sky + ground + crisp center pixel motif)
+        bg.rect(bx + 2, by + 4, 7, 4).fill({ color: pal.sky });
+        bg.rect(bx + 2, by + 8, 7, 2).fill({ color: pal.ground });
+        bg.rect(bx + 4, by + 5, 3, 2).fill({ color: pal.accent });
+        bg.rect(bx + 5, by + 5, 1, 1).fill({ color: 0xfffdf2 });
+        // Golden launch gleam pixel at top-right corner
+        bg.rect(bx + 9, by - 1, 2, 2).fill({ color: 0xffe484 });
+        bg.rect(bx + 10, by - 2, 1, 1).fill({ color: 0xfffef5 });
+        boxNode.addChild(bg);
+        this.addTabletopItem(boxNode, 10);
+      }
     }
   }
 

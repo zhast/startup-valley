@@ -257,6 +257,35 @@ export function createPostWakeOrchestrator(input: PostWakeOrchestratorInput): {
   };
 }
 
+export function formatDayLedgerDevSummary(opts: {
+  dev: any;
+  bugsClearedToday: number;
+  bugsAfter: number;
+  shippedToday?: any;
+}): string {
+  const { dev, bugsClearedToday, bugsAfter, shippedToday } = opts;
+  if (dev) {
+    if (bugsClearedToday > 0) {
+      if (dev.ready && bugsAfter === 0) {
+        return `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"}! ✓ Clean & READY TO SHIP!`;
+      }
+      if (dev.ready) {
+        return `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"} (${bugsAfter} left) · READY TO SHIP!`;
+      }
+      return `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"} (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype})`;
+    }
+    if (dev.ready) return `"${displayProductName(dev)}" is READY TO SHIP!`;
+    return `"${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype})`;
+  }
+  if (shippedToday) {
+    const score = Number(shippedToday.review?.score ?? 0);
+    const dollars = Math.round(Number(shippedToday.salesCents ?? 0) / 100);
+    const fans = Number(shippedToday.fans ?? 0);
+    return `🚀 Shipped "${displayProductName(shippedToday)}" (★ ${score}/10 · $${dollars.toLocaleString("en-US")} · +${fans}★)!`;
+  }
+  return "Studio rested & refreshed";
+}
+
 export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
   if (!host.state) return;
   try {
@@ -280,17 +309,10 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
     const dev = tycoon.developing;
     const bugsAfter = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
     const bugsClearedToday = dev && wasFixingBugs && bugsBefore > bugsAfter ? bugsBefore - bugsAfter : 0;
-    const devSummary = dev
-      ? bugsClearedToday > 0
-        ? dev.ready && bugsAfter === 0
-          ? `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"}! ✓ Clean & READY TO SHIP!`
-          : dev.ready
-          ? `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"} (${bugsAfter} left) · READY TO SHIP!`
-          : `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"} (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype})`
-        : dev.ready
-        ? `"${displayProductName(dev)}" is READY TO SHIP!`
-        : `"${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype})`
-      : "Studio rested & refreshed";
+    const shippedToday = !dev
+      ? (tycoon.history ?? []).find((p: any) => Number(p.releasedDay) === prevDay) ?? null
+      : null;
+    const devSummary = formatDayLedgerDevSummary({ dev, bugsClearedToday, bugsAfter, shippedToday });
 
     if (bugsClearedToday > 0) host.app.burstBugSquash(true);
     else if (dev) host.app.spawnWorkBubblesNow();
