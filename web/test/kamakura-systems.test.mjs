@@ -4130,3 +4130,227 @@ test("payroll squeeze: buildTeamPayrollSummary & buildSeasonPlanner fix Day 28 g
   assert.match(plannerIdle.strategicHint, /lands today \(\$45 short\)/);
   assert.match(plannerIdle.strategicHint, /Freelance Contract/);
 });
+
+test("review post-mortem: computeGenreCraftDiagnosis & computeLaunchPostMortem explain authoritative genre-lead craft and spread bugs", () => {
+  const vnWeights = { design: 1, tech: 1, hype: 3, devDays: 2 };
+  const lifeSimWeights = { design: 2, tech: 1, hype: 3, devDays: 3 };
+
+  // Pair 1A: Visual Novel (2d, ideal=8, Hype-led) with Hype Focus -> 10D/8C/7H, 0 bugs, 9/10 Gold Foil
+  const diag1A = japaneseTheme.computeGenreCraftDiagnosis(
+    { design: 10, tech: 8, hype: 7, devDaysRequired: 2 },
+    vnWeights,
+  );
+  assert.equal(diag1A.ideal, 8);
+  assert.equal(diag1A.leadStat, "hype");
+  assert.equal(diag1A.leadLagging, true); // 7 < 8
+  assert.equal(diag1A.spreadBugs, 0);
+  assert.equal(diag1A.qualityMilli, 925);
+
+  const pm1A = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "cooking",
+      typeId: "newsletter",
+      fit: "good",
+      devDaysRequired: 2,
+      design: 10,
+      tech: 8,
+      hype: 7,
+      bugs: null,
+      focus: { id: "hype", stat: "hype", bonus: 1 },
+      releasedDay: 9,
+      review: { score: 9 },
+    },
+    { trendTopicIds: ["fitness"], rivalTopicId: "cooking", typeWeights: vnWeights, currentDay: 9 },
+  );
+  const craft1A = pm1A.pills.find((p) => p.id === "craft");
+  assert.equal(craft1A.tone, "great");
+  assert.match(craft1A.value, /Fits Hype \(10D·8C·7H\)/);
+  assert.match(pm1A.minaTip, /Gold Foil hit! Hype focus matched Visual Novel's lead cleanly with 0 bugs/i);
+
+  // Pair 1B: Visual Novel with Design Focus -> 10D/8C/6H, 1 spread bug, 8/10 (NEVER falsely green "Balanced"!)
+  const pm1B = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "cooking",
+      typeId: "newsletter",
+      fit: "good",
+      devDaysRequired: 2,
+      design: 10,
+      tech: 8,
+      hype: 6,
+      bugs: 1,
+      focus: { id: "design", stat: "design", bonus: 1 },
+      releasedDay: 9,
+      review: { score: 8 },
+    },
+    { trendTopicIds: ["fitness"], rivalTopicId: "cooking", typeWeights: vnWeights, currentDay: 9 },
+  );
+  const craft1B = pm1B.pills.find((p) => p.id === "craft");
+  assert.equal(craft1B.tone, "amber");
+  assert.match(craft1B.value, /Hype 6\/8/);
+  assert.doesNotMatch(craft1B.value, /Balanced/i);
+  assert.match(pm1B.minaTip, /Visual Novel leans on Hype \(6\/8\)/);
+  assert.match(pm1B.minaTip, /10-vs-6 gap/);
+  assert.match(pm1B.minaTip, /1 spread bug/);
+
+  // Pair 2A: Life Sim (3d, ideal=12, Hype-led) Day-1 Hype -> 10D/8C/18H, 2 spread bugs, 7/10
+  const pm2A = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "cooking",
+      typeId: "community",
+      fit: "good",
+      devDaysRequired: 3,
+      design: 10,
+      tech: 8,
+      hype: 18,
+      bugs: 2,
+      releasedDay: 10,
+      review: { score: 7 },
+    },
+    { trendTopicIds: ["fitness"], rivalTopicId: "cooking", typeWeights: lifeSimWeights, currentDay: 10 },
+  );
+  const craft2A = pm2A.pills.find((p) => p.id === "craft");
+  assert.equal(craft2A.tone, "amber");
+  assert.match(craft2A.value, /Spread/);
+  assert.match(pm2A.minaTip, /Hype hit Life Sim's target.*18-vs-8 stat spread spawned 2 bugs/i);
+
+  // Pair 2B: Life Sim Day-1 Code -> 10D/20C/6H (Code > 18 overstuffed + Hype 6/12 lagging + 3 spread bugs, 4/10)
+  const diag2B = japaneseTheme.computeGenreCraftDiagnosis(
+    { design: 10, tech: 20, hype: 6, devDaysRequired: 3 },
+    lifeSimWeights,
+  );
+  assert.equal(diag2B.overstuffedStat, "tech");
+  assert.equal(diag2B.overstuffedActual, 20);
+  assert.equal(diag2B.spreadBugs, 3);
+  assert.equal(diag2B.qualityMilli, 690);
+
+  const pm2B = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "cooking",
+      typeId: "community",
+      fit: "good",
+      devDaysRequired: 3,
+      design: 10,
+      tech: 20,
+      hype: 6,
+      bugs: 3,
+      releasedDay: 10,
+      review: { score: 4 },
+    },
+    { trendTopicIds: ["fitness"], rivalTopicId: "cooking", typeWeights: lifeSimWeights, currentDay: 10 },
+  );
+  const craft2B = pm2B.pills.find((p) => p.id === "craft");
+  assert.equal(craft2B.tone, "danger");
+  assert.match(craft2B.value, /Hype 6\/12 · Code 20↑/);
+  assert.match(pm2B.minaTip, /Life Sim leans on Hype \(6\/12\)/);
+  assert.match(pm2B.minaTip, /pushing Code to 20 left Hype short and spawned 3 spread bugs/i);
+});
+
+test("review post-mortem: avoids false Trend-to-Review claim, guards cross-season Market Timing, and carries craft takeaway to Next Pitch", () => {
+  const vnWeights = { design: 1, tech: 1, hype: 3, devDays: 2 };
+
+  // Clean 0-bug Good-fit non-trend 8/10 build: must NOT claim Seasonal Trend raises review score to Gold Foil
+  const clean8 = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "gaming",
+      typeId: "newsletter",
+      fit: "good",
+      devDaysRequired: 2,
+      design: 8,
+      tech: 8,
+      hype: 8,
+      bugs: 0,
+      releasedDay: 9,
+      review: { score: 8 },
+    },
+    { trendTopicIds: ["fitness"], rivalTopicId: "cooking", typeWeights: vnWeights, currentDay: 9 },
+  );
+  assert.match(clean8.minaTip, /Great combo or Kuma2D Engine \(\+1 review\)/);
+  assert.match(clean8.minaTip, /Trends boost sales copies/i);
+
+  // Season rollover: Spring launch (Day 9) viewed in Summer (Day 30) must NOT be stamped with Summer's trend/rival
+  const rolledOver = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "gaming",
+      typeId: "newsletter",
+      fit: "good",
+      devDaysRequired: 2,
+      design: 8,
+      tech: 8,
+      hype: 8,
+      bugs: 0,
+      releasedDay: 9,
+      review: { score: 8 },
+    },
+    { trendTopicIds: ["gaming"], rivalTopicId: "gaming", typeWeights: vnWeights, currentDay: 30 },
+  );
+  const marketPill = rolledOver.pills.find((p) => p.id === "market");
+  assert.equal(marketPill.value, "📅 Past Season");
+
+  // Next Pitch lastLaunchLine distinguishes genre-lead lag + bugs vs spread bugs vs clean lead lag
+  const basePitch = {
+    selectedTopicId: "fitness",
+    selectedTopicName: "Coastal Surfing",
+    selectedTypeName: "Cozy RPG",
+    typeWeights: { devDays: 3, priceCents: 4900, design: 3, tech: 1, hype: 2 },
+    estDays: 3,
+    teamDesign: 5,
+    teamTech: 4,
+    teamHype: 3,
+    discoveredFit: null,
+    isRumored: false,
+    isFavored: false,
+    isRivalTopic: false,
+    selectedSize: "catalog",
+    selectedAudience: "everyone",
+    selectedPrice: 100,
+    selectedFocus: "balanced",
+    hasPriorOnTopic: false,
+  };
+  const briefLagAndBugs = storyEngine.buildPitchTradeoffBrief({
+    ...basePitch,
+    lastLaunch: {
+      title: "Ramen & Café Life Sim",
+      topicId: "cooking",
+      topicName: "Ramen & Café",
+      score: 4,
+      fit: "good",
+      bugs: 3,
+      wasRivalClash: true,
+      leadLagging: { statLabel: "Hype", actual: 6, ideal: 12 },
+      spreadBugs: 3,
+    },
+  });
+  assert.match(briefLagAndBugs.lastLaunchLine, /Hype lagged \(6\/12\) & 3 bugs — align Focus with the genre's lead/);
+
+  const briefSpreadOnly = storyEngine.buildPitchTradeoffBrief({
+    ...basePitch,
+    lastLaunch: {
+      title: "Ramen & Café Life Sim",
+      topicId: "cooking",
+      topicName: "Ramen & Café",
+      score: 7,
+      fit: "good",
+      bugs: 2,
+      wasRivalClash: true,
+      leadLagging: null,
+      spreadBugs: 2,
+    },
+  });
+  assert.match(briefSpreadOnly.lastLaunchLine, /2 spread bugs docked polish — keep stats closer or squash bugs/);
+
+  const briefCleanLag = storyEngine.buildPitchTradeoffBrief({
+    ...basePitch,
+    lastLaunch: {
+      title: "Ramen & Café Visual Novel",
+      topicId: "cooking",
+      topicName: "Ramen & Café",
+      score: 8,
+      fit: "good",
+      bugs: 0,
+      wasRivalClash: false,
+      leadLagging: { statLabel: "Hype", actual: 6, ideal: 8 },
+      spreadBugs: 0,
+    },
+  });
+  assert.match(briefCleanLag.lastLaunchLine, /Hype lagged \(6\/8\) — match Focus or crew to the genre's lead/);
+});

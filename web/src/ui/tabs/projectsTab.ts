@@ -8,6 +8,7 @@ import {
 } from "../boxArt";
 import {
   buildKamakuraFanPosts,
+  computeGenreCraftDiagnosis,
   computeLaunchPostMortem,
   contractClientName,
   displayProductName,
@@ -616,15 +617,45 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         ? Math.max(0, latestShipped.bugs)
         : Math.max(0, Number(latestShipped.bugs?.count ?? 0))
       : 0;
+    const latestTypeDef = latestShipped
+      ? (tycoon.types ?? []).find((t: any) => t.id === latestShipped.typeId) ?? null
+      : null;
+    const latestDiag = latestShipped
+      ? computeGenreCraftDiagnosis(
+          latestShipped,
+          latestTypeDef
+            ? {
+                design: Number(latestTypeDef.design ?? 0),
+                tech: Number(latestTypeDef.tech ?? 0),
+                hype: Number(latestTypeDef.hype ?? 0),
+                devDays: Number(latestTypeDef.devDays ?? 0),
+              }
+            : null,
+        )
+      : null;
+    const latestRelDay = Number(latestShipped?.releasedDay ?? 0);
+    const latestSameSeason =
+      latestRelDay <= 0 || curDay <= 0 || Math.floor((latestRelDay - 1) / 28) === Math.floor((curDay - 1) / 28);
+    const latestScore = Number(latestShipped?.review?.score ?? 0);
+    const latestLeadLag =
+      latestDiag?.leadLagging &&
+      latestDiag.leadLabel &&
+      latestDiag.leadActual !== null &&
+      latestDiag.ideal !== null &&
+      (latestScore < 9 || latestDiag.leadActual * 4 <= latestDiag.ideal * 3)
+        ? { statLabel: latestDiag.leadLabel, actual: latestDiag.leadActual, ideal: latestDiag.ideal }
+        : null;
     const latestLaunchCtx = latestShipped
       ? {
           title: displayProductName(latestShipped),
           topicId: String(latestShipped.topicId ?? ""),
           topicName: topicName(latestShipped.topicId, latestShipped.topicName),
-          score: Number(latestShipped.review?.score ?? 0),
+          score: latestScore,
           fit: String(latestShipped.fit ?? "good"),
           bugs: latestBugCount,
-          wasRivalClash: Boolean(rivalTopicId && latestShipped.topicId === rivalTopicId),
+          wasRivalClash: Boolean(latestSameSeason && rivalTopicId && latestShipped.topicId === rivalTopicId),
+          leadLagging: latestLeadLag,
+          spreadBugs: latestDiag?.spreadBugs ?? 0,
         }
       : null;
 
@@ -1105,9 +1136,19 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         .join("");
 
       const fanQuote = buildKamakuraFanPosts(prod)[0] ?? "";
+      const prodTypeDef = (tycoon.types ?? []).find((t: any) => t.id === prod.typeId) ?? null;
       const shelfMarket = {
         trendTopicIds: extractFavoredTopicIds(tycoon.calendar),
         rivalTopicId: tycoon.rival?.topicId ?? null,
+        typeWeights: prodTypeDef
+          ? {
+              design: Number(prodTypeDef.design ?? 0),
+              tech: Number(prodTypeDef.tech ?? 0),
+              hype: Number(prodTypeDef.hype ?? 0),
+              devDays: Number(prodTypeDef.devDays ?? 0),
+            }
+          : null,
+        currentDay: Number(ctx.state?.clock?.day ?? 0) || null,
       };
       const pm = computeLaunchPostMortem(prod, shelfMarket);
       pCard.innerHTML = `

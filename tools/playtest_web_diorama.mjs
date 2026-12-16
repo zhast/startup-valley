@@ -3949,6 +3949,59 @@ try {
   }
   console.log("PAYROLL_TRADEOFF_LEGIBILITY_PASS:", JSON.stringify({ payrollBeforeToggle, payrollAfterToggle, pitchMatchCheck, mobileTeamOverflow }));
 
+  // =========================================================================
+  // 5n. REVIEW POST-MORTEM CROSS-SEASON ROLLOVER GUARD & SHELF RE-OPEN FOCUS
+  // =========================================================================
+  // At Day 29 (Summer 1), Game #1 (p1) shipped in Spring (releasedDay <= 28):
+  // verify Shelf Post-Mortem & re-opened Review Ceremony display "Past Season"
+  // instead of stamping Summer's trends/rival onto a Spring launch, and Escape restores focus!
+  if (!(await page.locator("#studio-drawer.open").count())) {
+    await page.click("#btn-studio");
+    await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  }
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(160);
+  const p1ShelfPm = page.locator('.card[data-product-id="p1"] .shelf-postmortem summary').first();
+  if (await p1ShelfPm.count()) {
+    await p1ShelfPm.scrollIntoViewIfNeeded();
+    await p1ShelfPm.click();
+    await page.waitForTimeout(120);
+  }
+  const rolloverShelfCheck = await page.evaluate(() => {
+    const p1 = (window.__SV_DIORAMA__.hud.state?.journey?.tycoon?.history || []).find((p) => p.id === "p1");
+    const day = Number(window.__SV_DIORAMA__.hud.state?.clock?.day ?? 0);
+    const card = document.querySelector('.card[data-product-id="p1"]');
+    const pills = card ? [...card.querySelectorAll(".shelf-postmortem .postmortem-pill")].map((x) => x.textContent?.replace(/\s+/g, " ").trim()) : [];
+    return { day, releasedDay: p1?.releasedDay ?? null, pills };
+  });
+  if (
+    !(rolloverShelfCheck.day >= 29 && rolloverShelfCheck.releasedDay !== null && rolloverShelfCheck.releasedDay <= 28) ||
+    !rolloverShelfCheck.pills.some((p) => p.includes("Past Season"))
+  ) {
+    throw new Error(`Expected Spring p1 shelf post-mortem on Day 29+ to show Past Season: ${JSON.stringify(rolloverShelfCheck)}`);
+  }
+  // Re-open Reviews modal from p1 shelf button, verify Past Season + Escape focus return
+  const p1RevBtn = page.locator('.card[data-product-id="p1"] button:has-text("Reviews")').first();
+  await p1RevBtn.scrollIntoViewIfNeeded();
+  await p1RevBtn.click();
+  await page.waitForSelector("#review-ceremony-modal", { timeout: 5000 });
+  await page.waitForSelector("#ceremony-summary.revealed", { timeout: 6000 });
+  const reopenedReviewCheck = await page.evaluate(() => ({
+    pills: [...document.querySelectorAll("#review-postmortem .postmortem-pill")].map((x) => x.textContent?.replace(/\s+/g, " ").trim()),
+    minaNote: document.querySelector("#review-postmortem .postmortem-tip")?.textContent?.replace(/\s+/g, " ").trim() || "",
+  }));
+  if (!reopenedReviewCheck.pills.some((p) => p.includes("Past Season"))) {
+    throw new Error(`Expected re-opened Spring p1 review modal on Day 29+ to show Past Season: ${JSON.stringify(reopenedReviewCheck)}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(180);
+  const reviewEscClosed = (await page.locator("#review-ceremony-modal").count()) === 0;
+  if (!reviewEscClosed) throw new Error("Escape failed to close re-opened Review Ceremony modal");
+  if (await page.locator("#studio-drawer.open").count()) {
+    await page.click("#btn-drawer-close");
+  }
+  console.log("REVIEW_CRAFT_DIAGNOSIS_AND_ROLLOVER_PASS:", JSON.stringify({ rolloverShelfCheck, reopenedReviewCheck, reviewEscClosed }));
+
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
   const pyOut = execFileSync(

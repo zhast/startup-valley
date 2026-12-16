@@ -46,9 +46,19 @@ export async function executeEarlyAccess(host: HudLifecycleHost, productId: stri
     const shipped = history.find((p: any) => p.id === productId) ?? history[0];
     if (shipped) {
       const tyc = boot?.journey?.tycoon ?? {};
+      const shippedType = (tyc.types ?? []).find((t: any) => t.id === shipped.typeId) ?? null;
       const market = {
         trendTopicIds: extractFavoredTopicIds(tyc.calendar),
         rivalTopicId: tyc.rival?.topicId ?? null,
+        typeWeights: shippedType
+          ? {
+              design: Number(shippedType.design ?? 0),
+              tech: Number(shippedType.tech ?? 0),
+              hype: Number(shippedType.hype ?? 0),
+              devDays: Number(shippedType.devDays ?? 0),
+            }
+          : null,
+        currentDay: Number(boot?.clock?.day ?? 0) || null,
       };
       const shippedTitle = displayProductName(shipped);
       const isFirstLaunch = history.length === 1;
@@ -88,9 +98,19 @@ export async function executeRelease(host: HudLifecycleHost, productId: string):
     const shipped = history.find((p: any) => p.id === productId) ?? history[0];
     if (shipped) {
       const tyc = boot?.journey?.tycoon ?? {};
+      const shippedType = (tyc.types ?? []).find((t: any) => t.id === shipped.typeId) ?? null;
       const market = {
         trendTopicIds: extractFavoredTopicIds(tyc.calendar),
         rivalTopicId: tyc.rival?.topicId ?? null,
+        typeWeights: shippedType
+          ? {
+              design: Number(shippedType.design ?? 0),
+              tech: Number(shippedType.tech ?? 0),
+              hype: Number(shippedType.hype ?? 0),
+              devDays: Number(shippedType.devDays ?? 0),
+            }
+          : null,
+        currentDay: Number(boot?.clock?.day ?? 0) || null,
       };
       const shippedTitle = displayProductName(shipped);
       const isFirstLaunch = history.length === 1;

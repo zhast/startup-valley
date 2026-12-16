@@ -1304,9 +1304,124 @@ export interface LaunchPostMortem {
   minaTip: string;
 }
 
+export interface PostMortemTypeWeights {
+  design: number;
+  tech: number;
+  hype: number;
+  devDays?: number;
+}
+
 export interface PostMortemMarketContext {
   trendTopicIds?: string[] | null;
   rivalTopicId?: string | null;
+  typeWeights?: PostMortemTypeWeights | null;
+  currentDay?: number | null;
+}
+
+export interface GenreCraftDiagnosis {
+  ideal: number | null;
+  leadStat: "design" | "tech" | "hype" | null;
+  leadLabel: string | null;
+  leadActual: number | null;
+  leadLagging: boolean;
+  overstuffedStat: "design" | "tech" | "hype" | null;
+  overstuffedLabel: string | null;
+  overstuffedActual: number | null;
+  highVal: number;
+  lowVal: number;
+  spread: number;
+  spreadBugs: number;
+  qualityMilli: number | null;
+}
+
+function statDisplayLabel(stat: "design" | "tech" | "hype"): string {
+  return stat === "tech" ? "Code" : stat === "design" ? "Design" : "Hype";
+}
+
+/**
+ * Mirrors authoritative harness `statRatioMilli`, `qualityMilli`, and `bugCount`
+ * (`harness/src/tycoon.ts:1948, 2099-2117`) without hardcoding genre tables.
+ */
+export function computeGenreCraftDiagnosis(
+  product: any,
+  typeWeights?: PostMortemTypeWeights | null,
+): GenreCraftDiagnosis {
+  const d = Math.max(0, Math.floor(Number(product?.design ?? 0) || 0));
+  const c = Math.max(0, Math.floor(Number(product?.tech ?? 0) || 0));
+  const h = Math.max(0, Math.floor(Number(product?.hype ?? 0) || 0));
+  const highVal = Math.max(d, c, h);
+  const lowVal = Math.min(d, c, h);
+  const spread = highVal - lowVal;
+  const spreadBugs = Math.min(5, Math.floor(spread / 4));
+
+  const devDays = Math.floor(Number(product?.devDaysRequired || typeWeights?.devDays || 0) || 0);
+  const ideal = devDays > 0 ? devDays * 4 : null;
+
+  const wD = Number(typeWeights?.design ?? 0);
+  const wC = Number(typeWeights?.tech ?? 0);
+  const wH = Number(typeWeights?.hype ?? 0);
+  const hasWeights = wD > 0 && wC > 0 && wH > 0;
+
+  let leadStat: "design" | "tech" | "hype" | null = null;
+  if (hasWeights) {
+    const maxW = Math.max(wD, wC, wH);
+    const tied: Array<"design" | "tech" | "hype"> = [];
+    if (wD === maxW) tied.push("design");
+    if (wC === maxW) tied.push("tech");
+    if (wH === maxW) tied.push("hype");
+    if (tied.length === 1) {
+      leadStat = tied[0];
+    } else if (tied.length > 1) {
+      // On tied top weights (e.g. 2D/1C/2H), highlight whichever top-weighted stat lagged lowest.
+      const vals = { design: d, tech: c, hype: h };
+      leadStat = tied.reduce((best, cur) => (vals[cur] < vals[best] ? cur : best), tied[0]);
+    }
+  }
+
+  const statVals = { design: d, tech: c, hype: h };
+  const leadActual = leadStat ? statVals[leadStat] : null;
+  const leadLagging = Boolean(leadStat && ideal !== null && leadActual !== null && leadActual < ideal);
+
+  let overstuffedStat: "design" | "tech" | "hype" | null = null;
+  let overstuffedActual: number | null = null;
+  if (ideal !== null) {
+    const overThreshold = Math.floor((ideal * 1500) / 1000);
+    for (const st of ["design", "tech", "hype"] as const) {
+      if (statVals[st] > overThreshold && (overstuffedActual === null || statVals[st] > overstuffedActual)) {
+        overstuffedStat = st;
+        overstuffedActual = statVals[st];
+      }
+    }
+  }
+
+  let qualityMilli: number | null = null;
+  if (hasWeights && ideal !== null) {
+    const ratioMilli = (pts: number): number => {
+      const raw = Math.floor((pts * 1000) / ideal);
+      if (raw <= 1000) return raw;
+      if (raw <= 1500) return 1000;
+      const pen = Math.floor(((raw - 1500) * 15) / 100);
+      return Math.max(700, 1000 - pen);
+    };
+    const weighted = ratioMilli(d) * wD + ratioMilli(c) * wC + ratioMilli(h) * wH;
+    qualityMilli = Math.floor(weighted / (wD + wC + wH));
+  }
+
+  return {
+    ideal,
+    leadStat,
+    leadLabel: leadStat ? statDisplayLabel(leadStat) : null,
+    leadActual,
+    leadLagging,
+    overstuffedStat,
+    overstuffedLabel: overstuffedStat ? statDisplayLabel(overstuffedStat) : null,
+    overstuffedActual,
+    highVal,
+    lowVal,
+    spread,
+    spreadBugs,
+    qualityMilli,
+  };
 }
 
 export function computeLaunchPostMortem(
@@ -1321,6 +1436,8 @@ export function computeLaunchPostMortem(
   const totalCraft = d + c + h;
   const maxStat = Math.max(d, c, h, 1);
   const minStat = Math.min(d, c, h);
+  const genreLabel = typeName(String(product?.typeId ?? ""), product?.typeName);
+  const diag = computeGenreCraftDiagnosis(product, market?.typeWeights);
 
   const fitMap: Record<string, { value: string; tone: PostMortemPill["tone"] }> = {
     great: { value: "★ Great", tone: "great" },
@@ -1330,24 +1447,55 @@ export function computeLaunchPostMortem(
   };
   const fitPillInfo = fitMap[fit] ?? { value: "○ Good", tone: "good" as const };
 
+  const bugCount =
+    typeof product?.bugs === "number"
+      ? Math.max(0, product.bugs)
+      : Math.max(0, Number(product?.bugs?.count ?? 0));
+
   let craftVal = `${d}D · ${c}C · ${h}H`;
   let craftTone: PostMortemPill["tone"] = "good";
-  if (totalCraft >= 24 && minStat >= maxStat * 0.45) {
+  if (market?.typeWeights && diag.ideal !== null) {
+    const isCleanGoldFit =
+      score >= 9 && bugCount === 0 && (diag.qualityMilli ?? 0) >= 900 && diag.spreadBugs === 0 && !diag.overstuffedStat;
+    if (isCleanGoldFit) {
+      craftVal = `${diag.leadLabel ? `Fits ${diag.leadLabel}` : "Balanced"} (${d}D·${c}C·${h}H)`;
+      craftTone = "great";
+    } else if (diag.leadLagging && diag.leadLabel && diag.leadActual !== null) {
+      if (diag.overstuffedLabel && diag.overstuffedActual !== null && diag.overstuffedStat !== diag.leadStat) {
+        craftVal = `${diag.leadLabel} ${diag.leadActual}/${diag.ideal} · ${diag.overstuffedLabel} ${diag.overstuffedActual}↑`;
+        craftTone = "danger";
+      } else {
+        craftVal = `${diag.leadLabel} ${diag.leadActual}/${diag.ideal} (${d}D·${c}C·${h}H)`;
+        craftTone = diag.leadActual * 4 < diag.ideal * 3 ? "danger" : "amber";
+      }
+    } else if (diag.spreadBugs > 0 && bugCount > 0) {
+      craftVal = `Spread (${d}D·${c}C·${h}H)`;
+      craftTone = "amber";
+    } else if (diag.overstuffedLabel && diag.overstuffedActual !== null) {
+      craftVal = `${diag.overstuffedLabel} ${diag.overstuffedActual}↑ (${d}D·${c}C·${h}H)`;
+      craftTone = "amber";
+    } else if ((diag.qualityMilli ?? 0) >= 900 && diag.spreadBugs === 0) {
+      craftVal = `${diag.leadLabel ? `Fits ${diag.leadLabel}` : "Balanced"} (${d}D·${c}C·${h}H)`;
+      craftTone = "great";
+    } else {
+      craftVal = `${diag.leadLabel ? `${diag.leadLabel} Met` : "Solid"} (${d}D·${c}C·${h}H)`;
+      craftTone = "good";
+    }
+  } else if (diag.spreadBugs > 0 && bugCount > 0) {
+    craftVal = `Uneven (${d}D·${c}C·${h}H)`;
+    craftTone = "amber";
+  } else if (totalCraft >= 24 && minStat >= maxStat * 0.45) {
     craftVal = `Balanced (${d}D·${c}C·${h}H)`;
     craftTone = "great";
   } else if (totalCraft < 12) {
     craftVal = `Early Craft (${d}D·${c}C·${h}H)`;
     craftTone = "amber";
   } else {
-    const lead = d >= c && d >= h ? "Design-Led" : c >= d && c >= h ? "Tech-Led" : "Hype-Led";
+    const lead = d >= c && d >= h ? "Design-Led" : c >= d && c >= h ? "Code-Led" : "Hype-Led";
     craftVal = `${lead} (${d}D·${c}C·${h}H)`;
     craftTone = minStat < maxStat * 0.35 ? "amber" : "good";
   }
 
-  const bugCount =
-    typeof product?.bugs === "number"
-      ? Math.max(0, product.bugs)
-      : Math.max(0, Number(product?.bugs?.count ?? 0));
   const polishPill: PostMortemPill =
     bugCount === 0
       ? { id: "polish", label: "Polish", value: "✓ 0 Bugs Clean!", tone: "great" }
@@ -1355,11 +1503,19 @@ export function computeLaunchPostMortem(
       ? { id: "polish", label: "Polish", value: "🐞 1 Bug Left", tone: "amber" }
       : { id: "polish", label: "Polish", value: `🐞 ${bugCount} Bugs Left`, tone: "danger" };
 
-  const trendIds = market?.trendTopicIds ?? [];
+  const relDay = Number(product?.releasedDay ?? 0);
+  const curDay = Number(market?.currentDay ?? 0);
+  const isDifferentSeason =
+    relDay > 0 && curDay > 0 && Math.floor((relDay - 1) / 28) !== Math.floor((curDay - 1) / 28);
+  const trendIds = isDifferentSeason ? [] : market?.trendTopicIds ?? [];
   const topicId = String(product?.topicId ?? "");
-  const isTrendHit = Boolean(topicId && trendIds.includes(topicId));
-  const isRivalClash = Boolean(topicId && market?.rivalTopicId && market.rivalTopicId === topicId);
-  const marketPill: PostMortemPill = isTrendHit
+  const isTrendHit = Boolean(!isDifferentSeason && topicId && trendIds.includes(topicId));
+  const isRivalClash = Boolean(
+    !isDifferentSeason && topicId && market?.rivalTopicId && market.rivalTopicId === topicId,
+  );
+  const marketPill: PostMortemPill = isDifferentSeason
+    ? { id: "market", label: "Market Timing", value: "📅 Past Season", tone: "good" }
+    : isTrendHit
     ? { id: "market", label: "Market Timing", value: "🔥 +20% Trend", tone: "great" }
     : isRivalClash
     ? { id: "market", label: "Market Timing", value: "⚠ −10% Rival", tone: "danger" }
@@ -1372,23 +1528,41 @@ export function computeLaunchPostMortem(
     marketPill,
   ];
 
-  // Actionable 1-line Mina Studio Tip prioritized by highest impact toward 9-10/10 Gold Foil
+  // Actionable 1-line Mina Studio Tip grounded strictly in authoritative deterministic score/sales rules
+  const bugPhrase = bugCount === 1 ? "that 1 remaining bug" : `those ${bugCount} remaining bugs`;
+  const focusStat = typeof product?.focus === "object" && product.focus ? String(product.focus.stat ?? "") : "";
   let minaTip: string;
   if (score >= 9) {
-    minaTip = "Gold Foil hit! Spin up a Sequel or enter the Golden Cartridge Awards while Kamakura fans are buzzing!";
+    if (market?.typeWeights && diag.leadStat && focusStat === diag.leadStat && bugCount === 0) {
+      minaTip = `Gold Foil hit! ${diag.leadLabel} focus matched ${genreLabel}'s lead cleanly with 0 bugs — spin up a Sequel or enter the Golden Cartridge Awards!`;
+    } else {
+      minaTip = "Gold Foil hit! Spin up a Sequel or enter the Golden Cartridge Awards while Kamakura fans are buzzing!";
+    }
   } else if (bugCount > 0) {
-    minaTip = `Clear ${bugCount === 1 ? "that 1 remaining bug" : `those ${bugCount} remaining bugs`} before shipping (or swat desk bugs!) to keep critics from docking polish points.`;
+    if (market?.typeWeights && diag.leadLagging && diag.leadLabel && diag.ideal !== null && diag.leadActual !== null && diag.spreadBugs > 0) {
+      if (diag.overstuffedLabel && diag.overstuffedActual !== null && diag.overstuffedStat !== diag.leadStat) {
+        minaTip = `${genreLabel} leans on ${diag.leadLabel} (${diag.leadActual}/${diag.ideal}) — pushing ${diag.overstuffedLabel} to ${diag.overstuffedActual} left ${diag.leadLabel} short and spawned ${bugCount} spread bug${bugCount === 1 ? "" : "s"} (−${bugCount} review). Align Focus with ${diag.leadLabel} or clear ${bugPhrase} before shipping!`;
+      } else {
+        minaTip = `${genreLabel} leans on ${diag.leadLabel} (${diag.leadActual}/${diag.ideal}) — the ${diag.highVal}-vs-${diag.lowVal} gap also left ${bugCount} spread bug${bugCount === 1 ? "" : "s"} (−${bugCount} review). Shift Focus toward ${diag.leadLabel} or clear ${bugPhrase} before shipping!`;
+      }
+    } else if (market?.typeWeights && diag.spreadBugs > 0) {
+      minaTip = `${diag.leadLabel ? `${diag.leadLabel} hit ${genreLabel}'s target, but the` : "The"} ${diag.highVal}-vs-${diag.lowVal} stat spread spawned ${bugCount} bug${bugCount === 1 ? "" : "s"} (−${bugCount} review). Keep stats closer or clear ${bugPhrase} before shipping!`;
+    } else {
+      minaTip = `Clear ${bugPhrase} before shipping (or swat desk bugs!) to keep critics from docking polish points.`;
+    }
   } else if (fit === "bad" || fit === "okay") {
     minaTip = "Explore glinting Kamakura Field Notes to uncover 💡 Great Combo rumors before picking your next Theme × Genre!";
+  } else if (market?.typeWeights && diag.leadLagging && diag.leadLabel && diag.ideal !== null && diag.leadActual !== null) {
+    minaTip = `${genreLabel} leans on ${diag.leadLabel} (${diag.leadActual}/${diag.ideal}) — shift Pitch/Day Focus, training, or upgrades toward ${diag.leadLabel} on your next build to lift reviews!`;
   } else if (isRivalClash) {
-    minaTip = "Kitsune Softworks clashed with this theme (-10%)—check the Morning Gazette or Board to dodge their seasonal pick next launch!";
-  } else if (totalCraft < 22) {
-    const weakest = d <= c && d <= h ? "Design" : c <= d && c <= h ? "Tech" : "Hype";
+    minaTip = "Kitsune Softworks clashed with this theme (−10% sales)—check the Morning Gazette or Board to dodge their seasonal pick next launch!";
+  } else if (!market?.typeWeights && totalCraft < 22) {
+    const weakest = d <= c && d <= h ? "Design" : c <= d && c <= h ? "Code" : "Hype";
     minaTip = `Boost ${weakest} with studio upgrades, crew training, or Focus shifts to push your next cartridge toward 9–10/10!`;
-  } else if (!isTrendHit) {
-    minaTip = "Pair a ★ Great combo with a 🔥 Seasonal Trend (+20%) or an Engine upgrade to break into 9–10/10 Gold Foil!";
+  } else if (fit !== "great") {
+    minaTip = "Solid craft! Pair a ★ Great combo or Kuma2D Engine (+1 review) to push into 9–10/10 Gold Foil (🔥 +20% Trends boost sales copies)!";
   } else {
-    minaTip = "Strong launch craft! Add a Stretch Feature or recruit & train teammates to chase a 10/10 Kamakura classic!";
+    minaTip = "Strong launch craft! Add Kuma2D Engine (+1 review) or recruit & train teammates to chase a 10/10 Kamakura classic!";
   }
 
   return { pills, minaTip };

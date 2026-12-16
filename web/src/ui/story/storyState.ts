@@ -1990,6 +1990,8 @@ export interface PitchTradeoffBriefInput {
     fit: string;
     bugs: number;
     wasRivalClash: boolean;
+    leadLagging?: { statLabel: string; actual: number; ideal: number } | null;
+    spreadBugs?: number;
   } | null;
 }
 
@@ -2125,15 +2127,21 @@ export function buildPitchTradeoffBrief(input: PitchTradeoffBriefInput): PitchTr
   // 2. Concise 1-line bridge from last launch's authoritative post-mortem (only after Game #1)
   let lastLaunchLine: string | null = null;
   if (input.lastLaunch) {
-    const { title, score, fit, bugs, wasRivalClash, topicName } = input.lastLaunch;
+    const { title, score, fit, bugs, wasRivalClash, topicName, leadLagging, spreadBugs = 0 } = input.lastLaunch;
     const shortTitle = title.length > 18 ? `${title.slice(0, 16).trimEnd()}…` : title;
     const fitLbl = fitShortLabel(fit);
-    if (bugs > 0 && (fit === "okay" || fit === "bad")) {
+    if (bugs > 0 && leadLagging) {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${leadLagging.statLabel} lagged (${leadLagging.actual}/${leadLagging.ideal}) & ${bugs} bug${bugs === 1 ? "" : "s"} — align Focus with the genre's lead.`;
+    } else if (bugs > 0 && (fit === "okay" || fit === "bad")) {
       lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${fitLbl} & ${bugs} bug${bugs === 1 ? "" : "s"} — squash bugs or try a fresh pairing.`;
+    } else if (bugs > 0 && spreadBugs > 0) {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${bugs} spread bug${bugs === 1 ? "" : "s"} docked polish — keep stats closer or squash bugs.`;
     } else if (bugs > 0) {
       lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${bugs} bug${bugs === 1 ? "" : "s"} docked polish — squashing bugs lifts reviews.`;
     } else if (fit === "okay" || fit === "bad") {
       lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${fitLbl} fit — untried Genres or 💡 Field Notes can raise the ceiling.`;
+    } else if (leadLagging) {
+      lastLaunchLine = `Last (${shortTitle} · ★${score}/10): ${leadLagging.statLabel} lagged (${leadLagging.actual}/${leadLagging.ideal}) — match Focus or crew to the genre's lead.`;
     } else if (wasRivalClash) {
       lastLaunchLine = `Last (${shortTitle} · ★${score}/10): hit Kitsune's −10% rival theme — other themes avoid the copy cut.`;
     } else {
