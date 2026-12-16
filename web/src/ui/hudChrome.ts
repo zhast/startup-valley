@@ -219,6 +219,7 @@ export function renderHudTopBar(opts: {
 
   const dev = tycoon?.developing;
   const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
+  const bugsFixing = Boolean(typeof dev?.bugs === "object" && dev?.bugs?.fixing);
   const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
 
   const storyState = loadStoryState();
@@ -236,7 +237,12 @@ export function renderHudTopBar(opts: {
   opts.studioBtn.classList.toggle("onboard-pulse", hiredIds.length === 0 && !opts.drawerOpen);
 
   if (opts.endDayBtn) {
-    opts.endDayBtn.textContent = dev && !dev.ready ? "Work & End Day" : "End Day";
+    opts.endDayBtn.textContent =
+      dev && bugsRem > 0 && bugsFixing
+        ? "Fix & End Day"
+        : dev && !dev.ready
+        ? "Work & End Day"
+        : "End Day";
   }
 
   let goal = `${chapProg.shortGoal} · Explore Kamakura or open Studio`;
@@ -251,7 +257,9 @@ export function renderHudTopBar(opts: {
     goal = "Click Pitch Game #1 at the desk (or Studio → Projects)!";
     goalAction = "projects";
   } else if (dev?.ready) {
-    goal = bugsRem > 0
+    goal = bugsRem > 0 && bugsFixing
+      ? `"${displayProductName(dev)}" bug-squash pass armed — Fix & End Day to clear ${bugsRem} bug${bugsRem === 1 ? "" : "s"}!`
+      : bugsRem > 0
       ? `"${displayProductName(dev)}" is ready (${bugsRem} bug${bugsRem === 1 ? "" : "s"} left) — squash bugs or Ship!`
       : `"${displayProductName(dev)}" is ready to ship — click to launch!`;
     goalAction = "projects";
@@ -457,6 +465,7 @@ export function renderHudActiveBuildPill(
   const devReq = Math.max(1, Number(dev.devDaysRequired ?? 3));
   const ready = Boolean(dev.ready);
   const bugs = typeof dev.bugs === "object" && dev.bugs ? Number(dev.bugs.count ?? 0) : Number(dev.bugs ?? 0);
+  const bugsFixing = Boolean(typeof dev.bugs === "object" && dev.bugs?.fixing);
   const phase = computeActiveBuildPhase(devDays, devReq, ready);
   const artUrl = renderBoxArtDataUrl({
     productId: String(dev.id || ""),
@@ -491,7 +500,9 @@ export function renderHudActiveBuildPill(
       </div>
     </div>
     ${
-      ready
+      ready && bugs > 0 && bugsFixing
+        ? `<span class="badge amber" id="pill-bug-fix-armed">🐞 Fix Armed</span>`
+        : ready
         ? `<button type="button" class="action-btn compact amber build-pill-ship" id="btn-pill-ship">▶ Ship!</button>`
         : hasPendingSpark
         ? `<button type="button" class="action-btn compact amber build-pill-spark" id="btn-pill-spark" title="Your team has a creative direction idea!">💡 Idea!</button>`

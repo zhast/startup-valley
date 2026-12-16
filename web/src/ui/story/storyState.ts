@@ -1562,12 +1562,16 @@ export interface BuildCardGuidance {
 }
 
 export function computeBuildCardGuidance(input: BuildCardGuidanceInput): BuildCardGuidance {
-  const primaryAction: "ship" | "work_end_day" = input.ready ? "ship" : "work_end_day";
+  const fixingReadyBugs = Boolean(input.ready && input.bugsCount > 0 && input.bugsFixing);
+  const primaryAction: "ship" | "work_end_day" = input.ready && !fixingReadyBugs ? "ship" : "work_end_day";
   let recommendationBanner: string | null = null;
   let recommendationTone: "great" | "amber" | "danger" | null = null;
 
-  if (input.ready && input.bugsCount > 0) {
-    recommendationBanner = `Ready to ship, with ${input.bugsCount} bug${input.bugsCount === 1 ? "" : "s"} left — squash bugs for a cleaner review or launch now!`;
+  if (fixingReadyBugs) {
+    recommendationBanner = `Bug-squash pass armed — click Run Bug-Squash Pass & End Day to clear ${input.bugsCount === 1 ? "that bug" : `those ${input.bugsCount} bugs`} before shipping (or Ship Now Anyway).`;
+    recommendationTone = "great";
+  } else if (input.ready && input.bugsCount > 0) {
+    recommendationBanner = `Ready to ship, with ${input.bugsCount} bug${input.bugsCount === 1 ? "" : "s"} left — Ship now, or spend 1 extra day on Squash Bugs for a cleaner review.`;
     recommendationTone = "amber";
   } else if (input.hasPendingSpark && !input.ready) {
     recommendationBanner = "💡 Your team has a creative direction spark for this build — click Team Idea whenever you're ready!";

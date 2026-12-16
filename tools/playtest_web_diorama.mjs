@@ -550,8 +550,23 @@ try {
   if ((await fixBtn.count()) > 0 && !(await fixBtn.first().isDisabled())) {
     await fixBtn.first().click();
     await page.waitForTimeout(180);
-    await page.click("#btn-end-day");
+    const armedCheck = await page.evaluate(() => ({
+      endDayTxt: document.getElementById("btn-end-day")?.textContent?.trim() || "",
+      cardFixDayTxt: document.getElementById("btn-work-end-day")?.textContent?.trim() || "",
+      shipAnywayTxt: document.getElementById("btn-ship-release")?.textContent?.trim() || "",
+      cueLabel: window.__SV_DIORAMA__.app.getActiveWorldCue()?.label || null,
+    }));
+    if (armedCheck.endDayTxt !== "Fix & End Day" || !armedCheck.cardFixDayTxt.includes("Run Bug-Squash Pass") || !armedCheck.shipAnywayTxt.includes("Ship Now Anyway") || armedCheck.cueLabel !== "Fix Today") {
+      throw new Error(`Expected honest armed bug-squash cues on ready build, got: ${JSON.stringify(armedCheck)}`);
+    }
+    await page.click("#btn-work-end-day");
     await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+    const ledgerProgress = await page.evaluate(() =>
+      document.querySelector("#day-ledger-modal .ledger-row")?.textContent?.replace(/\s+/g, " ").trim() || "",
+    );
+    if (!ledgerProgress.includes("Squashed") || !ledgerProgress.includes("Clean & READY TO SHIP")) {
+      throw new Error(`Expected Day Ledger to confirm squashed bugs on ready build, got: ${ledgerProgress}`);
+    }
     await page.click("#btn-ledger-wake");
     await page.waitForTimeout(240);
     if (await page.locator("#portrait-dialogue.open").count()) {

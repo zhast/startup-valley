@@ -583,6 +583,9 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
           tone: "danger",
         };
       }
+      if (input.bugsCount > 0 && input.bugsFixing && input.isReady) {
+        return { stationId: "dev-desks", label: "Fix Today", intent: "bugs", tone: "amber" };
+      }
       if (input.isReady) {
         return { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" };
       }

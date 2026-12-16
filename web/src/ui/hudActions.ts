@@ -248,6 +248,9 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
     const prevDay = Number(host.state.clock?.day ?? 1);
     const cashBefore = Number(host.state.journey?.company?.cashCents ?? 0);
     const fansBefore = Number(host.state.journey?.company?.reputation ?? 0);
+    const prevDev = host.state.journey?.tycoon?.developing ?? null;
+    const bugsBefore = typeof prevDev?.bugs === "object" && prevDev?.bugs ? Number(prevDev.bugs.count ?? 0) : 0;
+    const wasFixingBugs = Boolean(typeof prevDev?.bugs === "object" && prevDev?.bugs?.fixing);
 
     await host.worker.endDay(prevDay);
     const boot = await host.worker.bootstrap();
@@ -257,13 +260,22 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
     const company = boot?.journey?.company ?? {};
     const nextDay = Number(boot?.clock?.day ?? prevDay + 1);
     const dev = tycoon.developing;
+    const bugsAfter = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
+    const bugsClearedToday = dev && wasFixingBugs && bugsBefore > bugsAfter ? bugsBefore - bugsAfter : 0;
     const devSummary = dev
-      ? dev.ready
+      ? bugsClearedToday > 0
+        ? dev.ready && bugsAfter === 0
+          ? `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"}! ✓ Clean & READY TO SHIP!`
+          : dev.ready
+          ? `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"} (${bugsAfter} left) · READY TO SHIP!`
+          : `"${displayProductName(dev)}" — Squashed ${bugsClearedToday} bug${bugsClearedToday === 1 ? "" : "s"} (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype})`
+        : dev.ready
         ? `"${displayProductName(dev)}" is READY TO SHIP!`
         : `"${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype})`
       : "Studio rested & refreshed";
 
-    if (dev) host.app.spawnWorkBubblesNow();
+    if (bugsClearedToday > 0) host.app.burstBugSquash(true);
+    else if (dev) host.app.spawnWorkBubblesNow();
 
     const nextSeason = (tycoon.calendar?.season ?? "spring") as SeasonId;
     const nextWeather = host.weatherForDay(nextDay, nextSeason);

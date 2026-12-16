@@ -202,14 +202,20 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       bugBtn.type = "button";
       bugBtn.className = "action-btn danger";
       bugBtn.id = "btn-squash-bugs";
-      bugBtn.textContent = bugs.fixing ? "Bug Pass Armed ✓" : `🐞 Squash Bugs (${bugsRem})`;
+      bugBtn.textContent = bugs.fixing
+        ? "🐞 Bug Pass Armed ✓"
+        : active.ready
+        ? `🐞 Squash Bugs (${bugsRem} · +1d)`
+        : `🐞 Squash Bugs (${bugsRem})`;
       bugBtn.disabled = Boolean(bugs.fixing);
-      bugBtn.title = bugs.fixing ? "Tomorrow's work pass will squash bugs." : "Spend next work day clearing bugs for a cleaner review.";
+      bugBtn.title = bugs.fixing
+        ? "Bug-squash pass armed — click End Day to run it before shipping."
+        : "Spend 1 office day clearing remaining bugs for a cleaner review.";
       bugBtn.addEventListener("click", () =>
         void ctx.runAction(
           () => ctx.worker.fixBugs(),
-          "Bug-squash pass scheduled! Team is hunting glitches.",
-          () => ctx.app.burstBugSquash(),
+          "Bug-squash pass armed! End Day to clear bugs before shipping.",
+          () => ctx.app.burstBugSquash(false),
         ),
       );
       quickRow.appendChild(bugBtn);
@@ -261,6 +267,23 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       btn.textContent = "🚀 Ship Release & View Critic Reviews!";
       btn.addEventListener("click", () => void ctx.handleRelease(active.id));
       card.appendChild(btn);
+    } else if (active.ready && bugs?.fixing && bugsRem > 0) {
+      const fixDayBtn = document.createElement("button");
+      fixDayBtn.type = "button";
+      fixDayBtn.className = "action-btn amber";
+      fixDayBtn.id = "btn-work-end-day";
+      fixDayBtn.textContent = "🐞 Run Bug-Squash Pass & End Day";
+      fixDayBtn.addEventListener("click", () => void ctx.handleEndDay());
+      card.appendChild(fixDayBtn);
+
+      const shipAnywayBtn = document.createElement("button");
+      shipAnywayBtn.type = "button";
+      shipAnywayBtn.className = "action-btn soft";
+      shipAnywayBtn.id = "btn-ship-release";
+      shipAnywayBtn.textContent = `Ship Now Anyway (${bugsRem} bug${bugsRem === 1 ? "" : "s"})`;
+      shipAnywayBtn.title = "Skip the armed bug-squash pass and launch immediately with current bugs.";
+      shipAnywayBtn.addEventListener("click", () => void ctx.handleRelease(active.id));
+      card.appendChild(shipAnywayBtn);
     } else {
       const btn = document.createElement("button");
       btn.type = "button";

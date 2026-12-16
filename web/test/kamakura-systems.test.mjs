@@ -3154,7 +3154,7 @@ test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, ret
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, day: 3, hiredCount: 1, isDeveloping: true, bugsCount: 1, bugsFixing: true, isReady: true }),
-    { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" },
+    { stationId: "dev-desks", label: "Fix Today", intent: "bugs", tone: "amber" },
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, day: 4, hiredCount: 1, isDeveloping: true, bugsCount: 0, isReady: true }),
@@ -3486,4 +3486,104 @@ test("activeBuildDirection: surfaces distinct committed tradeoffs for Short Code
   assert.equal(sceneDirector.computeWorkBubbleKind("founder", 0, "even", 0, "design"), "design");
   assert.equal(sceneDirector.computeWorkBubbleKind("founder", 0, "hype", 0, "tech"), "hype");
   assert.equal(sceneDirector.computeWorkBubbleKind("founder", 2, "even", 0, "tech"), "bug");
+});
+
+test("readyBugSquash: arming Squash Bugs on a ready build flips primary CTA to End Day, keeps honest cost/escape hatch, and updates Day Ledger", () => {
+  const unarmed = storyEngine.computeBuildCardGuidance({
+    ready: true,
+    devDays: 3,
+    devDaysRequired: 3,
+    bugsCount: 1,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    armedTactics: [],
+    pivotOpen: false,
+  });
+  assert.equal(unarmed.primaryAction, "ship");
+  assert.equal(unarmed.recommendationTone, "amber");
+  assert.match(unarmed.recommendationBanner || "", /1 extra day/i);
+
+  const armed = storyEngine.computeBuildCardGuidance({
+    ready: true,
+    devDays: 3,
+    devDaysRequired: 3,
+    bugsCount: 2,
+    bugsFixing: true,
+    hasPendingSpark: false,
+    armedTactics: [],
+    pivotOpen: false,
+  });
+  assert.equal(armed.primaryAction, "work_end_day");
+  assert.equal(armed.recommendationTone, "great");
+  assert.match(armed.recommendationBanner || "", /Run Bug-Squash Pass & End Day/i);
+  assert.match(armed.recommendationBanner || "", /Ship Now Anyway/i);
+});
+
+test("executeEndDay: armed bug-squash pass surfaces cleared bug count in Day Ledger and calls burstBugSquash(true)", async () => {
+  let ledgerData = null;
+  const bugBursts = [];
+  const host = {
+    state: {
+      clock: { day: 4 },
+      journey: {
+        company: { cashCents: 0, reputation: 0 },
+        tycoon: {
+          developing: { id: "p1", name: "Starlit Blade", devDays: 3, devDaysRequired: 3, ready: true, bugs: { count: 2, cleared: 0, fixing: true } },
+          history: [],
+        },
+      },
+    },
+    studioName: "Shonan Studio",
+    app: {
+      burstBugSquash: (resolved) => bugBursts.push(resolved),
+      spawnWorkBubblesNow: () => {},
+      celebrateDailySales: () => {},
+    },
+    worker: {
+      endDay: async () => ({}),
+      bootstrap: async () => ({
+        clock: { day: 5 },
+        journey: {
+          company: { cashCents: 0, reputation: 0 },
+          tycoon: {
+            calendar: { season: "spring", label: "Spring 5 · Year 1" },
+            developing: {
+              id: "p1",
+              name: "Starlit Blade",
+              devDays: 4,
+              devDaysRequired: 3,
+              ready: true,
+              design: 15,
+              tech: 12,
+              hype: 9,
+              bugs: { count: 0, cleared: 3, fixing: false },
+            },
+            history: [],
+          },
+        },
+      }),
+    },
+    modals: {
+      showDayLedger: (data) => {
+        ledgerData = data;
+      },
+      scheduleAfterAllClosed: () => {},
+    },
+    weatherForDay: () => "sunny",
+    isAnyModalOpen: () => false,
+    isDialogueOpen: () => false,
+    toggleDrawer: () => {},
+    syncFromBootstrap: async () => {},
+    maybeTriggerStoryChapter: () => false,
+    checkCareerMilestones: () => 0,
+    openAwardsCeremony: () => false,
+    openMidBuildSparkCard: () => false,
+    openMorningGazette: () => {},
+    toast: () => {},
+  };
+
+  await hudActionsMod.executeEndDay(host);
+  assert.ok(ledgerData);
+  assert.match(ledgerData.devSummary, /Squashed 2 bugs! ✓ Clean & READY TO SHIP!/);
+  assert.deepEqual(bugBursts, [true]);
 });

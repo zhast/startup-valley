@@ -932,9 +932,14 @@ export class DioramaApp {
     this.bubbles.spawn(392, 166, "heart", "Fans ♥", true);
   }
 
-  burstBugSquash(): void {
-    for (const emp of this.employees.values()) this.bubbles.spawn(emp.x, emp.y - 40, "code", "Fixed!");
-    if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 42, "code", "0 Bugs!");
+  burstBugSquash(resolved = false): void {
+    if (resolved) {
+      for (const emp of this.employees.values()) this.bubbles.spawn(emp.x, emp.y - 40, "code", "Fixed!");
+      if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 42, "code", "✓ Clean!");
+      return;
+    }
+    for (const emp of this.employees.values()) this.bubbles.spawn(emp.x, emp.y - 40, "code", "Bug Pass!");
+    if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 42, "code", "Hunting 🐞");
   }
 
   burstShipCelebration(opts?: { title?: string; score?: number; isFirstLaunch?: boolean }): void {
