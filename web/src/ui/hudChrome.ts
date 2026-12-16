@@ -10,9 +10,11 @@ import {
 } from "./japaneseTheme";
 import {
   getActiveChapterProgress,
+  getStudioCrest,
   loadStoryState,
   type StoryRuntimeContext,
 } from "./storyEngine";
+import { renderStudioCrestDataUrl } from "./studioCrest";
 import { fmtMoney, SEASON_ICON } from "./tabs/tabContext";
 
 export interface HudDomRefs {
@@ -91,7 +93,10 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
       <div class="hud-toast" id="hud-toast"></div>
       <aside class="studio-drawer" id="studio-drawer">
         <div class="drawer-header">
-          <h2 id="drawer-title">${studioName}</h2>
+          <div class="drawer-brand">
+            <img class="drawer-crest-img" id="drawer-crest-img" src="${renderStudioCrestDataUrl(getStudioCrest())}" alt="Studio Crest" width="22" height="22" />
+            <h2 id="drawer-title">${studioName}</h2>
+          </div>
           <button class="drawer-close" id="btn-drawer-close" aria-label="Close">×</button>
         </div>
         <div class="drawer-tabs">

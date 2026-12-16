@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { SceneId, SeasonId } from "../../engine/types";
 import { displayProductName } from "../japaneseTheme";
+import type { FounderOutfitId, StudioCrestId } from "../studioCrest";
 import {
   KAMAKURA_FIELD_NOTES,
   REGIONAL_GIFTS,
@@ -123,6 +124,8 @@ export interface StoryState {
   completedSeasonalChallenges: string[];
   earnedSeasonalSeals: SeasonId[];
   matchaRitualDay: number;
+  founderOutfit: FounderOutfitId;
+  studioCrest: StudioCrestId;
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -154,6 +157,8 @@ function defaultStoryState(): StoryState {
     completedSeasonalChallenges: [],
     earnedSeasonalSeals: [],
     matchaRitualDay: 0,
+    founderOutfit: "indigo",
+    studioCrest: "lantern",
   };
 }
 
@@ -193,6 +198,18 @@ export function loadStoryState(): StoryState {
         ? (parsed.earnedSeasonalSeals.filter((s) => s === "spring" || s === "summer" || s === "fall" || s === "winter") as SeasonId[])
         : [],
       matchaRitualDay: Math.max(0, Number(parsed.matchaRitualDay ?? 0) || 0),
+      founderOutfit:
+        parsed.founderOutfit === "matcha" || parsed.founderOutfit === "persimmon" || parsed.founderOutfit === "sakura"
+          ? parsed.founderOutfit
+          : "indigo",
+      studioCrest:
+        parsed.studioCrest === "wave" ||
+        parsed.studioCrest === "mikan" ||
+        parsed.studioCrest === "blade" ||
+        parsed.studioCrest === "torii" ||
+        parsed.studioCrest === "matcha"
+          ? parsed.studioCrest
+          : "lantern",
     };
   } catch {
     return defaultStoryState();
@@ -1062,4 +1079,29 @@ export function buildMorningGazetteData(input: {
     checklist,
     mail: input.mail,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Founder Wardrobe Outfit & Studio Crest Persistence
+// ---------------------------------------------------------------------------
+export function getFounderOutfit(): FounderOutfitId {
+  return loadStoryState().founderOutfit;
+}
+
+export function setFounderOutfit(outfit: FounderOutfitId): StoryState {
+  const st = loadStoryState();
+  st.founderOutfit = outfit;
+  saveStoryState(st);
+  return st;
+}
+
+export function getStudioCrest(): StudioCrestId {
+  return loadStoryState().studioCrest;
+}
+
+export function setStudioCrest(crest: StudioCrestId): StoryState {
+  const st = loadStoryState();
+  st.studioCrest = crest;
+  saveStoryState(st);
+  return st;
 }

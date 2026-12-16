@@ -701,3 +701,98 @@
   margin-top: 2px;
   line-height: 1.3;
 }
+
+/* Phase 2: Studio Crest in Drawer Header & Studio Identity / Founder Wardrobe Picker */
+.drawer-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.drawer-crest-img {
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1.5px solid #e3b868;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+  background: #241610;
+}
+
+.identity-sub-lbl {
+  font-size: 10px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: #7c5c3e;
+  margin-bottom: 4px;
+}
+
+.identity-outfit-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.identity-outfit-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1.5px solid #ccb38d;
+  background: #fffdf7;
+  color: #3a2417;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.identity-outfit-btn.selected {
+  border-color: #2f6460;
+  background: #e3f4f1;
+  color: #1a4743;
+}
+
+.outfit-dot {
+  width: 13px;
+  height: 13px;
+  border-radius: 99px;
+  border: 2px solid #2b1d14;
+  flex-shrink: 0;
+}
+
+.identity-crest-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.identity-crest-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  border: 1.5px solid #ccb38d;
+  background: #fffdf7;
+  color: #3a2417;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.identity-crest-btn img {
+  width: 18px;
+  height: 18px;
+  border-radius: 3px;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.identity-crest-btn.selected {
+  border-color: #c88725;
+  background: #fff4d4;
+  color: #6b3d07;
+}

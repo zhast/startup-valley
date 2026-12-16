@@ -9,10 +9,12 @@
 import {
   BESPOKE_HEART_SCENES,
   clearStoryState,
+  getFounderOutfit,
   getStoryFlags,
   loadStoryState,
   type CutsceneBeat,
 } from "./storyEngine";
+import { getCachedFounderPortraitUrl } from "./studioCrest";
 
 /** Crisp 16-bit crimson wax-seal crest SVG for Director Takeda's Kurogane Corp letters (defined locally to avoid circular-import init order). */
 export const TAKEDA_CREST_PORTRAIT =
@@ -223,6 +225,7 @@ export function staffRole(id: string, fallback?: string): string {
 }
 
 export function staffPortrait(id: string): string {
+  if (id === "founder") return getCachedFounderPortraitUrl(getFounderOutfit());
   return STAFF_THEME[id]?.portrait ?? "./sprites/portraits/mina.png";
 }
 

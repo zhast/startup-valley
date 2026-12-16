@@ -59,9 +59,11 @@ function compileModule(relPath, outName, importRewrites = {}) {
 const isoNavUrl = compileModule("engine/isoNav.ts", "isoNav.mjs");
 const audioUrl = compileModule("engine/audio.ts", "audio.mjs");
 const backupCodecUrl = compileModule("ui/backupCodec.ts", "backupCodec.mjs");
+const studioCrestUrl = compileModule("ui/studioCrest.ts", "studioCrest.mjs");
 const kamakuraWorldDataUrl = compileModule("ui/story/kamakuraWorldData.ts", "kamakuraWorldData.mjs");
 const storyStateUrl = compileModule("ui/story/storyState.ts", "storyState.mjs", {
   "../japaneseTheme": "./japaneseTheme.mjs",
+  "../studioCrest": "./studioCrest.mjs",
   "./kamakuraWorldData": "./kamakuraWorldData.mjs",
 });
 const storyChaptersUrl = compileModule("ui/story/storyChapters.ts", "storyChapters.mjs", {
@@ -79,14 +81,18 @@ const storyEngineUrl = compileModule("ui/storyEngine.ts", "storyEngine.mjs", {
 });
 const japaneseThemeUrl = compileModule("ui/japaneseTheme.ts", "japaneseTheme.mjs", {
   "./storyEngine": "./storyEngine.mjs",
+  "./studioCrest": "./studioCrest.mjs",
 });
-const boxArtUrl = compileModule("ui/boxArt.ts", "boxArt.mjs");
+const boxArtUrl = compileModule("ui/boxArt.ts", "boxArt.mjs", {
+  "./studioCrest": "./studioCrest.mjs",
+});
 const sceneDirectorUrl = compileModule("engine/sceneDirector.ts", "sceneDirector.mjs", {
   "../ui/storyEngine": "./storyEngine.mjs",
 });
 const postcardUrl = compileModule("ui/postcard.ts", "postcard.mjs", {
   "./boxArt": "./boxArt.mjs",
   "./storyEngine": "./storyEngine.mjs",
+  "./studioCrest": "./studioCrest.mjs",
 });
 const scrapbookUrl = compileModule("ui/scrapbook.ts", "scrapbook.mjs");
 
@@ -359,7 +365,7 @@ test("backupCodec: round-trip export/import preserves studio name & metadata", (
     srcStore,
   );
   const parsed = backupCodec.parseAndValidateBackup(exported);
-  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V3);
+  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V4);
   assert.equal(parsed.studioName, "Shonan Lantern Studio");
   assert.equal(parsed.studioSummary.officeLevel, 2);
 
@@ -702,7 +708,7 @@ test("backupCodec: v3 round-trip preserves seasonal seals & scrapbook, and stays
     memStorage,
   );
   const parsedV3 = backupCodec.parseAndValidateBackup(rawV3);
-  assert.equal(parsedV3.schema, backupCodec.BACKUP_SCHEMA_V3);
+  assert.equal(parsedV3.schema, backupCodec.BACKUP_SCHEMA_V4);
   assert.equal(parsedV3.localMeta.scrapbook?.length, 1);
 
   const target = new MemoryStorage();

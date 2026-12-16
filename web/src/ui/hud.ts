@@ -57,17 +57,29 @@ import {
   evaluateSeasonalChallenges,
   evaluateStudioDecor,
   getDiscoveredFieldNotes,
+  getFounderOutfit,
   getRumoredCombos,
+  getStudioCrest,
   hasMatchaInspiredToday,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   recordFieldNoteDiscovery,
   SEASONAL_SEALS,
+  setFounderOutfit,
+  setStudioCrest,
   syncDailyGiftToken,
   type ChapterNum,
   type CutsceneBeat,
   type StoryRuntimeContext,
 } from "./storyEngine";
+import {
+  ensureFounderPortraitUrl,
+  FOUNDER_OUTFITS,
+  renderStudioCrestDataUrl,
+  STUDIO_CRESTS,
+  type FounderOutfitId,
+  type StudioCrestId,
+} from "./studioCrest";
 import { renderBoardTab } from "./tabs/boardTab";
 import { renderProjectsTab } from "./tabs/projectsTab";
 import { renderStudioTab } from "./tabs/studioTab";
@@ -327,6 +339,7 @@ export class StudioHud {
       motto: activeMotto,
       festivalAtmosphere: activeFest,
       earnedSeasonalSeals: storyState.earnedSeasonalSeals,
+      studioCrest: getStudioCrest(),
       topGame: top
         ? {
             id: String(top.id || ""),
@@ -503,6 +516,10 @@ export class StudioHud {
     this.prevFans = curFans;
 
     this.endDayBtn.classList.remove("pulse");
+    await ensureFounderPortraitUrl(getFounderOutfit());
+    await this.app.setFounderOutfit(getFounderOutfit());
+    const crestImg = this.root.querySelector<HTMLImageElement>("#drawer-crest-img");
+    if (crestImg) crestImg.src = renderStudioCrestDataUrl(getStudioCrest());
     this.drawerTitleEl.textContent = this.studioName;
     this.renderTopBarNow({ ...clock, minuteOfDay: this.app.getMinuteOfDay() }, hiredIds);
     renderHudAvatarDock({
@@ -539,6 +556,7 @@ export class StudioHud {
       this.welcomeShown = true;
       this.modals.showWelcomeCard(this.studioName, (chosen) => {
         this.studioName = saveStudioName(chosen);
+        void this.syncIdentityVisuals();
         this.drawerTitleEl.textContent = this.studioName;
         this.toast(`Welcome to ${this.studioName}! Opening the shoji doors…`);
         window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
@@ -1121,6 +1139,8 @@ export class StudioHud {
       handleTownDay: () => this.handleTownDay(),
       syncStudioDecor: () => this.syncStudioDecor(),
       startStudioTour: () => this.startStudioTour(),
+      applyFounderOutfit: (id) => this.applyFounderOutfit(id),
+      applyStudioCrest: (id) => this.applyStudioCrest(id),
       exportStudioBackupJson: () => this.exportStudioBackupJson(),
       importStudioBackupJson: (raw) => this.importStudioBackupJson(raw),
       resetStudio: () => this.resetStudio(),
@@ -1140,14 +1160,45 @@ export class StudioHud {
     else renderBoardTab(body, tycoon, ctx);
   }
 
+  async applyFounderOutfit(outfitId: FounderOutfitId): Promise<void> {
+    setFounderOutfit(outfitId);
+    this.app.audio.playUiClick();
+    await ensureFounderPortraitUrl(outfitId);
+    await this.app.setFounderOutfit(outfitId);
+    this.refreshChrome();
+    if (this.drawerOpen) this.renderDrawer();
+    const def = FOUNDER_OUTFITS.find((o) => o.id === outfitId);
+    this.toast(`🧥 Changed Founder outfit to ${def?.name ?? outfitId}!`);
+  }
+
+  applyStudioCrest(crestId: StudioCrestId): void {
+    setStudioCrest(crestId);
+    this.app.audio.playUiClick();
+    const crestImg = this.root.querySelector<HTMLImageElement>("#drawer-crest-img");
+    if (crestImg) crestImg.src = renderStudioCrestDataUrl(crestId);
+    this.refreshChrome();
+    if (this.drawerOpen) this.renderDrawer();
+    const def = STUDIO_CRESTS.find((c) => c.id === crestId);
+    this.toast(`${def?.icon ?? "🏮"} Set Studio Crest to ${def?.name ?? crestId}!`);
+  }
+
   exportStudioBackupJson(): string {
     return serializeStudioBackup({ studioName: this.studioName, state: this.state, officeLevel: this.app.getTier() });
+  }
+
+  private async syncIdentityVisuals(): Promise<void> {
+    await ensureFounderPortraitUrl(getFounderOutfit());
+    await this.app.setFounderOutfit(getFounderOutfit());
+    const crestImg = this.root.querySelector<HTMLImageElement>("#drawer-crest-img");
+    if (crestImg) crestImg.src = renderStudioCrestDataUrl(getStudioCrest());
+    this.refreshChrome();
   }
 
   importStudioBackupJson(rawJson: string): void {
     const payload = parseAndValidateBackup(rawJson);
     const { studioName } = applyStudioBackup(payload);
     this.studioName = saveStudioName(studioName);
+    void this.syncIdentityVisuals();
     this.drawerTitleEl.textContent = this.studioName;
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
     this.app.setNiboshiTreatsOwned(loadStoryState().niboshiTreatsOwned);
@@ -1162,6 +1213,7 @@ export class StudioHud {
     this.app.audio.playUiClick();
     try {
       clearStudioLocalMeta();
+      await this.syncIdentityVisuals();
       this.playtestedIds.clear();
       this.welcomeShown = false;
       this.studioName = "Kamakura Lantern Works";

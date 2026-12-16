@@ -1,6 +1,7 @@
 import type { FestivalAtmosphereId, SceneId, SeasonId } from "../engine/types";
 import { renderBoxArtDataUrl } from "./boxArt";
 import { SEASONAL_SEALS } from "./storyEngine";
+import { renderStudioCrestDataUrl, type StudioCrestId } from "./studioCrest";
 
 export interface PostcardMetaInput {
   studioName: string;
@@ -12,6 +13,7 @@ export interface PostcardMetaInput {
   motto: string;
   festivalAtmosphere?: FestivalAtmosphereId;
   earnedSeasonalSeals?: SeasonId[];
+  studioCrest?: StudioCrestId;
   topGame?: {
     id?: string;
     title: string;
@@ -105,15 +107,29 @@ export async function renderKamakuraPostcardDataUrl(
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(sourceCanvas, 0, 0, sourceCanvas.width, sourceCanvas.height, imgX, imgY, imgW, imgH);
 
-  // 3. Postcard bottom caption strip
+  // 3. Postcard bottom caption strip + crisp 32x32 Pixel Studio Crest emblem!
   const capY = imgY + imgH + 16;
+  const crestUrl = renderStudioCrestDataUrl(input.studioCrest ?? "lantern");
+  await new Promise<void>((resolve) => {
+    const cImg = new Image();
+    cImg.onload = () => {
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = "#4d2d1b";
+      ctx.fillRect(34, capY + 8, 36, 36);
+      ctx.drawImage(cImg, 36, capY + 10, 32, 32);
+      resolve();
+    };
+    cImg.onerror = () => resolve();
+    cImg.src = crestUrl;
+  });
+
   ctx.fillStyle = "#3a2212";
   ctx.font = "bold 22px Georgia, 'Times New Roman', serif";
-  ctx.fillText(meta.headerLine, 36, capY + 24);
+  ctx.fillText(meta.headerLine, 80, capY + 24);
 
   ctx.fillStyle = "#7a502c";
   ctx.font = "bold 13px ui-monospace, SFMono-Regular, Menlo, monospace";
-  ctx.fillText(meta.subLine, 36, capY + 46);
+  ctx.fillText(meta.subLine, 80, capY + 46);
 
   ctx.fillStyle = "#5c3d24";
   ctx.font = "italic 14px Georgia, 'Times New Roman', serif";

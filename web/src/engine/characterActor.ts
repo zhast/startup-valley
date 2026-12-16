@@ -1,4 +1,5 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Text, TextStyle, Texture } from "pixi.js";
+import { remapFounderJacketRgb, type FounderOutfitId } from "../ui/studioCrest";
 import type { Facing4, Point2 } from "./types";
 
 const CELL_W = 36;
@@ -30,6 +31,8 @@ export class CharacterActor {
   private readonly hoverTag = new Container();
   private frames: Texture[][] = [];
   private seatedFrames: Texture[][] = [];
+  private spriteUrl = "";
+  private outfitTexCache = new Map<FounderOutfitId, { frames: Texture[][]; seatedFrames: Texture[][] }>();
 
   x = 0;
   y = 0;
@@ -132,7 +135,64 @@ export class CharacterActor {
       frames.push(row);
       seatedFrames.push(sRow);
     }
-    return new CharacterActor(id, name, frames, seatedFrames, onClick);
+    const actor = new CharacterActor(id, name, frames, seatedFrames, onClick);
+    actor.spriteUrl = spriteUrl;
+    actor.outfitTexCache.set("indigo", { frames, seatedFrames });
+    return actor;
+  }
+
+  /** Pixel-exact offline canvas RGB jacket remap for Founder wardrobe swatches (preserves outlines/skin/hair!). */
+  async applyOutfitPalette(outfitId: FounderOutfitId): Promise<void> {
+    const cached = this.outfitTexCache.get(outfitId);
+    if (cached) {
+      this.frames = cached.frames;
+      this.seatedFrames = cached.seatedFrames;
+      this.sprite.texture = this.seated ? this.seatedFrames[ROW_INDEX[this.facing]][0] : this.frames[ROW_INDEX[this.facing]][0];
+      return;
+    }
+    if (typeof document === "undefined" || typeof Image === "undefined" || !this.spriteUrl) return;
+    const img = await new Promise<HTMLImageElement | null>((resolve) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => resolve(null);
+      el.src = this.spriteUrl;
+    });
+    if (!img) return;
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth || 216;
+    c.height = img.naturalHeight || 192;
+    const ctx = c.getContext("2d");
+    if (!ctx) return;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(img, 0, 0);
+    const imgData = ctx.getImageData(0, 0, c.width, c.height);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 128) continue;
+      const [nr, ng, nb] = remapFounderJacketRgb(d[i], d[i + 1], d[i + 2], outfitId);
+      d[i] = nr;
+      d[i + 1] = ng;
+      d[i + 2] = nb;
+    }
+    ctx.putImageData(imgData, 0, 0);
+    const baseTex = Texture.from(c);
+    baseTex.source.scaleMode = "nearest";
+    const frames: Texture[][] = [];
+    const seatedFrames: Texture[][] = [];
+    for (let r = 0; r < 4; r++) {
+      const row: Texture[] = [];
+      const sRow: Texture[] = [];
+      for (let col = 0; col < 6; col++) {
+        row.push(new Texture({ source: baseTex.source, frame: new Rectangle(col * CELL_W, r * CELL_H, CELL_W, CELL_H) }));
+        sRow.push(new Texture({ source: baseTex.source, frame: new Rectangle(col * CELL_W, r * CELL_H, CELL_W, 34) }));
+      }
+      frames.push(row);
+      seatedFrames.push(sRow);
+    }
+    this.outfitTexCache.set(outfitId, { frames, seatedFrames });
+    this.frames = frames;
+    this.seatedFrames = seatedFrames;
+    this.sprite.texture = this.seated ? this.seatedFrames[ROW_INDEX[this.facing]][0] : this.frames[ROW_INDEX[this.facing]][0];
   }
 
   setSeated(isSeated: boolean): void {

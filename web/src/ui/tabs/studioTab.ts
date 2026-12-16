@@ -7,9 +7,18 @@ import {
 } from "../japaneseTheme";
 import {
   evaluateStudioDecor,
+  getFounderOutfit,
+  getStudioCrest,
   STUDIO_DECOR_CATALOG,
   toggleStudioDecor,
 } from "../storyEngine";
+import {
+  FOUNDER_OUTFITS,
+  renderStudioCrestDataUrl,
+  STUDIO_CRESTS,
+  type FounderOutfitId,
+  type StudioCrestId,
+} from "../studioCrest";
 import { fmtMoney, type DrawerTabContext } from "./tabContext";
 
 export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabContext): void {
@@ -45,6 +54,47 @@ export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCo
   });
   expCard.appendChild(previewBtn);
   body.appendChild(expCard);
+
+  // 1a. Studio Identity: Founder Wardrobe Palette & 16x16 Pixel Studio Crest
+  const curOutfit = getFounderOutfit();
+  const curCrest = getStudioCrest();
+  const idCard = document.createElement("div");
+  idCard.className = "card";
+  idCard.id = "studio-identity-card";
+  const outfitHtml = FOUNDER_OUTFITS.map(
+    (o) => `
+      <button type="button" class="identity-outfit-btn ${o.id === curOutfit ? "selected" : ""}" data-outfit="${o.id}" title="${o.name}">
+        <span class="outfit-dot" style="background:${o.swatch};border-color:${o.trim}"></span>
+        <span>${o.name.split(" ")[1] || o.name}</span>
+      </button>`,
+  ).join("");
+  const crestHtml = STUDIO_CRESTS.map(
+    (c) => `
+      <button type="button" class="identity-crest-btn ${c.id === curCrest ? "selected" : ""}" data-crest="${c.id}" title="${c.name}">
+        <img src="${renderStudioCrestDataUrl(c.id)}" alt="${c.name}" width="20" height="20" />
+        <span>${c.name.split(" ")[1] || c.name}</span>
+      </button>`,
+  ).join("");
+  idCard.innerHTML = `
+    <div class="card-title"><span>🎨 Studio Identity & Wardrobe</span><span class="badge great">Live Pixel Swap</span></div>
+    <div class="identity-sub-lbl">Founder Jacket Palette (Sprite & Portrait)</div>
+    <div class="identity-outfit-row">${outfitHtml}</div>
+    <div class="identity-sub-lbl" style="margin-top:6px">16×16 Pixel Studio Crest (Drawer, Carts, Postcards & Almanac)</div>
+    <div class="identity-crest-grid">${crestHtml}</div>
+  `;
+  idCard.querySelectorAll<HTMLButtonElement>(".identity-outfit-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.outfit as FounderOutfitId;
+      void ctx.applyFounderOutfit(id);
+    });
+  });
+  idCard.querySelectorAll<HTMLButtonElement>(".identity-crest-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.crest as StudioCrestId;
+      ctx.applyStudioCrest(id);
+    });
+  });
+  body.appendChild(idCard);
 
   // 1b. Earnable In-World Studio Decor & Shipped-Game Wall Posters
   const ownedIds = (tycoon.upgrades ?? []).filter((u: any) => u.owned).map((u: any) => String(u.id));

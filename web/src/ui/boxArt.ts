@@ -5,6 +5,8 @@
  * title stripes, sequel II/III ribbons, and Gold/Silver/Bronze critic seals.
  */
 
+import { STUDIO_CRESTS, type StudioCrestId } from "./studioCrest";
+
 export interface CartridgeShellSpec {
   id: string;
   name: string;
@@ -77,6 +79,7 @@ export interface BoxArtParams {
   isSequel?: boolean;
   shellId?: string | null;
   stickerId?: string | null;
+  crestId?: StudioCrestId | null;
 }
 
 interface GenrePalette {
@@ -323,12 +326,25 @@ const THEME_SPRITES: Record<string, { colors: Record<string, string>; rows: stri
 
 const cache = new Map<string, string>();
 
+function readSavedStudioCrest(): StudioCrestId {
+  try {
+    const raw = window.localStorage.getItem("sv_kamakura_story_v1");
+    if (!raw) return "lantern";
+    const parsed = JSON.parse(raw) as { studioCrest?: string };
+    const found = STUDIO_CRESTS.find((c) => c.id === parsed.studioCrest);
+    return found ? found.id : "lantern";
+  } catch {
+    return "lantern";
+  }
+}
+
 export function renderBoxArtDataUrl(params: BoxArtParams): string {
   const saved = params.productId ? getCartridgeDesign(params.productId) : null;
   const effShellId = params.shellId ?? saved?.shellId ?? null;
   const effStickerId = params.stickerId ?? saved?.stickerId ?? "none";
+  const effCrestId = params.crestId ?? readSavedStudioCrest();
 
-  const key = `${params.topicId}|${params.typeId}|${params.title.slice(0, 18)}|${params.score ?? ""}|${params.isSequel ? 1 : 0}|${effShellId ?? ""}|${effStickerId}`;
+  const key = `${params.topicId}|${params.typeId}|${params.title.slice(0, 18)}|${params.score ?? ""}|${params.isSequel ? 1 : 0}|${effShellId ?? ""}|${effStickerId}|${effCrestId}`;
   const hit = cache.get(key);
   if (hit) return hit;
 
@@ -464,6 +480,15 @@ export function renderBoxArtDataUrl(params: BoxArtParams): string {
     // Tiny star dot center
     ctx.fillRect(39, 35, 1, 1);
   }
+
+  // 7b. Miniature Studio Crest Collector Emblem in bottom-right title bar corner
+  const crestDef = STUDIO_CRESTS.find((c) => c.id === effCrestId) ?? STUDIO_CRESTS[0];
+  ctx.fillStyle = crestDef.bg;
+  ctx.fillRect(38, 49, 6, 6);
+  ctx.fillStyle = crestDef.fg;
+  ctx.fillRect(39, 50, 4, 4);
+  ctx.fillStyle = crestDef.accent;
+  ctx.fillRect(40, 51, 2, 2);
 
   const url = canvas.toDataURL("image/png");
   if (cache.size > 120) cache.clear();

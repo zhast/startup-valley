@@ -64,6 +64,8 @@ export interface DrawerTabContext {
   handleTownDay: () => Promise<void>;
   syncStudioDecor: () => void;
   startStudioTour: () => void;
+  applyFounderOutfit: (outfitId: "indigo" | "matcha" | "persimmon" | "sakura") => Promise<void>;
+  applyStudioCrest: (crestId: "lantern" | "wave" | "mikan" | "blade" | "torii" | "matcha") => void;
   exportStudioBackupJson: () => string;
   importStudioBackupJson: (rawJson: string) => void;
   resetStudio: () => Promise<void>;

@@ -26,10 +26,12 @@ import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
 import { WorldWidgetsController } from "./worldWidgets";
 import {
   getDiscoveredFieldNotes,
+  getFounderOutfit,
   loadStoryState,
   type FieldNoteSpec,
   type StudioDecorId,
 } from "../ui/storyEngine";
+import type { FounderOutfitId } from "../ui/studioCrest";
 import type { DioramaManifest, FestivalAtmosphereId, LightingMood, SceneId, SeasonId, StationSpec, UpgradeSpec, WeatherKind } from "./types";
 
 export const VIRTUAL_W = 640;
@@ -304,6 +306,7 @@ export class DioramaApp {
 
     // Spawn Founder
     this.founder = await CharacterActor.load("founder", "Founder", "./sprites/characters/founder.png");
+    await this.founder.applyOutfitPalette(getFounderOutfit());
     this.founder.setPosition(loaded.manifest.spawn.x, loaded.manifest.spawn.y);
     this.founder.facing = "SW";
     this.worldLayer.addChild(this.founder.root);
@@ -571,6 +574,9 @@ export class DioramaApp {
     if (this.currentScene === "studio") this.decor.sync(this.studioTier, this.lastDecorIds, this.lastDecorPosters);
   }
   getPlacedStudioDecorIds(): StudioDecorId[] { return this.decor.getPlacedIds(); }
+  async setFounderOutfit(outfitId: FounderOutfitId): Promise<void> {
+    if (this.founder) await this.founder.applyOutfitPalette(outfitId);
+  }
 
   setSeasonAndWeather(season: SeasonId, weather: WeatherKind): void {
     const effectiveSeason = this.manualSeasonOverride ?? season;

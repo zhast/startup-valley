@@ -15,12 +15,15 @@ import {
 } from "../japaneseTheme";
 import {
   computeAwardBracket,
+  getStudioCrest,
   recordAwardCeremony,
   SEASON_ORDER,
   SEASONAL_SEALS,
+  setStudioCrest,
   type AwardTrophyRecord,
   type YearAlmanacData,
 } from "../storyEngine";
+import { renderStudioCrestDataUrl, STUDIO_CRESTS, type StudioCrestId } from "../studioCrest";
 import { escAttr, fmtMoney, type DayLedgerData, type ModalHost } from "./modalShell";
 
 export function renderReviewCeremony(host: ModalHost, product: any, onDone?: () => void): void {
@@ -235,6 +238,18 @@ export function renderWelcomeCard(host: ModalHost, initialName: string, onStart:
             <button type="button" class="icon-mini-btn" id="btn-roll-studio" title="Generate cozy studio name">🎲</button>
           </div>
         </div>
+        <div class="field-row">
+          <label>Choose Your 16×16 Studio Crest</label>
+          <div class="identity-crest-grid" id="welcome-crest-picker">
+            ${STUDIO_CRESTS.map(
+              (c) => `
+                <button type="button" class="identity-crest-btn ${c.id === getStudioCrest() ? "selected" : ""}" data-crest="${c.id}" title="${c.name}">
+                  <img src="${renderStudioCrestDataUrl(c.id)}" alt="${c.name}" width="20" height="20" />
+                  <span>${c.name.split(" ")[1] || c.name}</span>
+                </button>`,
+            ).join("")}
+          </div>
+        </div>
         <button class="action-btn amber" id="btn-open-shoji">Open the Shoji Doors →</button>
       </div>
     </div>
@@ -245,6 +260,15 @@ export function renderWelcomeCard(host: ModalHost, initialName: string, onStart:
   host.overlay.querySelector("#btn-roll-studio")!.addEventListener("click", () => {
     host.audio.playUiClick();
     inp.value = generateCozyStudioName();
+  });
+  host.overlay.querySelectorAll<HTMLButtonElement>("#welcome-crest-picker .identity-crest-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const cid = btn.dataset.crest as StudioCrestId;
+      setStudioCrest(cid);
+      host.audio.playUiClick();
+      host.overlay.querySelectorAll("#welcome-crest-picker .identity-crest-btn").forEach((el) => el.classList.remove("selected"));
+      btn.classList.add("selected");
+    });
   });
   const launch = () => {
     host.audio.playTeaPour();
@@ -522,9 +546,12 @@ export function renderYearAlmanacModal(
   host.overlay.innerHTML = `
     <div class="modal-card wide" id="year-almanac-modal">
       <div class="modal-header" style="background:linear-gradient(135deg,#3e2618 0%,#2b5e59 100%)">
-        <div>
-          <h3>📅 ${data.studioName} — Kamakura Year ${data.year} Almanac</h3>
-          <div style="font-size:11.5px;opacity:0.9;margin-top:2px">Day ${data.day} · <em>${data.motto}</em></div>
+        <div style="display:flex;align-items:center;gap:10px">
+          <img class="drawer-crest-img" src="${renderStudioCrestDataUrl(getStudioCrest())}" alt="Studio Crest" width="28" height="28" style="width:28px;height:28px" />
+          <div>
+            <h3>📅 ${data.studioName} — Kamakura Year ${data.year} Almanac</h3>
+            <div style="font-size:11.5px;opacity:0.9;margin-top:2px">Day ${data.day} · <em>${data.motto}</em></div>
+          </div>
         </div>
         <button class="drawer-close" id="btn-almanac-close" aria-label="Close">×</button>
       </div>
