@@ -215,16 +215,16 @@ def build_gif(frames_dir: Path, out_gif: Path) -> int:
 
 def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     ordered = [
-        ("35_pitch_readiness_and_focus_pills.png", "01 - Craft Focus Pills & Team Readiness"),
-        ("36_launch_day_bunting_and_ledger.png", "02 - Launch Bunting & Ledger->Gazette"),
-        ("37_enoden_coastal_showcase.png", "03 - Enoden Showcase & Train Poster"),
-        ("32_morning_kamakura_gazette.png", "04 - Morning Kamakura Gazette & Rituals"),
-        ("33_founder_wardrobe_and_crest.png", "05 - Founder Wardrobe & 16x16 Crest"),
-        ("34_review_postmortem_and_crt_medals.png", "06 - Launch Review Post-Mortem & Tip"),
-        ("16_playable_crt_preview.png", "07 - 16-Bit CRT Playtest & Medals"),
-        ("30_veranda_matcha_whisk_ritual.png", "08 - Veranda Matcha Whisk Mini-Ritual"),
-        ("31_world_map_go_talk_and_almanac.png", "09 - Kamakura Year-in-Review Almanac"),
-        ("07_chapter5_enoshima_finale.png", "10 - 10-Char Ch.5 Lantern Finale"),
+        ("38_seasonal_timeline_planner.png", "01 - 7-Day Seasonal Timeline & Tooltips"),
+        ("39_pier_encore_and_dev_capsule.png", "02 - Pier Live Synth Encore & Jukebox"),
+        ("40_clean_new_studio_reset.png", "03 - Clean Mid-Session New Studio Reset"),
+        ("35_pitch_readiness_and_focus_pills.png", "04 - Craft Focus Pills & Team Readiness"),
+        ("36_launch_day_bunting_and_ledger.png", "05 - Launch Bunting & Ledger->Gazette"),
+        ("37_enoden_coastal_showcase.png", "06 - Enoden Showcase & Train Poster"),
+        ("32_morning_kamakura_gazette.png", "07 - Morning Kamakura Gazette & Rituals"),
+        ("33_founder_wardrobe_and_crest.png", "08 - Founder Wardrobe & 16x16 Crest"),
+        ("34_review_postmortem_and_crt_medals.png", "09 - Launch Review Post-Mortem & Tip"),
+        ("16_playable_crt_preview.png", "10 - 16-Bit CRT Playtest & Medals"),
         ("10_narrow_800x720_responsive.png", "11 - 800x720 Tablet Zero-Overlap"),
         ("15_mobile_390x844_responsive.png", "12 - 390x844 Mobile Bottom-Sheet"),
     ]
@@ -234,7 +234,7 @@ def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     header = 34
     canvas = Image.new("RGB", (cols * tw + (cols + 1) * pad, header + rows * th + (rows + 1) * pad), (28, 22, 18))
     draw = ImageDraw.Draw(canvas)
-    draw.text((14, 10), "Kamakura Seaside Studio -- Craft Focus & Readiness, Launch-Day Bunting, Ledger->Gazette, Enoden Train Poster & 3-Viewport QA", fill=(255, 244, 214))
+    draw.text((14, 10), "Kamakura Seaside Studio -- Reset Integrity, 7-Day Season Planner, Pier Encore, Dev Capsule, Volume & 3-Viewport QA", fill=(255, 244, 214))
 
     for idx, (fname, label) in enumerate(ordered):
         p = shots_dir / fname

@@ -331,6 +331,44 @@ try {
   }
   console.log("DESK_BUG_SWAT_PASS:", JSON.stringify(bugSwatRes));
 
+  // Verify 7-Day Kamakura Seasonal Timeline & Release Planner + Live Avatar Dock Status Tooltips!
+  if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
+  await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
+  await page.click('.drawer-tab[data-tab="story"]');
+  await page.waitForSelector("#season-timeline-planner .planner-day", { timeout: 5000 });
+  await page.evaluate(() => {
+    document.getElementById("season-timeline-card")?.scrollIntoView({ block: "center" });
+  });
+  await page.hover('#avatar-dock .avatar-card[data-char-id="mira"]');
+  await page.waitForTimeout(220);
+  const timelineCheck = await page.evaluate(() => {
+    const cells = [...document.querySelectorAll("#season-timeline-planner .planner-day")];
+    const tooltips = [...document.querySelectorAll("#avatar-dock .avatar-card")].map((el) => ({
+      char: el.getAttribute("data-char-id"),
+      tip: el.getAttribute("data-status-tooltip") || "",
+    }));
+    return {
+      dayCount: cells.length,
+      hasToday: cells.some((c) => c.classList.contains("is-today")),
+      hasLaunch: cells.some((c) => c.classList.contains("is-launch")),
+      hint: document.getElementById("season-planner-hint")?.textContent?.trim() || "",
+      tooltips,
+    };
+  });
+  if (
+    timelineCheck.dayCount !== 7 ||
+    !timelineCheck.hasToday ||
+    !timelineCheck.hasLaunch ||
+    !timelineCheck.hint ||
+    !timelineCheck.tooltips.some((t) => t.char === "mira" && t.tip.includes("Mina"))
+  ) {
+    throw new Error(`Seasonal Timeline & Avatar Tooltips check failed: ${JSON.stringify(timelineCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "38_seasonal_timeline_planner.png") });
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(140);
+  console.log("SEASONAL_TIMELINE_AND_AVATAR_TOOLTIPS_PASS:", JSON.stringify(timelineCheck));
+
   // Advance days & ship Game #1
   for (let i = 0; i < 6; i++) {
     if (await page.locator("#btn-ship-release").count()) break;
@@ -670,11 +708,28 @@ try {
   if (giftCardsCount !== 5) throw new Error(`Expected 5 regional gifts at Kamakura Gift Stall, got ${giftCardsCount}`);
   await page.locator('.btn-claim-gift[data-gift-id="uji_matcha"]').click();
   await page.waitForTimeout(200);
+  // Pull free Daily Retro Dev Capsule trivia from Aoi's counter gachapon!
+  await page.click("#btn-pull-dev-capsule");
+  await page.waitForTimeout(200);
+  const capsuleCheck = await page.evaluate(() => ({
+    countTxt: document.getElementById("dev-capsule-count")?.textContent?.trim() || "",
+    copyTxt: document.getElementById("dev-capsule-copy")?.textContent?.trim() || "",
+    btnDisabled: Boolean(document.getElementById("btn-pull-dev-capsule")?.hasAttribute("disabled")),
+    btnTxt: document.getElementById("btn-pull-dev-capsule")?.textContent?.trim() || "",
+  }));
+  if (
+    !capsuleCheck.countTxt.includes("1 / 12") ||
+    !capsuleCheck.btnDisabled ||
+    !capsuleCheck.btnTxt.includes("Pulled Today") ||
+    capsuleCheck.copyTxt.length < 20
+  ) {
+    throw new Error(`Daily Retro Dev Capsule check failed: ${JSON.stringify(capsuleCheck)}`);
+  }
   await page.click("#btn-get-niboshi");
   await page.waitForTimeout(220);
   const niboshiOk = await page.evaluate(() => Boolean(JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").niboshiTreatsOwned));
   if (!niboshiOk) throw new Error("Expected Niboshi cat treats to persist!");
-  console.log("NIBOSHI_AND_GIFT_STALL_PASS");
+  console.log("NIBOSHI_GIFT_STALL_AND_DEV_CAPSULE_PASS:", JSON.stringify(capsuleCheck));
 
   // Stardew-style Regional Gifting -> Loved (♥♥) reaction with Haru in Coastal Lane!
   await page.evaluate(() => window.__SV_DIORAMA__.hud.openCharacterDialogue("haru"));
@@ -700,6 +755,16 @@ try {
   // =========================================================================
   await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("shrine"));
   await page.waitForTimeout(600);
+  // Ring Bamboo Hill Shrine cedar bell & verify golden pixel acoustic ripples!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openShrineModal());
+  await page.waitForSelector("#btn-ring-bell", { timeout: 5000 });
+  await page.click("#btn-ring-bell");
+  await page.waitForTimeout(140);
+  const shrineBellRipple = await page.evaluate(() => window.__SV_DIORAMA__.app.hasActiveShrineBellRipple());
+  if (!shrineBellRipple) throw new Error("Expected golden Shrine Bell acoustic ripples after ringing bell!");
+  await page.click("#btn-shrine-done");
+  await page.waitForTimeout(160);
+  console.log("SHRINE_BELL_RIPPLE_PASS:", shrineBellRipple);
   const noteRes = await page.evaluate(() => {
     const { app, hud } = window.__SV_DIORAMA__;
     app.setMood("golden", true);
@@ -1465,17 +1530,36 @@ try {
   console.log("ENODEN_404_FALLBACK_AND_RECOVERY_PASS:", JSON.stringify({ intercepted: enoden404InterceptCount, focusAfter404Chain }));
 
   // =========================================================================
-  // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
+  // 5c. ENOSHIMA PIER LIVE SYNTH ENCORE + REN'S COASTAL JUKEBOX MASTER VOLUME + CALM MOTION & ARIA!
   // =========================================================================
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("expo"));
+  await page.waitForTimeout(420);
+  await page.evaluate(() => {
+    window.__SV_DIORAMA__.app.setMood("golden", true);
+    window.__SV_DIORAMA__.app.triggerPierEncore(false);
+  });
+  await page.waitForTimeout(240);
+  const encoreActive = await page.evaluate(() => window.__SV_DIORAMA__.app.isPierEncoreActive());
+  if (!encoreActive) throw new Error("Expected Enoshima Pier Live Synth Encore notes to be active!");
   await page.click("#btn-jukebox");
   await page.waitForSelector("#jukebox-modal", { timeout: 5000 });
   await page.locator('.jukebox-track-btn[data-track="lofi_rain"]').click();
   await page.waitForTimeout(150);
   await page.locator('.jukebox-track-btn[data-track="midnight_boss"]').click();
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(180);
+  // Adjust Master Volume slider to 65% and verify persistence!
+  await page.evaluate(() => {
+    const sl = document.getElementById("jukebox-volume-slider");
+    if (sl) {
+      sl.value = "65";
+      sl.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  await page.waitForTimeout(160);
   const jukeboxCheck = await page.evaluate(async () => {
     const modal = document.getElementById("jukebox-modal");
     const title = document.getElementById("jukebox-np-title")?.textContent || "";
+    const volPct = document.getElementById("jukebox-volume-pct")?.textContent?.trim() || "";
     const eq = document.getElementById("jukebox-eq-canvas");
     const f0 = eq ? eq.toDataURL() : "";
     await new Promise((r) => setTimeout(r, 220));
@@ -1484,6 +1568,9 @@ try {
       role: modal?.getAttribute("role"),
       ariaModal: modal?.getAttribute("aria-modal"),
       title,
+      volPct,
+      volNum: window.__SV_DIORAMA__.app.audio.getMasterVolume(),
+      volStored: localStorage.getItem("sv_kamakura_volume_v1"),
       eqChanged: f0.length > 100 && f0 !== f1,
     };
   });
@@ -1491,14 +1578,23 @@ try {
     jukeboxCheck.role !== "dialog" ||
     jukeboxCheck.ariaModal !== "true" ||
     !jukeboxCheck.title.includes("Midnight Pixel Boss") ||
+    jukeboxCheck.volPct !== "65%" ||
+    jukeboxCheck.volNum !== 0.65 ||
+    jukeboxCheck.volStored !== "0.65" ||
     !jukeboxCheck.eqChanged
   ) {
-    throw new Error(`Ren's Coastal Jukebox check failed: ${JSON.stringify(jukeboxCheck)}`);
+    throw new Error(`Ren's Coastal Jukebox & Volume check failed: ${JSON.stringify(jukeboxCheck)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "21_rens_coastal_jukebox.png") });
   await page.click("#btn-jukebox-close");
-  await page.waitForTimeout(180);
-  console.log("RENS_COASTAL_JUKEBOX_PASS:", JSON.stringify(jukeboxCheck));
+  await page.waitForTimeout(140);
+  // Trigger a fresh Synth Encore burst right before capture so pixel ♪ notes & "Encore! ♪" pop crisply over the synth!
+  await page.evaluate(() => window.__SV_DIORAMA__.app.triggerPierEncore(false));
+  await page.waitForTimeout(260);
+  await page.screenshot({ path: resolve(OUT_DIR, "39_pier_encore_and_dev_capsule.png") });
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("studio"));
+  await page.waitForTimeout(360);
+  console.log("RENS_JUKEBOX_VOLUME_AND_PIER_ENCORE_PASS:", JSON.stringify({ encoreActive, ...jukeboxCheck }));
 
   // Verify Calm Motion Mode toggle + ARIA attributes inside ? Studio Guide!
   await page.click("#btn-guide");
@@ -1545,17 +1641,18 @@ try {
     const parsed = JSON.parse(exported);
     hud.importStudioBackupJson(exported);
     return (
-      parsed.schema === "kamakura-studio-backup-v4" &&
+      parsed.schema === "kamakura-studio-backup-v5" &&
       parsed.localMeta?.storyState?.discoveredFieldNotes?.includes("fn_shrine_koi") &&
       parsed.localMeta?.storyState?.earnedSeasonalSeals?.includes("spring") &&
       parsed.localMeta?.storyState?.founderOutfit === "matcha" &&
       parsed.localMeta?.storyState?.studioCrest === "wave" &&
+      (parsed.localMeta?.storyState?.collectedDevCapsules || []).length >= 1 &&
       Array.isArray(parsed.localMeta?.scrapbook) &&
       parsed.localMeta.scrapbook.length >= 1
     );
   });
-  if (!backupOk) throw new Error("Studio JSON Backup v4 export/import round-trip failed!");
-  console.log("BACKUP_EXPORT_IMPORT_V4_PASS");
+  if (!backupOk) throw new Error("Studio JSON Backup v5 export/import round-trip failed!");
+  console.log("BACKUP_EXPORT_IMPORT_V5_PASS");
 
   // =========================================================================
   // 6. Tier 2 Ocean Loft Living World + 800x720 Tablet + 390x844 Mobile Zero-Overlap!
@@ -1906,6 +2003,142 @@ try {
     throw new Error(`Expected focus restored to #btn-mail after Gazette -> Shrine async chain, got: "${focusAfterGazetteShrine}"`);
   }
   console.log("GAZETTE_TO_SHRINE_ASYNC_CHAIN_AND_SPARK_PASS:", JSON.stringify({ ...afterShrineSpark, focusAfterGazetteShrine }));
+
+  // =========================================================================
+  // 8c. REAL CHROMIUM DAY-29 YEAR-END AWARDS VIA GAZETTE -> VISIT SHRINE!
+  //     Advances cleanly through real worker.endDay(10..27), then clicks
+  //     #btn-end-day on Day 28 -> Day 29 (nextDay % 28 === 1)!
+  // =========================================================================
+  await page.evaluate(async () => {
+    const { worker, hud } = window.__SV_DIORAMA__;
+    let boot = await worker.bootstrap();
+    while (Number(boot?.clock?.day ?? 1) < 28) {
+      await worker.endDay(Number(boot.clock.day));
+      boot = await worker.bootstrap();
+    }
+    // Ensure Year 1 annual awards hasn't been marked seen yet so Day 29 triggers it naturally!
+    const raw = localStorage.getItem("sv_kamakura_story_v1");
+    if (raw) {
+      const st = JSON.parse(raw);
+      st.annualAwardYearsSeen = [];
+      localStorage.setItem("sv_kamakura_story_v1", JSON.stringify(st));
+    }
+    await hud.syncFromBootstrap(boot, true, true);
+  });
+  await page.waitForTimeout(200);
+  const execsBeforeDay29 = await page.evaluate(() => window.__SV_DIORAMA__.hud.getPostWakeExecutions().length);
+  await page.click("#btn-end-day");
+  await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+  await page.click("#btn-ledger-gazette");
+  await page.waitForSelector('#morning-gazette-modal .btn-gazette-jump[data-action="shrine"]', { timeout: 5000 });
+  await page.click('#morning-gazette-modal .btn-gazette-jump[data-action="shrine"]');
+  await page.waitForSelector("#shrine-modal", { timeout: 8000 });
+  await page.waitForTimeout(260);
+  const day29DuringShrine = await page.evaluate((prevLen) => ({
+    awardsOpen: Boolean(document.getElementById("awards-ceremony-modal")),
+    addedCount: window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen,
+  }), execsBeforeDay29);
+  if (day29DuringShrine.awardsOpen || day29DuringShrine.addedCount !== 0) {
+    throw new Error(`Day-29 Year-End Awards fired prematurely while Shrine was open: ${JSON.stringify(day29DuringShrine)}`);
+  }
+  await page.click("#btn-shrine-done");
+  await page.waitForSelector("#awards-ceremony-modal", { timeout: 8000 });
+  await page.waitForTimeout(1100);
+  const day29AwardsCheck = await page.evaluate((prevLen) => {
+    const execs = window.__SV_DIORAMA__.hud.getPostWakeExecutions();
+    return {
+      awardsOpen: Boolean(document.getElementById("awards-ceremony-modal")),
+      addedCount: execs.length - prevLen,
+      latest: execs[execs.length - 1] || null,
+    };
+  }, execsBeforeDay29);
+  if (!day29AwardsCheck.awardsOpen || day29AwardsCheck.addedCount !== 1 || day29AwardsCheck.latest?.day !== 29 || day29AwardsCheck.latest?.outcome !== "awards") {
+    throw new Error(`Real Day-29 Year-End Awards via Gazette -> Shrine failed: ${JSON.stringify(day29AwardsCheck)}`);
+  }
+  await page.click("#btn-awards-done");
+  await page.waitForTimeout(200);
+  console.log("REAL_DAY29_YEAR_END_AWARDS_GAZETTE_SHRINE_PASS:", JSON.stringify(day29AwardsCheck));
+
+  // =========================================================================
+  // 8d. FULL MID-SESSION `Start New Studio` RESET REGRESSION (REAL CHROMIUM)!
+  //     Verifies all 9 studio localStorage keys, in-memory spark/wake state,
+  //     decor/bunting, scene/tier, zero phantom delta popups & preserved global prefs!
+  // =========================================================================
+  // Turn ON global Calm Motion (while Master Volume is already 0.65) to verify global prefs survive reset!
+  await page.evaluate(() => window.__SV_DIORAMA__.app.setCalmMotion(true));
+  if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
+  await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  await page.click('.drawer-tab[data-tab="upgrades"]');
+  await page.waitForSelector("#btn-new-studio", { timeout: 5000 });
+  await page.click("#btn-new-studio"); // Step 1: arm confirmation
+  await page.waitForTimeout(140);
+  await page.click("#btn-new-studio"); // Step 2: confirm erase & start new studio
+  await page.waitForSelector("#welcome-studio-modal", { timeout: 10000 });
+  await page.waitForTimeout(260);
+  const resetAudit = await page.evaluate(() => {
+    const { app, hud } = window.__SV_DIORAMA__;
+    const strictNullKeys = [
+      "sv_kamakura_studio_name_v1",
+      "sv_kamakura_game_titles_v1",
+      "sv_kamakura_hearts_v1",
+      "sv_kamakura_mail_read_day_v1",
+      "sv_kamakura_heart_events_v1",
+      "sv_kamakura_scrapbook_v1",
+      "sv_kamakura_ema_wish_v1",
+      "sv_kamakura_cart_designs_v1",
+    ];
+    const leftoverStudioKeys = strictNullKeys.filter((k) => localStorage.getItem(k) !== null);
+    // syncFromBootstrap(boot, true) calls syncDailyGiftToken(1) which may initialize a fresh Day-1 default story record;
+    // assert that EVERY story progression field is strictly back to pristine Day-1 defaults!
+    const stRaw = localStorage.getItem("sv_kamakura_story_v1");
+    const st = stRaw ? JSON.parse(stRaw) : null;
+    const storyPristine =
+      !st ||
+      ((st.seenChapters || []).length === 0 &&
+        (st.decisions || []).length === 0 &&
+        (st.discoveredFieldNotes || []).length === 0 &&
+        (st.earnedSeasonalSeals || []).length === 0 &&
+        (st.unlockedDecor || []).length === 0 &&
+        (st.collectedDevCapsules || []).length === 0 &&
+        (st.awardTrophies || []).length === 0 &&
+        st.founderOutfit === "indigo" &&
+        st.studioCrest === "lantern" &&
+        st.niboshiTreatsOwned === false);
+    return {
+      welcomeOpen: Boolean(document.getElementById("welcome-studio-modal")),
+      scene: app.getScene(),
+      tier: app.getTier(),
+      placedDecor: app.getPlacedStudioDecorIds().length,
+      buntingVisible: app.isLaunchDayBuntingVisible(),
+      sparkShownCount: hud.getSparkCardShownCount(),
+      postWakeCount: hud.getPostWakeExecutions().length,
+      deltaPopupCount: document.querySelectorAll("#hud-deltas .hud-delta-float").length,
+      toastVisible: document.getElementById("hud-toast")?.classList.contains("visible") ?? false,
+      leftoverStudioKeys,
+      storyPristine,
+      calmMotionPreserved: localStorage.getItem("sv_kamakura_calm_motion_v1") === "1" && app.isCalmMotion(),
+      volumePreserved: localStorage.getItem("sv_kamakura_volume_v1") === "0.65" && app.audio.getMasterVolume() === 0.65,
+    };
+  });
+  if (
+    !resetAudit.welcomeOpen ||
+    resetAudit.scene !== "studio" ||
+    resetAudit.tier !== 1 ||
+    resetAudit.placedDecor !== 0 ||
+    resetAudit.buntingVisible ||
+    resetAudit.sparkShownCount !== 0 ||
+    resetAudit.postWakeCount !== 0 ||
+    resetAudit.deltaPopupCount !== 0 ||
+    resetAudit.toastVisible ||
+    resetAudit.leftoverStudioKeys.length > 0 ||
+    !resetAudit.storyPristine ||
+    !resetAudit.calmMotionPreserved ||
+    !resetAudit.volumePreserved
+  ) {
+    throw new Error(`Mid-session Start New Studio reset audit failed: ${JSON.stringify(resetAudit)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "40_clean_new_studio_reset.png") });
+  console.log("CLEAN_NEW_STUDIO_RESET_PASS:", JSON.stringify(resetAudit));
 
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 

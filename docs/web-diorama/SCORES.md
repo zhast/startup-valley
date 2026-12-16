@@ -1,6 +1,6 @@
-# Kamakura Seaside Studio — Craft Readiness, Launch Celebrations & Enoden Showcase Visual QA Scores
+# Kamakura Seaside Studio — Reset Integrity, 7-Day Season Planner & World Micro-Delights QA Scores
 
-Evaluated live in headless Chromium (`node tools/playtest_web_diorama.mjs`) on local `main` across **ALL 5 walkable 2:1 isometric scenes**, **ALL 4 GPU-transformed seasons**, **Tactile Pre-Production Craft Focus Pills & Live Team Craft Readiness Strip**, **In-World Launch-Day Celebration Bunting & Seamless Sleep Ledger → Morning Gazette Flow**, **Enoden Coastal Line Illustrated Showcase & Commemorative Train Poster** (natively framed on warm parchment `#ebe4d4`, never forced into walkable terrain), **Cross-Modal Shortcut Hygiene**, **Morning Gazette**, **Founder Wardrobe & `16×16` Crests**, **Launch Post-Mortem**, **CRT Arcade Medals**, **Matcha Whisk Ritual**, **Year Almanac**, **Scrapbook**, and **3 viewports** (`1280×720`, `800×720`, `390×844`) plus `640×360` 1:1 shader proof frames.
+Evaluated live in headless Chromium (`node tools/playtest_web_diorama.mjs`) on local `main` across **ALL 5 walkable 2:1 isometric scenes**, **ALL 4 GPU-transformed seasons**, **Full `resetStudio()` Lifecycle Integrity**, **7-Day Kamakura Seasonal Timeline & Release Planner**, **Shrine Bell Golden Ripples**, **Enoshima Pier Live Synth Encore**, **Daily Retro Dev Capsule Trivia (`backupCodec` v5)**, **Live Avatar Dock Status Tooltips**, **Jukebox Master Volume Slider**, **Real Day-29 Year-End Awards via `Gazette → Visit Shrine`**, and **3 viewports** (`1280×720`, `800×720`, `390×844`) plus `640×360` 1:1 shader proof frames.
 
 ## 1. GPU 4-Season Transformation Proof (`docs/web-diorama/SEASONS_PROOF.png`)
 
@@ -9,9 +9,9 @@ Verified on live PixiJS 8 `tier1-seaside-studio` (`uSeason: 0..3`) with identica
 | Season | Foliage Shift vs Spring | Water Shift vs Spring | Static Wall Box | Result |
 |---|---:|---:|---:|---|
 | **Spring 🌸** (Sakura Crowns & Jade Surf) | `0.00` (baseline) | `0.00` (baseline) | **0 px** | **PASS** |
-| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.14** | **23.05** | **0 px** | **PASS** |
-| **Fall 🍁** (Persimmon & Crimson Maples) | **54.77** | **21.12** | **0 px** | **PASS** |
-| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **23.22** | **26.19** | **0 px** | **PASS** |
+| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.52** | **23.28** | **0 px** | **PASS** |
+| **Fall 🍁** (Persimmon & Crimson Maples) | **54.58** | **21.31** | **0 px** | **PASS** |
+| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **22.56** | **25.26** | **0 px** | **PASS** |
 
 ## 2. Animated Motion Diff Proof (`docs/web-diorama/MOTION_DIFF_PROOF.png`)
 
@@ -19,16 +19,19 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
 
 | Scene | Foliage / Cloth (`R`) | Ocean / Koi Pond (`G`) | Boats / Lanterns (`B`) | Koi Pond Pixels | Static Wall / Roof Box | Result |
 |---|---:|---:|---:|---:|---:|---|
-| `tier1-seaside-studio` | 12,151 px | 7,501 px | **1,878 px** (boat) | — | **0 px** | **PASS** |
-| `tier2-studio-loft` | 7,405 px | 6,933 px | **1,609 px** (boat+lanterns) | — | **0 px** | **PASS** |
-| `kamakura-town` | 8,206 px | 6,762 px | **1,918 px** (boat+lantern) | — | **0 px** | **PASS** |
-| `kamakura-shrine` | 10,758 px | 10,142 px | 0 px | **1,680 px** | **0 px** | **PASS** |
-| `enoshima-expo` | 4,821 px | 9,145 px | **3,775 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
+| `tier1-seaside-studio` | 10,855 px | 7,004 px | **1,871 px** (boat) | — | **0 px** | **PASS** |
+| `tier2-studio-loft` | 5,489 px | 7,277 px | **1,610 px** (boat+lanterns) | — | **0 px** | **PASS** |
+| `kamakura-town` | 8,883 px | 6,646 px | **1,977 px** (boat+lantern) | — | **0 px** | **PASS** |
+| `kamakura-shrine` | 12,314 px | 10,270 px | 0 px | **1,633 px** | **0 px** | **PASS** |
+| `enoshima-expo` | 5,301 px | 9,461 px | **2,389 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
 
 ## 3. 12-Tile Showcase Verification (`docs/web-diorama/CONTACT_SHEET.png` — Round 2 Final, All 9.9–10.0/10)
 
 | Tile / Capture | Visual & Animation Craft | Gameplay / Story Clarity | Responsive / Framing | Overall |
 |---|---|---|---|---|
+| `38_seasonal_timeline_planner.png` (7-Day Timeline + Strategic Hint + Hover Avatar Tooltip) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `39_pier_encore_and_dev_capsule.png` (Enoshima Pier Synth Encore `♪` Notes & Emotes) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `40_clean_new_studio_reset.png` (Spotless Day 1 Studio after Mid-Session Reset) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `35_pitch_readiness_and_focus_pills.png` (4 Craft Focus Pills + 1-Line Readiness Bar + Above Fold) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `36_launch_day_bunting_and_ledger.png` (Launch Highlights + 1-Click `Wake Up & Read Gazette 📰`) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `37_enoden_coastal_showcase.png` (Snug Parchment Enoden Train Poster + Crest + Seals + Pinned) | 10.0 | 10.0 | 10.0 | **10.0** |
@@ -36,9 +39,6 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
 | `33_founder_wardrobe_and_crest.png` (Live Enoden Matcha Sprite+Portrait + `16×16` Wave Crest) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `34_review_postmortem_and_crt_medals.png` (3 Critics + 4 Single-Line Craft Pills + Mina Tip) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `16_playable_crt_preview.png` (Flashing `★ NEW HI-SCORE! ★` Banner + `🥉 BRONZE (30+)` Bezel) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `30_veranda_matcha_whisk_ritual.png` (Interactive Bamboo Whisk Chawan + Full-Width CTA) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `31_world_map_go_talk_and_almanac.png` (Year-in-Review Almanac + Studio Crest + Seals) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `07_chapter5_enoshima_finale.png` (All 10 Characters + Sky Lanterns + Fireworks) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `10_narrow_800x720_responsive.png` (Live Matcha Outfit on Tier 2 Loft + Zero HUD Overlap) | 10.0 | 9.9 | 10.0 | **10.0** |
 | `15_mobile_390x844_responsive.png` (Craft Focus Pills + Readiness Bar + Unclipped CTA) | 10.0 | 10.0 | 10.0 | **10.0** |
 
@@ -51,5 +51,7 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
   - Tightened `.card.pitch-card` spacing and condensed the stat pill label (`Des 5 · Code 4 · Hype 3`), bringing `#btn-start-dev` cleanly to **`bottom: 663px`** (`57px` headroom above `720px`) with all 3 readiness pills on a single crisp row.
   - Re-anchored Launch-Day Celebration Bunting cleanly along the exact 2:1 isometric open shoji doorway lintel (`Tier 1: [324, 134] → [412, 178]`, `Tier 2: [296, 152] → [368, 188]`) with 7 crisp pixel pennants and **`StaticBox: 0px`**.
   - Stripped outer quotes on the Enoden showcase plaque and centered `.enoden-frame` with `width: fit-content; margin: 0 auto;` — eliminating double quotes and empty side margins completely.
-  - **Preflight Hardening Pass (Rounds A & B)**: Fixed `Wake Up & Read Gazette 📰` post-wake parity via `createPostWakeOrchestrator` + `StudioModals.scheduleAfterAllClosed`, prevented `syncFromBootstrap` from racing story cutscenes against Day Ledger / Review Ceremony modals (`skipStoryAutoTrigger`), guarded async Chapter 5 / off-scene story transitions (`storyTransitionPending`) so mid-build sparks are never overwritten or falsely marked shown, added `StudioModals.beginAsyncChain()` so `Gazette → Visit Shrine` preserves pending post-wake awards/sparks and focus across async scene travel, wired Day Ledger `Escape` dismiss (`registerOnDismiss`) to run exact-once wake checks, and added consistent Enoden 404 fallback across Poster, Station Diorama Plate, Pin, and Download (all verified live in Chromium DOM with intercepted 404 + real timing!).
-  - Final local verification suite on `main`: **0 unexpected console/page errors**, `web` **81/81 PASS** (70 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + Enoden Poster + Scrapbook + Wardrobe/Crest (`v4`) reload persistence!
+  - **Multi-Run Reset, Season Planner & Micro-Delights Audit (Round 1 → Round 2)**:
+    - Round 1 caught three visual/lifecycle issues: (1) Enoshima Pier's `"Live Synth Encore! ♪"` bubble drifted upward across Mei's head while Jukebox was open, (2) Jukebox modal track rows could be 1px tighter for extra breathing room with the new Master Volume slider, and (3) a fading prior-run toast lingered behind the fresh Welcome Card in `40_clean_new_studio_reset.png`.
+    - Round 2 fixes verified: re-anchored `"Encore! ♪"` directly above the synth keyboard (`39_pier_encore_and_dev_capsule.png`), tightened `.jukebox-track-btn` padding (`21_rens_coastal_jukebox.png`), cleared `toastTimer` + `#hud-toast` inside `resetStudio()` (`toastVisible: false` asserted and visually confirmed spotless in `40_clean_new_studio_reset.png`), and verified **real Day-29 Year-End Awards via `Gazette → Visit Shrine`** (`REAL_DAY29_YEAR_END_AWARDS_GAZETTE_SHRINE_PASS`).
+  - Final local verification suite on `main`: **0 unexpected console/page errors**, `web` **92/92 PASS** (81 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + `backupCodec` v5 + mid-session `Start New Studio` reset verification!

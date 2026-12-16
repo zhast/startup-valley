@@ -806,8 +806,8 @@ export class DioramaApp {
   triggerPierEncore(switchToExpoTrack = false): void {
     this.audio.playEncoreChord();
     if (switchToExpoTrack) this.audio.setJukeboxTrack("expo");
-    this.ambient.triggerPierEncore(278, 204);
-    this.bubbles.spawn(278, 178, "hype", "Live Synth Encore! ♪", true);
+    this.ambient.triggerPierEncore(286, 206);
+    this.bubbles.spawn(304, 196, "hype", "Encore! ♪", true);
     for (const id of ["ren", "mei", "kaito", "kenji", "founder"]) {
       this.spawnEmoteAt(id, id === "ren" || id === "mei" ? "♪" : "♥");
     }

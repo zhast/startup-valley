@@ -1322,6 +1322,12 @@ export class StudioHud {
       this.tickerState.posts = [];
       this.tickerState.idx = 0;
       if (this.deltasEl) this.deltasEl.innerHTML = "";
+      if (this.toastTimer !== null) {
+        window.clearTimeout(this.toastTimer);
+        this.toastTimer = null;
+      }
+      this.toastEl.classList.remove("visible");
+      this.toastEl.textContent = "";
 
       // Wipe all studio-scoped localStorage keys (preserving calmMotion & audio prefs)
       clearStudioLocalMeta();
