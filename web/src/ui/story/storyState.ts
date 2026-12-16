@@ -785,3 +785,151 @@ export function hasMatchaInspiredToday(day: number): boolean {
   const st = loadStoryState();
   return st.matchaRitualDay >= Math.max(1, Number(day) || 1);
 }
+
+// ---------------------------------------------------------------------------
+// Franchise / Sequel Lineage Grouping & Year-in-Review Kamakura Almanac
+// ---------------------------------------------------------------------------
+export interface FranchiseLineage {
+  baseTitle: string;
+  titleCount: number;
+  totalRevenueCents: number;
+  peakScore: number;
+  latestTitle: string;
+  isSeries: boolean;
+}
+
+export function normalizeFranchiseBaseTitle(title: string): string {
+  return String(title || "Untitled Cartridge")
+    .trim()
+    .replace(/\s+(?:DX|II|III|IV|V|VI|[2-9])$/i, "")
+    .trim();
+}
+
+export function groupFranchiseLineages(history: any[]): FranchiseLineage[] {
+  const groups = new Map<string, FranchiseLineage>();
+  for (const p of history ?? []) {
+    const fullTitle = displayProductName(p);
+    const base = normalizeFranchiseBaseTitle(fullTitle);
+    const key = base.toLowerCase();
+    const rev = Math.max(0, Number(p?.salesCents ?? 0));
+    const score = Math.max(0, Number(p?.review?.score ?? 0));
+    const cur = groups.get(key);
+    if (!cur) {
+      groups.set(key, {
+        baseTitle: base,
+        titleCount: 1,
+        totalRevenueCents: rev,
+        peakScore: score,
+        latestTitle: fullTitle,
+        isSeries: false,
+      });
+    } else {
+      cur.titleCount += 1;
+      cur.totalRevenueCents += rev;
+      cur.peakScore = Math.max(cur.peakScore, score);
+      cur.latestTitle = fullTitle;
+      cur.isSeries = cur.titleCount >= 2;
+    }
+  }
+  return [...groups.values()].sort((a, b) => {
+    if (a.isSeries !== b.isSeries) return a.isSeries ? -1 : 1;
+    return b.totalRevenueCents - a.totalRevenueCents || b.peakScore - a.peakScore;
+  });
+}
+
+export interface YearAlmanacFriend {
+  id: string;
+  name: string;
+  hearts: number;
+}
+
+export interface YearAlmanacTopGame {
+  id: string;
+  title: string;
+  topicId: string;
+  typeId: string;
+  score: number;
+  shellId?: string | null;
+  stickerId?: string | null;
+}
+
+export interface YearAlmanacData {
+  studioName: string;
+  year: number;
+  day: number;
+  motto: string;
+  lifetimeRevenueCents: number;
+  fans: number;
+  shippedCount: number;
+  topGame: YearAlmanacTopGame | null;
+  closestFriend: YearAlmanacFriend | null;
+  earnedSeals: SeasonId[];
+  milestonesUnlocked: number;
+  milestonesTotal: number;
+  fieldNotesCount: number;
+  franchises: FranchiseLineage[];
+  featuredPhoto: { thumbDataUrl: string; caption: string; locationName: string; year: number; day: number } | null;
+}
+
+export function buildYearAlmanacData(input: {
+  studioName: string;
+  year: number;
+  day: number;
+  fans: number;
+  history: any[];
+  friends: YearAlmanacFriend[];
+  featuredPhoto?: { thumbDataUrl: string; caption: string; locationName: string; year: number; day: number } | null;
+}): YearAlmanacData {
+  const st = loadStoryState();
+  const history = input.history ?? [];
+  const lifetimeRevenueCents = history.reduce((sum, p) => sum + Math.max(0, Number(p?.salesCents ?? 0)), 0);
+  const topHist = history.reduce<any | null>(
+    (b, p) => (!b || Number(p?.review?.score ?? 0) > Number(b?.review?.score ?? 0) ? p : b),
+    null,
+  );
+  const topJam = (st.jamCartridges ?? []).reduce<JamCartridgeRecord | null>(
+    (b, j) => (!b || Number(j.score ?? 0) > Number(b.score ?? 0) ? j : b),
+    null,
+  );
+  let topGame: YearAlmanacTopGame | null = null;
+  if (topHist) {
+    topGame = {
+      id: String(topHist.id || ""),
+      title: displayProductName(topHist),
+      topicId: String(topHist.topicId || "gaming"),
+      typeId: String(topHist.typeId || "course"),
+      score: Number(topHist.review?.score ?? 0),
+    };
+  } else if (topJam) {
+    topGame = {
+      id: topJam.id,
+      title: topJam.title,
+      topicId: topJam.topicId,
+      typeId: topJam.typeId,
+      score: topJam.score,
+      shellId: topJam.shellId,
+      stickerId: topJam.stickerId,
+    };
+  }
+
+  const closestFriend =
+    [...(input.friends ?? [])].sort((a, b) => b.hearts - a.hearts)[0] ?? null;
+
+  return {
+    studioName: input.studioName || "Kamakura Lantern Works",
+    year: Math.max(1, Number(input.year ?? 1) || 1),
+    day: Math.max(1, Number(input.day ?? 1) || 1),
+    motto: computeStudioMotto(st.storyFlags),
+    lifetimeRevenueCents,
+    fans: Math.max(0, Number(input.fans ?? 0) || 0),
+    shippedCount: history.length,
+    topGame,
+    closestFriend,
+    earnedSeals: [...st.earnedSeasonalSeals],
+    milestonesUnlocked: st.unlockedMilestones.length,
+    milestonesTotal: CAREER_MILESTONES.length,
+    fieldNotesCount: st.discoveredFieldNotes.length,
+    franchises: groupFranchiseLineages(history),
+    featuredPhoto: input.featuredPhoto ?? null,
+  };
+}

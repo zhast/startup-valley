@@ -42,6 +42,7 @@ export function renderStoryJournal(
   onLaunchPierJam?: () => void,
   activeFestival?: FestivalAtmosphereId,
   onSelectFestival?: (mode: FestivalAtmosphereId) => void,
+  onOpenYearAlmanac?: () => void,
 ): void {
   host.beginOpen();
 
@@ -180,7 +181,10 @@ export function renderStoryJournal(
             : ""
         }
 
-        <div class="section-label">📷 Kamakura Photo Scrapbook (${scrapbookPhotos.length} / ${MAX_SCRAPBOOK_PHOTOS} Memories)</div>
+        <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <span>📷 Kamakura Photo Scrapbook (${scrapbookPhotos.length} / ${MAX_SCRAPBOOK_PHOTOS} Memories)</span>
+          ${onOpenYearAlmanac ? `<button type="button" class="action-btn compact amber" id="btn-open-year-almanac">📅 Year Almanac</button>` : ""}
+        </div>
         ${scrapbookHtml}
 
         <div class="section-label">7-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / ${CHAPTER_CATALOG.length} Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes · 🏅 ${storyState.unlockedMilestones.length} / ${CAREER_MILESTONES.length} Milestones)</div>
@@ -264,7 +268,17 @@ export function renderStoryJournal(
       onLaunchPierJam,
       activeFestival,
       onSelectFestival,
+      onOpenYearAlmanac,
     );
+
+  const almanacBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-open-year-almanac");
+  if (almanacBtn && onOpenYearAlmanac) {
+    almanacBtn.addEventListener("click", () => {
+      host.audio.playUiClick();
+      host.close();
+      onOpenYearAlmanac();
+    });
+  }
 
   host.overlay.querySelectorAll<HTMLButtonElement>(".scrapbook-polaroid").forEach((btn) => {
     btn.addEventListener("click", () => {

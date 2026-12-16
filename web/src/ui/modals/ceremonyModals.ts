@@ -16,7 +16,10 @@ import {
 import {
   computeAwardBracket,
   recordAwardCeremony,
+  SEASON_ORDER,
+  SEASONAL_SEALS,
   type AwardTrophyRecord,
+  type YearAlmanacData,
 } from "../storyEngine";
 import { escAttr, fmtMoney, type DayLedgerData, type ModalHost } from "./modalShell";
 
@@ -465,4 +468,116 @@ export function renderAwardsCeremony(
   host.overlay.querySelector("#btn-awards-reveal")!.addEventListener("click", revealWinner);
   host.overlay.querySelector("#btn-awards-close")!.addEventListener("click", closeFn);
   host.overlay.querySelector("#btn-awards-done")!.addEventListener("click", closeFn);
+}
+
+/**
+ * Warm washi-parchment Year-in-Review Kamakura Almanac summarizing Top Cartridge,
+ * Lifetime Revenue & Fans, Closest Coastal Friend, Earned Seasonal Seals, Studio Motto & Featured Postcard!
+ */
+export function renderYearAlmanacModal(
+  host: ModalHost,
+  data: YearAlmanacData,
+): void {
+  host.beginOpen();
+
+  const topBoxUrl = data.topGame
+    ? renderBoxArtDataUrl({
+        productId: data.topGame.id,
+        topicId: data.topGame.topicId,
+        typeId: data.topGame.typeId,
+        title: data.topGame.title,
+        score: data.topGame.score,
+        shellId: data.topGame.shellId,
+        stickerId: data.topGame.stickerId,
+      })
+    : null;
+
+  const sealsHtml = SEASON_ORDER.map((s) => {
+    const def = SEASONAL_SEALS[s];
+    const earned = data.earnedSeals.includes(s);
+    return `<span class="almanac-seal-pill ${earned ? "earned" : "locked"}" style="${earned ? `border-color:${def.inkColor};color:${def.inkColor}` : ""}">${def.icon} ${def.postmarkWord}</span>`;
+  }).join("");
+
+  const friendHtml = data.closestFriend
+    ? `<div class="almanac-friend-card">
+        <img src="${staffPortrait(data.closestFriend.id)}" alt="${data.closestFriend.name}" />
+        <div>
+          <div class="almanac-label">Closest Coastal Friend</div>
+          <strong>${data.closestFriend.name}</strong>
+          <div class="hearts-row" style="font-size:12px">${"♥".repeat(Math.max(1, data.closestFriend.hearts))}${"♡".repeat(Math.max(0, 5 - Math.max(1, data.closestFriend.hearts)))}</div>
+        </div>
+      </div>`
+    : "";
+
+  const photoHtml = data.featuredPhoto
+    ? `<div class="almanac-photo-card">
+        <div class="almanac-label">📷 Featured Kamakura Scrapbook Postcard</div>
+        <div class="almanac-photo-frame">
+          <img src="${data.featuredPhoto.thumbDataUrl}" alt="${data.featuredPhoto.caption}" />
+        </div>
+        <div class="almanac-photo-cap">“${data.featuredPhoto.caption}” · <span>${data.featuredPhoto.locationName}</span></div>
+      </div>`
+    : `<div class="card-sub" style="text-align:center">Pin a postcard from Photo Mode (P) to feature your studio memory on this Almanac page!</div>`;
+
+  host.overlay.innerHTML = `
+    <div class="modal-card wide" id="year-almanac-modal">
+      <div class="modal-header" style="background:linear-gradient(135deg,#3e2618 0%,#2b5e59 100%)">
+        <div>
+          <h3>📅 ${data.studioName} — Kamakura Year ${data.year} Almanac</h3>
+          <div style="font-size:11.5px;opacity:0.9;margin-top:2px">Day ${data.day} · <em>${data.motto}</em></div>
+        </div>
+        <button class="drawer-close" id="btn-almanac-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body" style="max-height:76vh;overflow-y:auto">
+        <div class="almanac-hero-grid">
+          <div class="almanac-top-game">
+            ${
+              topBoxUrl && data.topGame
+                ? `<span class="box-art-wrap ${isGoldBoxArt(data.topGame.score) ? "gold-foil" : ""}">
+                    <img class="box-art-img" style="width:52px;height:65px" src="${topBoxUrl}" alt="${data.topGame.title}" />
+                  </span>
+                  <div>
+                    <div class="almanac-label">Top-Rated Cartridge</div>
+                    <strong style="font-size:14px;color:#2c1d13">${data.topGame.title}</strong>
+                    <div style="margin-top:3px"><span class="badge ${data.topGame.score >= 8 ? "great" : "amber"}">★ ${data.topGame.score}/10</span></div>
+                  </div>`
+                : `<div><div class="almanac-label">Top-Rated Cartridge</div><strong>Ready for Debut Launch!</strong></div>`
+            }
+          </div>
+          ${friendHtml}
+        </div>
+
+        <div class="almanac-stats-row">
+          <div class="analytics-chip">
+            <div class="analytics-chip-lbl">Lifetime Revenue</div>
+            <div class="analytics-chip-val">${fmtMoney(data.lifetimeRevenueCents)}</div>
+          </div>
+          <div class="analytics-chip">
+            <div class="analytics-chip-lbl">Kamakura Fans</div>
+            <div class="analytics-chip-val">★ ${data.fans} Fans</div>
+          </div>
+          <div class="analytics-chip">
+            <div class="analytics-chip-lbl">Shipped & Milestones</div>
+            <div class="analytics-chip-val">${data.shippedCount} Games · ${data.milestonesUnlocked}/${data.milestonesTotal} 🏅</div>
+          </div>
+        </div>
+
+        <div class="section-label">📮 Earned Seasonal Postmark Seals (${data.earnedSeals.length} / 4)</div>
+        <div class="almanac-seals-ribbon">${sealsHtml}</div>
+
+        ${photoHtml}
+
+        <button type="button" class="action-btn amber" id="btn-almanac-done">Keep Almanac & Return to Kamakura</button>
+      </div>
+    </div>
+  `;
+  host.present("Kamakura Year-in-Review Almanac");
+  host.audio.playUiClick();
+
+  const closeFn = () => {
+    host.audio.playUiClick();
+    host.close();
+  };
+  host.overlay.querySelector("#btn-almanac-close")!.addEventListener("click", closeFn);
+  host.overlay.querySelector("#btn-almanac-done")!.addEventListener("click", closeFn);
 }

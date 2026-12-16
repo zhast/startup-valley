@@ -9,6 +9,7 @@ import type {
   JamCartridgeRecord,
   MatchaRitualGrade,
   StoryRuntimeContext,
+  YearAlmanacData,
 } from "./storyEngine";
 import { renderMatchaRitualModal } from "./modals/matchaRitualModal";
 import {
@@ -17,6 +18,7 @@ import {
   renderMorningMail,
   renderReviewCeremony,
   renderWelcomeCard,
+  renderYearAlmanacModal,
 } from "./modals/ceremonyModals";
 import {
   renderJukebox,
@@ -167,8 +169,13 @@ export class StudioModals {
     studioName: string,
     npcLocations: Record<SceneId, string[]>,
     onTravel: (scene: SceneId) => void,
+    opts?: {
+      minuteOfDay?: number;
+      isDeveloping?: boolean;
+      onGoAndTalk?: (scene: SceneId, charId: string) => void;
+    },
   ): void {
-    renderWorldMap(this.host, currentScene, tier, studioName, npcLocations, onTravel);
+    renderWorldMap(this.host, currentScene, tier, studioName, npcLocations, onTravel, opts);
   }
 
   showGameShop(
@@ -211,8 +218,9 @@ export class StudioModals {
     onLaunchPierJam?: () => void,
     activeFestival?: FestivalAtmosphereId,
     onSelectFestival?: (mode: FestivalAtmosphereId) => void,
+    onOpenYearAlmanac?: () => void,
   ): void {
-    renderStoryJournal(this.host, ctx, onReplayChapter, onReplayHeart, activeSeason, onPreviewSeason, onLaunchPierJam, activeFestival, onSelectFestival);
+    renderStoryJournal(this.host, ctx, onReplayChapter, onReplayHeart, activeSeason, onPreviewSeason, onLaunchPierJam, activeFestival, onSelectFestival, onOpenYearAlmanac);
   }
 
   showPostcardPreview(
@@ -258,5 +266,9 @@ export class StudioModals {
     onComplete: (grade: MatchaRitualGrade) => void,
   ): void {
     renderMatchaRitualModal(this.host, opts, onComplete);
+  }
+
+  showYearAlmanac(data: YearAlmanacData): void {
+    renderYearAlmanacModal(this.host, data);
   }
 }

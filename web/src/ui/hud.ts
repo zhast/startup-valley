@@ -6,7 +6,7 @@ import { applyStudioBackup, parseAndValidateBackup, serializeStudioBackup } from
 import { RetroCrtModal } from "./crtDemo";
 import { PortraitDialogueBox } from "./dialogueBox";
 import { renderKamakuraPostcardDataUrl } from "./postcard";
-import { compressPostcardThumbnail, MAX_SCRAPBOOK_PHOTOS, pinScrapbookPhoto } from "./scrapbook";
+import { compressPostcardThumbnail, loadScrapbookPhotos, MAX_SCRAPBOOK_PHOTOS, pinScrapbookPhoto } from "./scrapbook";
 import {
   giveGiftFlow,
   openCharacterDialogueFlow,
@@ -40,12 +40,14 @@ import {
   markMailRead,
   sanitizeText,
   saveStudioName,
+  staffName,
   topicName,
   typeName,
   type MorningMailItem,
 } from "./japaneseTheme";
 import { StudioModals } from "./modals";
 import {
+  buildYearAlmanacData,
   CAREER_MILESTONES,
   computeStudioMotto,
   computeTeamMemberMood,
@@ -699,7 +701,38 @@ export class StudioHud {
         if (fest === "summer_fireworks" || fest === "tsukimi_moon" || fest === "sakura_night") this.app.setMood("dusk", true);
         this.updatePhotoModeBtns(this.app.getSeason(), fest);
       },
+      () => this.openYearAlmanac(),
     );
+  }
+
+  openYearAlmanac(): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const company = this.state?.journey?.company ?? {};
+    const clock = this.state?.clock ?? { day: 1 };
+    const day = Number(clock.day ?? 1);
+    const year = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(day / 28)));
+    const friendIds = ["mira", "theo", "creative", "haru", "ren", "kaito", "aoi", "kenji", "mei"];
+    const friends = friendIds.map((id) => ({ id, name: staffName(id), hearts: getFriendship(id).hearts }));
+    const pinned = loadScrapbookPhotos()[0] ?? null;
+    const data = buildYearAlmanacData({
+      studioName: this.studioName,
+      year,
+      day,
+      fans: Number(company.reputation ?? 0),
+      history: tycoon.history ?? [],
+      friends,
+      featuredPhoto: pinned
+        ? {
+            thumbDataUrl: pinned.thumbDataUrl,
+            caption: pinned.caption,
+            locationName: pinned.locationName,
+            year: pinned.year,
+            day: pinned.day,
+          }
+        : null,
+    });
+    this.toggleDrawer(false);
+    this.modals.showYearAlmanac(data);
   }
 
   openPierGameJam(): void {
@@ -728,8 +761,28 @@ export class StudioHud {
   openWorldMap(): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const hiredIds = (this.state?.employees ?? []).map((e: any) => e.id);
-    const locations = getNpcSceneLocations(this.app.getMinuteOfDay(), hiredIds, Boolean(tycoon?.expo?.booked));
-    this.modals.showWorldMap(this.app.getScene(), this.app.getTier(), this.studioName, locations, (scene) => void this.travelToScene(scene));
+    const minuteOfDay = this.app.getMinuteOfDay();
+    const locations = getNpcSceneLocations(minuteOfDay, hiredIds, Boolean(tycoon?.expo?.booked));
+    this.modals.showWorldMap(
+      this.app.getScene(),
+      this.app.getTier(),
+      this.studioName,
+      locations,
+      (scene) => void this.travelToScene(scene),
+      {
+        minuteOfDay,
+        isDeveloping: Boolean(tycoon?.developing),
+        onGoAndTalk: (scene, charId) => void this.goAndTalkToNpc(scene, charId),
+      },
+    );
+  }
+
+  async goAndTalkToNpc(scene: SceneId, charId: string): Promise<void> {
+    if (scene !== this.app.getScene()) {
+      await this.travelToScene(scene);
+    }
+    this.app.focusActor(charId);
+    this.openCharacterDialogue(charId);
   }
 
   openCrtPlaytest(product?: any): void {

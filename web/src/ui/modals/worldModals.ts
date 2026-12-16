@@ -4,6 +4,7 @@ import { isGoldBoxArt, renderBoxArtDataUrl } from "../boxArt";
 import {
   displayProductName,
   drawDailyOmikuji,
+  getNpcLiveActivity,
   getSavedEmaWish,
   rivalName,
   saveEmaWish,
@@ -27,6 +28,11 @@ export function renderWorldMap(
   studioName: string,
   npcLocations: Record<SceneId, string[]>,
   onTravel: (scene: SceneId) => void,
+  opts?: {
+    minuteOfDay?: number;
+    isDeveloping?: boolean;
+    onGoAndTalk?: (scene: SceneId, charId: string) => void;
+  },
 ): void {
   host.beginOpen();
 
@@ -77,10 +83,20 @@ export function renderWorldMap(
               const isHere = loc.id === currentScene;
               const npcs = npcLocations[loc.id] ?? [];
               const chips = npcs
-                .map(
-                  (id) =>
-                    `<span class="map-npc-chip"><img src="${staffPortrait(id)}" alt="${staffName(id)}" />${staffName(id)}</span>`,
-                )
+                .map((id) => {
+                  const act = getNpcLiveActivity(id, loc.id, opts?.minuteOfDay ?? 540, Boolean(opts?.isDeveloping));
+                  const canTalk = id !== "founder" && Boolean(opts?.onGoAndTalk);
+                  if (canTalk) {
+                    return `<button type="button" class="map-npc-chip map-npc-btn" data-npc-id="${escAttr(id)}" data-scene="${loc.id}" title="Go & Talk to ${escAttr(staffName(id))} (${escAttr(act)})">
+                      <img src="${staffPortrait(id)}" alt="${escAttr(staffName(id))}" />
+                      <span class="map-npc-text"><strong>${staffName(id)}</strong><small>${act}</small></span>
+                    </button>`;
+                  }
+                  return `<span class="map-npc-chip" title="${escAttr(act)}">
+                    <img src="${staffPortrait(id)}" alt="${escAttr(staffName(id))}" />
+                    <span class="map-npc-text"><strong>${staffName(id)}</strong><small>${act}</small></span>
+                  </span>`;
+                })
                 .join("");
               return `
                 <div class="map-card ${isHere ? "current" : ""}" data-scene="${loc.id}">
@@ -117,6 +133,16 @@ export function renderWorldMap(
       host.audio.playUiClick();
       host.close();
       onTravel(target);
+    });
+  });
+  host.overlay.querySelectorAll<HTMLButtonElement>(".map-npc-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const targetScene = btn.dataset.scene as SceneId;
+      const charId = btn.dataset.npcId || "";
+      if (!charId || !opts?.onGoAndTalk) return;
+      host.audio.playUiClick();
+      host.close();
+      opts.onGoAndTalk(targetScene, charId);
     });
   });
 }

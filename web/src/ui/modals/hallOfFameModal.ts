@@ -12,6 +12,7 @@ import {
   CAREER_MILESTONES,
   getArcadeLeaderboard,
   getRumoredCombos,
+  groupFranchiseLineages,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
 } from "../storyEngine";
@@ -263,6 +264,22 @@ export function renderTrophyHall(
     })
     .join("");
 
+  const franchises = groupFranchiseLineages(history);
+  const franchiseHtml =
+    franchises.length > 0
+      ? `<div class="section-label">📚 Studio Franchises & Series Lineage (${franchises.length})</div>
+         <div class="franchise-strip" id="franchise-lineage-strip">${franchises
+           .slice(0, 6)
+           .map(
+             (f) => `
+             <div class="franchise-chip ${f.isSeries ? "series" : ""}">
+               <strong>${f.baseTitle}</strong>
+               <span>${f.titleCount} ${f.titleCount === 1 ? "Title" : "Titles"} · ${fmtMoney(f.totalRevenueCents)} · ★ ${f.peakScore}/10</span>
+             </div>`,
+           )
+           .join("")}</div>`
+      : "";
+
   const trophiesHtml =
     trophies.length > 0
       ? `<div class="section-label">🏆 Golden Cartridge Awards Trophies (${trophies.length})</div>
@@ -380,6 +397,7 @@ export function renderTrophyHall(
       <div class="modal-body">
         ${trophiesHtml}
         ${analyticsHtml}
+        ${franchiseHtml}
         ${arcadeHtml}
         <div class="section-label">Pixel Cartridge Collection (${history.length + jamCarts.length})</div>
         ${cartridgesHtml}

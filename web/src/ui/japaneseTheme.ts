@@ -1090,6 +1090,44 @@ export function buildVisitorDilemma(
 // ---------------------------------------------------------------------------
 // Dynamic Daily NPC Schedules & Shrine Omikuji / Ema Persistence
 // ---------------------------------------------------------------------------
+export function getNpcLiveActivity(
+  charId: string,
+  scene: "studio" | "town" | "shrine" | "expo",
+  minuteOfDay: number,
+  isDeveloping: boolean,
+): string {
+  const isLunch = minuteOfDay >= 750 && minuteOfDay < 810;
+  const isEvening = minuteOfDay >= 1050;
+  switch (charId) {
+    case "founder":
+      return scene === "studio" ? "Directing Studio" : "Exploring Kamakura";
+    case "mira":
+      if (isLunch) return "Sipping Veranda Tea";
+      return isDeveloping ? "Designing at Desk" : "Sketching Maps";
+    case "theo":
+      if (scene === "shrine") return "Evening Shrine Walk";
+      if (isLunch) return "Testing Builds";
+      return isDeveloping ? "Coding at Desk" : "Tuning Engine";
+    case "creative":
+      if (scene === "shrine") return "Painting Torii Light";
+      return isDeveloping ? "Painting Sprites" : "Collecting Sea Glass";
+    case "haru":
+      return scene === "town" ? "Pouring Coastal Coffee" : "Pouring Matcha";
+    case "aoi":
+      return "Curating Cartridges";
+    case "mei":
+      return scene === "expo" ? "Testing Pier CRT" : "Browsing Retro Sleeves";
+    case "kenji":
+      return scene === "expo" ? "Reviewing Pier Demos" : "Sketching at Shrine";
+    case "ren":
+      return scene === "shrine" ? "Composing Flute Riff" : "Writing 16-Bit Track";
+    case "kaito":
+      return isEvening ? "Lighting Pier Lanterns" : "Grilling Taiyaki";
+    default:
+      return "Enjoying Sea Breeze";
+  }
+}
+
 export function getNpcSceneLocations(
   minuteOfDay: number,
   hiredIds: string[],

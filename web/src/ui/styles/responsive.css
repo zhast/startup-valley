@@ -270,3 +270,10 @@ select:focus-visible,
     justify-content: flex-end;
   }
 }
+
+@media (max-width: 768px) {
+  .almanac-hero-grid,
+  .almanac-stats-row {
+    grid-template-columns: 1fr;
+  }
+}
