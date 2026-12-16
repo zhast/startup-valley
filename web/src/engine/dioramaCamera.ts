@@ -1,4 +1,5 @@
 import type { Container } from "pixi.js";
+import { computeCoverProjection } from "./sceneDirector";
 
 /**
  * Smooth pixel-snapped isometric camera + mouse/touch drag pan controller
@@ -42,10 +43,10 @@ export class DioramaCamera {
       if (!this.dragMoved && Math.hypot(dx, dy) > dragThreshold) this.dragMoved = true;
       if (this.dragMoved) {
         const rect = canvas.getBoundingClientRect();
-        const scaleX = this.virtualW / Math.max(1, rect.width);
-        const scaleY = this.virtualH / Math.max(1, rect.height);
-        this.panOffsetX = Math.max(-240, Math.min(240, this.panOffsetX - (dx * scaleX) / Math.max(1, this.zoomCurrent)));
-        this.panOffsetY = Math.max(-140, Math.min(140, this.panOffsetY - (dy * scaleY) / Math.max(1, this.zoomCurrent)));
+        const proj = computeCoverProjection(rect, this.virtualW, this.virtualH);
+        const invScale = 1 / Math.max(0.01, proj.scale * Math.max(1, this.zoomCurrent));
+        this.panOffsetX = Math.max(-240, Math.min(240, this.panOffsetX - dx * invScale));
+        this.panOffsetY = Math.max(-140, Math.min(140, this.panOffsetY - dy * invScale));
         this.dragStartX = e.clientX;
         this.dragStartY = e.clientY;
       }

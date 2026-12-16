@@ -243,15 +243,18 @@ export async function loadDiorama(
     proxTip.addChild(proxBg, proxTxt);
     proxTip.visible = false;
 
-    // Diegetic single-station Next-Action Beacon pill (clickable for effortless touch & mouse play!)
+    // Interactive station pin icon (sibling of beaconLayer so parent `pin` never blocks subtree hit-testing!)
+    const pinIcon = new Container();
+    pinIcon.addChild(bg, glyph);
+    pinIcon.eventMode = "static";
+    pinIcon.cursor = "pointer";
+    pinIcon.hitArea = new Rectangle(-12, -13, 24, 18);
+
+    // Diegetic single-station Next-Action Beacon pill (dedicated interactive hit region for mouse & touch!)
     const beaconLayer = new Container();
     beaconLayer.visible = false;
-    beaconLayer.eventMode = "static";
+    beaconLayer.eventMode = "none";
     beaconLayer.cursor = "pointer";
-    beaconLayer.on("pointerdown", (ev) => {
-      ev.stopPropagation();
-      onStationClick(st);
-    });
 
     let hovered = false;
     let proximityOn = false;
@@ -262,27 +265,45 @@ export async function loadDiorama(
     let viewMaxX = manifest.width - 8;
     const beaconBaseY = -14;
 
-    const applyBeaconViewportShift = (): void => {
-      if (!activeCue || activeBeaconWidth <= 0) {
-        beaconLayer.x = 0;
-        return;
-      }
-      // Only shift into the visible portrait crop when this station is near/inside the viewport
+    beaconLayer.on("pointerover", () => {
+      if (activeCue) beaconLayer.scale.set(1.05);
+    });
+    beaconLayer.on("pointerout", () => {
+      beaconLayer.scale.set(1.0);
+    });
+    beaconLayer.on("pointerdown", (ev) => {
+      if (!activeCue) return;
+      ev.stopPropagation();
+      onStationClick(st);
+    });
+
+    const computeViewportOffset = (width: number, baseShift: number): number => {
+      if (width <= 0) return 0;
       const onScreen = pin.x >= viewMinX - 14 && pin.x <= viewMaxX + 14;
       const boundMin = onScreen ? Math.max(8, viewMinX + 5) : 8;
       const boundMax = onScreen ? Math.min(manifest.width - 8, viewMaxX - 5) : manifest.width - 8;
-      const half = activeBeaconWidth / 2;
+      const half = width / 2;
       const targetCenter =
-        boundMax - boundMin >= activeBeaconWidth
+        boundMax - boundMin >= width
           ? Math.max(boundMin + half, Math.min(boundMax - half, pin.x))
           : (boundMin + boundMax) / 2;
-      const desiredShift = Math.round(targetCenter - pin.x);
-      beaconLayer.x = desiredShift - activeBeaconBaseShift;
+      return Math.round(targetCenter - pin.x) - baseShift;
+    };
+
+    const applyBeaconViewportShift = (): void => {
+      beaconLayer.x = activeCue && activeBeaconWidth > 0 ? computeViewportOffset(activeBeaconWidth, activeBeaconBaseShift) : 0;
+      tip.x = computeViewportOffset(tw, tipShift);
+      proxTip.x = computeViewportOffset(pw, proxShift);
     };
 
     const syncLabelVisibility = (): void => {
       const hasBeacon = activeCue !== null;
       beaconLayer.visible = hasBeacon;
+      beaconLayer.eventMode = hasBeacon ? "static" : "none";
+      if (!hasBeacon) {
+        beaconLayer.scale.set(1.0);
+        beaconLayer.hitArea = null;
+      }
       if (hasBeacon) {
         tip.visible = false;
         proxTip.visible = false;
@@ -307,6 +328,8 @@ export async function loadDiorama(
       beaconLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
       beaconLayer.x = 0;
       beaconLayer.y = beaconBaseY;
+      beaconLayer.scale.set(1.0);
+      beaconLayer.hitArea = null;
 
       if (activeCue) {
         const pal = BEACON_PALETTES[activeCue.tone];
@@ -339,28 +362,28 @@ export async function loadDiorama(
         bTxt.x = boxLeft + 9;
         bTxt.y = boxTop + 2;
         beaconLayer.addChild(bBg, bTxt);
-        beaconLayer.hitArea = new Rectangle(boxLeft - 4, boxTop - 4, bw + 8, bh + 10);
+        beaconLayer.hitArea = new Rectangle(boxLeft - 2, boxTop - 2, bw + 4, bh + 4);
         applyBeaconViewportShift();
       }
 
       syncLabelVisibility();
     };
 
-    pin.addChild(bg, glyph, tip, proxTip, beaconLayer);
-    pin.eventMode = "static";
-    pin.cursor = "pointer";
-    pin.hitArea = new Rectangle(-14, -18, 28, 26);
-    pin.on("pointerover", () => {
+    tip.eventMode = "none";
+    proxTip.eventMode = "none";
+    pin.eventMode = "passive";
+    pin.addChild(pinIcon, tip, proxTip, beaconLayer);
+    pinIcon.on("pointerover", () => {
       hovered = true;
-      pin.scale.set(1.12);
+      pinIcon.scale.set(1.12);
       syncLabelVisibility();
     });
-    pin.on("pointerout", () => {
+    pinIcon.on("pointerout", () => {
       hovered = false;
-      pin.scale.set(1.0);
+      pinIcon.scale.set(1.0);
       syncLabelVisibility();
     });
-    pin.on("pointerdown", (ev) => {
+    pinIcon.on("pointerdown", (ev) => {
       ev.stopPropagation();
       onStationClick(st);
     });

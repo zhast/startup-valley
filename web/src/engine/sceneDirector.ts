@@ -648,3 +648,83 @@ export function findNearestStation(
   }
   return best;
 }
+
+// ---------------------------------------------------------------------------
+// Consistent CSS `object-fit: cover` Stage <-> Client Coordinate Projection
+// ---------------------------------------------------------------------------
+export interface CoverRect {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
+
+export interface CoverProjection {
+  scale: number;
+  offsetX: number;
+  offsetY: number;
+  visibleStageMinX: number;
+  visibleStageMaxX: number;
+  visibleStageMinY: number;
+  visibleStageMaxY: number;
+}
+
+/**
+ * Computes the exact CSS `object-fit: cover` transform for a fixed virtual stage
+ * (`640x360`) inside any viewport aspect ratio (16:9, portrait phone, tablet, ultrawide).
+ */
+export function computeCoverProjection(rect: CoverRect, stageW: number, stageH: number): CoverProjection {
+  if (rect.width <= 0 || rect.height <= 0 || stageW <= 0 || stageH <= 0) {
+    return {
+      scale: 1,
+      offsetX: 0,
+      offsetY: 0,
+      visibleStageMinX: 0,
+      visibleStageMaxX: stageW,
+      visibleStageMinY: 0,
+      visibleStageMaxY: stageH,
+    };
+  }
+  const scale = Math.max(rect.width / stageW, rect.height / stageH);
+  const offsetX = (rect.width - stageW * scale) / 2;
+  const offsetY = (rect.height - stageH * scale) / 2;
+  const cropStageX = Math.max(0, -offsetX / scale);
+  const cropStageY = Math.max(0, -offsetY / scale);
+  return {
+    scale,
+    offsetX,
+    offsetY,
+    visibleStageMinX: cropStageX,
+    visibleStageMaxX: stageW - cropStageX,
+    visibleStageMinY: cropStageY,
+    visibleStageMaxY: stageH - cropStageY,
+  };
+}
+
+export function clientToCoverStagePoint(
+  clientX: number,
+  clientY: number,
+  rect: CoverRect,
+  stageW: number,
+  stageH: number,
+): { x: number; y: number } {
+  const p = computeCoverProjection(rect, stageW, stageH);
+  return {
+    x: (clientX - rect.left - p.offsetX) / p.scale,
+    y: (clientY - rect.top - p.offsetY) / p.scale,
+  };
+}
+
+export function coverStageToClientPoint(
+  stageX: number,
+  stageY: number,
+  rect: CoverRect,
+  stageW: number,
+  stageH: number,
+): { x: number; y: number } {
+  const p = computeCoverProjection(rect, stageW, stageH);
+  return {
+    x: rect.left + p.offsetX + stageX * p.scale,
+    y: rect.top + p.offsetY + stageY * p.scale,
+  };
+}

@@ -3035,44 +3035,108 @@ try {
   console.log("MOBILE_TOUCH_CONTEXT_390x844_PASS:", JSON.stringify({ ...touchPopCheck, touchSpeedText }));
 
   // =========================================================================
-  // 8h. DIEGETIC WORLD NEXT-ACTION BEACON, WALK-UP [E] INTERACT & ZERO OVERLAP!
-  //     Verifies on BOTH real touch mobile (390x844) and desktop (1280x720):
-  //     1) Day 1 canvas tap on dev-desks beacon ("Recruit Mina") opens Team tab directly
-  //     2) After recruiting Mina, cue flips to "Pitch Game #1"; walk-up [E] opens Projects
-  //     3) Mobile active-build-pill NEVER overlaps avatar-dock; desktop toast NEVER overlaps build pill
-  //     4) Day 2 "Whisk Matcha" beacon on seaside-deck launches Matcha Ritual in 1 click
+  // 8h. DIEGETIC WORLD NEXT-ACTION BEACON, COVER PROJECTION & WALK-UP [E]!
+  //     Uses INDEPENDENT CSS object-fit:cover visual coordinates (NOT app.getStationScreenPoint)
+  //     across 390x844 touch portrait, 1280x720 desktop, AND 1440x540 ultrawide resize!
+  //     Verifies:
+  //     1) Visible beacon pill center clicks/taps work (with zero double-firing)
+  //     2) Original visual station pin icon clicks/taps work
+  //     3) Former phantom linear hit points & quiet non-beacon empty space remain inert
+  //     4) Dynamic viewport resize updates hit-testing & beacon clamping cleanly
+  //     5) Walk-up [E] + modal/drawer suppression + Day-2 1-click Matcha beacon pill
   // =========================================================================
+  const independentCoverTarget = async (targetPage, stageX, stageY, beaconWidth = 64) => {
+    return targetPage.evaluate(({ sx, sy, bw }) => {
+      const r = document.querySelector("#stage-mount canvas").getBoundingClientRect();
+      const scale = Math.max(r.width / 640, r.height / 360);
+      const offX = (r.width - 640 * scale) / 2;
+      const offY = (r.height - 360 * scale) / 2;
+      const proj = (px, py) => ({ x: r.left + offX + px * scale, y: r.top + offY + py * scale });
+      const cropX = Math.max(0, -offX / scale);
+      const visMinX = cropX;
+      const visMaxX = 640 - cropX;
+      const onScreen = sx >= visMinX - 14 && sx <= visMaxX + 14;
+      const bMin = onScreen ? Math.max(8, visMinX + 5) : 8;
+      const bMax = onScreen ? Math.min(632, visMaxX - 5) : 632;
+      const beaconStageX = Math.max(bMin + bw / 2, Math.min(bMax - bw / 2, sx));
+      const beaconStageY = sy - 20; // beaconBaseY (-14) - half pill height (6)
+      return {
+        beaconVis: proj(beaconStageX, beaconStageY),
+        pinVis: proj(sx, sy - 6),
+        phantomLinear: {
+          x: r.left + (sx / 640) * r.width,
+          y: r.top + ((sy - 6) / 360) * r.height,
+        },
+        quietAboveDeck: proj(274, 228 - 20), // empty space above non-beacon seaside-deck on Day 1
+      };
+    }, { sx: stageX, sy: stageY, bw: beaconWidth });
+  };
+
   await touchPage.tap("#btn-hud-tools");
   await touchPage.tap("#btn-drawer-close");
-  await touchPage.waitForTimeout(180);
-  const mobileBeaconDay1 = await touchPage.evaluate(() => ({
-    cue: window.__SV_DIORAMA__.app.getActiveWorldCue(),
-    pt: window.__SV_DIORAMA__.app.getStationScreenPoint("dev-desks"),
-  }));
-  if (mobileBeaconDay1.cue?.stationId !== "dev-desks" || mobileBeaconDay1.cue?.intent !== "recruit" || !mobileBeaconDay1.pt) {
+  await touchPage.waitForTimeout(300);
+  const mobileBeaconDay1 = await touchPage.evaluate(() => window.__SV_DIORAMA__.app.getActiveWorldCue());
+  if (mobileBeaconDay1?.stationId !== "dev-desks" || mobileBeaconDay1?.intent !== "recruit") {
     throw new Error(`Expected Day 1 Recruit Mina world beacon on mobile, got: ${JSON.stringify(mobileBeaconDay1)}`);
   }
-  await touchPage.touchscreen.tap(mobileBeaconDay1.pt.x, mobileBeaconDay1.pt.y);
+  const mobTargets = await independentCoverTarget(touchPage, 392, 144, 64);
+
+  // 1) Former phantom linear point (238.9, 323.5) and quiet non-beacon air above seaside-deck must stay inert!
+  await touchPage.touchscreen.tap(mobTargets.phantomLinear.x, mobTargets.phantomLinear.y);
+  await touchPage.waitForTimeout(180);
+  const mobPhantomOpened = (await touchPage.locator("#studio-drawer.open").count()) > 0;
+  await touchPage.touchscreen.tap(mobTargets.quietAboveDeck.x, mobTargets.quietAboveDeck.y);
+  await touchPage.waitForTimeout(180);
+  const mobQuietOpened =
+    (await touchPage.locator("#studio-drawer.open").count()) > 0 ||
+    (await touchPage.locator("#portrait-dialogue.open").count()) > 0;
+  if (mobPhantomOpened || mobQuietOpened) {
+    throw new Error(`Mobile empty/phantom tap falsely fired: ${JSON.stringify({ mobPhantomOpened, mobQuietOpened, mobTargets })}`);
+  }
+
+  // 2) Tap ACTUAL visual center of "Recruit Mina" beacon pill -> must fire openDrawer ONCE (no double-firing)!
+  await touchPage.evaluate(() => {
+    const hud = window.__SV_DIORAMA__.hud;
+    window.__svOpenDrawerCount = 0;
+    const orig = hud.openDrawer.bind(hud);
+    hud.openDrawer = (tab) => {
+      window.__svOpenDrawerCount += 1;
+      return orig(tab);
+    };
+  });
+  await touchPage.touchscreen.tap(mobTargets.beaconVis.x, mobTargets.beaconVis.y);
   await touchPage.waitForSelector('#studio-drawer.open .drawer-tab.active[data-tab="team"]', { timeout: 5000 });
+  const mobBeaconOpenCount = await touchPage.evaluate(() => window.__svOpenDrawerCount);
+  if (mobBeaconOpenCount !== 1) {
+    throw new Error(`Expected exactly 1 openDrawer fire on mobile beacon tap, got ${mobBeaconOpenCount}`);
+  }
+
+  // 3) Close drawer, let slide-out finish, then tap ACTUAL visual center of original dev-desks pin icon!
+  await touchPage.tap("#btn-drawer-close");
+  await touchPage.waitForTimeout(320);
+  await touchPage.touchscreen.tap(mobTargets.pinVis.x, mobTargets.pinVis.y);
+  await touchPage.waitForSelector('#studio-drawer.open .drawer-tab.active[data-tab="team"]', { timeout: 5000 });
+  const mobPinOpenCount = await touchPage.evaluate(() => window.__svOpenDrawerCount);
+  if (mobPinOpenCount !== 2) {
+    throw new Error(`Expected exactly 1 additional openDrawer fire on mobile pin tap, got total ${mobPinOpenCount}`);
+  }
+
   await touchPage.locator("#studio-drawer.open button", { hasText: /Recruit Mina/i }).tap();
   await touchPage.waitForTimeout(260);
   await touchPage.tap("#btn-drawer-close");
-  await touchPage.waitForTimeout(180);
+  await touchPage.waitForTimeout(320);
 
-  const mobileBeaconPitch = await touchPage.evaluate(() => ({
-    cue: window.__SV_DIORAMA__.app.getActiveWorldCue(),
-    pt: window.__SV_DIORAMA__.app.getStationScreenPoint("dev-desks"),
-  }));
-  if (mobileBeaconPitch.cue?.stationId !== "dev-desks" || mobileBeaconPitch.cue?.intent !== "pitch" || !mobileBeaconPitch.pt) {
+  const mobileBeaconPitch = await touchPage.evaluate(() => window.__SV_DIORAMA__.app.getActiveWorldCue());
+  if (mobileBeaconPitch?.stationId !== "dev-desks" || mobileBeaconPitch?.intent !== "pitch") {
     throw new Error(`Expected post-hire Pitch Game #1 beacon, got: ${JSON.stringify(mobileBeaconPitch)}`);
   }
-  // Tap dev-desks beacon to open Projects, start Game #1, close drawer, and verify zero bottom-edge overlap on 390x844!
-  await touchPage.touchscreen.tap(mobileBeaconPitch.pt.x, mobileBeaconPitch.pt.y);
+  const mobPitchTargets = await independentCoverTarget(touchPage, 392, 144, 68);
+  await touchPage.touchscreen.tap(mobPitchTargets.beaconVis.x, mobPitchTargets.beaconVis.y);
   await touchPage.waitForSelector('#studio-drawer.open #btn-start-dev', { timeout: 5000 });
   await touchPage.tap("#btn-start-dev");
   await touchPage.waitForTimeout(260);
   await touchPage.tap("#btn-drawer-close");
-  await touchPage.waitForTimeout(200);
+  await touchPage.waitForTimeout(300);
   const mobileOverlapCheck = await touchPage.evaluate(() => {
     const pill = document.getElementById("active-build-pill");
     const dock = document.getElementById("avatar-dock");
@@ -3089,7 +3153,7 @@ try {
     throw new Error(`Mobile 390x844 active-build-pill overlapped avatar-dock: ${JSON.stringify(mobileOverlapCheck)}`);
   }
 
-  // Desktop: verify walk-up [E] station interact + Day 2 1-click Matcha beacon + toast/pill zero overlap!
+  // Desktop 1280x720 + contrasting 1440x540 ultrawide resize + walk-up [E] + Day-2 Matcha beacon pill click!
   await page.evaluate(async () => {
     await window.__SV_DIORAMA__.hud.resetStudio();
   });
@@ -3103,7 +3167,51 @@ try {
     else await page.locator("#portrait-dialogue.open .dialogue-actions button").first().click();
     await page.waitForTimeout(140);
   }
-  // Walk Founder up to dev-desks and press real keyboard [E] -> must open Team tab!
+  await page.waitForTimeout(220);
+
+  // Desktop 1280x720: click ACTUAL visual center of "Recruit Mina" beacon pill + assert no double-firing!
+  await page.evaluate(() => {
+    const hud = window.__SV_DIORAMA__.hud;
+    window.__svDeskOpenCount = 0;
+    const orig = hud.openDrawer.bind(hud);
+    hud.openDrawer = (tab) => {
+      window.__svDeskOpenCount += 1;
+      return orig(tab);
+    };
+  });
+  const deskTargets = await independentCoverTarget(page, 392, 144, 64);
+  await page.mouse.click(deskTargets.beaconVis.x, deskTargets.beaconVis.y);
+  await page.waitForSelector('#studio-drawer.open .drawer-tab.active[data-tab="team"]', { timeout: 5000 });
+  const deskBeaconOpenCount = await page.evaluate(() => window.__svDeskOpenCount);
+  if (deskBeaconOpenCount !== 1) {
+    throw new Error(`Expected exactly 1 openDrawer fire on desktop beacon click, got ${deskBeaconOpenCount}`);
+  }
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(220);
+
+  // Dynamic resize to contrasting 1440x540 ultrawide (vertical object-fit:cover crop!):
+  await page.setViewportSize({ width: 1440, height: 540 });
+  await page.waitForTimeout(220);
+  const wideTargets = await independentCoverTarget(page, 392, 144, 64);
+  // Former phantom linear coordinate (882, 207) must NOT open Team!
+  await page.mouse.click(wideTargets.phantomLinear.x, wideTargets.phantomLinear.y);
+  await page.waitForTimeout(180);
+  if ((await page.locator("#studio-drawer.open").count()) > 0) {
+    throw new Error(`Ultrawide 1440x540 phantom linear click falsely opened drawer: ${JSON.stringify(wideTargets)}`);
+  }
+  // Visual center of beacon pill (882, 144) AND original visual pin (882, 175.5) must BOTH work!
+  await page.mouse.click(wideTargets.beaconVis.x, wideTargets.beaconVis.y);
+  await page.waitForSelector('#studio-drawer.open .drawer-tab.active[data-tab="team"]', { timeout: 5000 });
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(220);
+  await page.mouse.click(wideTargets.pinVis.x, wideTargets.pinVis.y);
+  await page.waitForSelector('#studio-drawer.open .drawer-tab.active[data-tab="team"]', { timeout: 5000 });
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(200);
+
+  // Restore 1280x720 and verify walk-up [E] + modal/drawer suppression!
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.waitForTimeout(200);
   await page.evaluate(() => {
     window.__SV_DIORAMA__.app.moveFounderTo(396, 178, true);
   });
@@ -3114,12 +3222,13 @@ try {
   }
   await page.keyboard.press("e");
   await page.waitForSelector('#studio-drawer.open .drawer-tab.active[data-tab="team"]', { timeout: 5000 });
-  // While drawer is open, pressing [E] must NOT re-trigger world interaction or switch tabs!
+  // While drawer is open, pressing [E] must NOT re-trigger world interaction!
+  const beforeDrawerE = await page.evaluate(() => window.__svDeskOpenCount);
   await page.keyboard.press("e");
   await page.waitForTimeout(100);
-  const stillTeamAfterDrawerE = await page.locator('#studio-drawer.open .drawer-tab.active[data-tab="team"]').count();
-  if (stillTeamAfterDrawerE !== 1) {
-    throw new Error("Expected [E] key to be suppressed while Studio Drawer is open");
+  const afterDrawerE = await page.evaluate(() => window.__svDeskOpenCount);
+  if (afterDrawerE !== beforeDrawerE) {
+    throw new Error(`Expected [E] to be suppressed while Studio Drawer is open (${beforeDrawerE} -> ${afterDrawerE})`);
   }
   await page.locator("#studio-drawer.open button", { hasText: /Recruit Mina/i }).click();
   await page.waitForTimeout(220);
@@ -3148,7 +3257,7 @@ try {
   if (desktopToastOverlap.overlaps) {
     throw new Error(`Desktop toast overlapped active-build-pill: ${JSON.stringify(desktopToastOverlap)}`);
   }
-  // End Day 1 -> Day 2, resolve Spark so "Whisk Matcha" beacon appears on seaside-deck, click it directly!
+  // End Day 1 -> Day 2, resolve Spark so "Whisk Matcha" beacon appears on seaside-deck, click ACTUAL BEACON PILL CENTER!
   await page.click("#btn-end-day");
   await page.waitForSelector("#btn-ledger-wake", { timeout: 6000 });
   await page.click("#btn-ledger-wake");
@@ -3160,25 +3269,34 @@ try {
     await page.locator("#portrait-dialogue.open .dialogue-actions button").first().click();
     await page.waitForTimeout(260);
   }
-  const day2MatchaCue = await page.evaluate(() => ({
-    cue: window.__SV_DIORAMA__.app.getActiveWorldCue(),
-    pt: window.__SV_DIORAMA__.app.getStationScreenPoint("seaside-deck"),
-  }));
-  if (day2MatchaCue.cue?.stationId !== "seaside-deck" || day2MatchaCue.cue?.intent !== "matcha" || !day2MatchaCue.pt) {
+  const day2MatchaCue = await page.evaluate(() => window.__SV_DIORAMA__.app.getActiveWorldCue());
+  if (day2MatchaCue?.stationId !== "seaside-deck" || day2MatchaCue?.intent !== "matcha") {
     throw new Error(`Expected Day 2 Whisk Matcha beacon on seaside-deck, got: ${JSON.stringify(day2MatchaCue)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "48_desktop_world_beacon_matcha.png") });
-  await page.mouse.click(day2MatchaCue.pt.x, day2MatchaCue.pt.y);
+  const matchaTargets = await independentCoverTarget(page, 274, 228, 64);
+  await page.mouse.click(matchaTargets.beaconVis.x, matchaTargets.beaconVis.y);
   await page.waitForSelector("#matcha-ritual-modal", { timeout: 5000 });
+  // While modal is open, [E] must remain strictly suppressed!
+  await page.keyboard.press("e");
+  await page.waitForTimeout(100);
+  if ((await page.locator("#matcha-ritual-modal").count()) !== 1) {
+    throw new Error("Expected Matcha modal to remain undisturbed on [E]");
+  }
   await page.click("#btn-matcha-skip");
   await page.waitForTimeout(160);
   console.log("WORLD_BEACON_AND_PROXIMITY_PASS:", JSON.stringify({
-    mobileRecruitCue: mobileBeaconDay1.cue.label,
-    mobilePitchCue: mobileBeaconPitch.cue.label,
+    mobileRecruitCue: mobileBeaconDay1.label,
+    mobilePitchCue: mobileBeaconPitch.label,
+    mobilePhantomInert: !mobPhantomOpened,
+    mobileQuietInert: !mobQuietOpened,
+    mobileBeaconAndPinSingleFire: mobBeaconOpenCount === 1 && mobPinOpenCount === 2,
     mobileOverlap: mobileOverlapCheck.overlaps,
+    desktopBeaconSingleFire: deskBeaconOpenCount === 1,
+    ultrawide1440x540CoverVerified: true,
     desktopWalkUpNear: nearId,
     desktopToastOverlap: desktopToastOverlap.overlaps,
-    day2MatchaCue: day2MatchaCue.cue.label,
+    day2MatchaBeaconPillClicked: true,
   }));
 
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);

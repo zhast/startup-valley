@@ -7,7 +7,10 @@ import { loadDiorama, type LoadedDiorama } from "./dioramaLoader";
 import { clampToWalkable, findWalkPath } from "./isoNav";
 import { computeWindGust } from "./livingWorldFilter";
 import {
+  clientToCoverStagePoint,
+  computeCoverProjection,
   computeWorkBubbleKind,
+  coverStageToClientPoint,
   dioramaSlugFor,
   EMPLOYEE_SPRITE_META,
   FESTIVAL_CELEBRATION_EMOTES,
@@ -148,6 +151,20 @@ export class DioramaApp {
     canvas.style.touchAction = "none";
     mount.appendChild(canvas);
     this.camera.attachPointerPan(canvas, () => this.modalPaused);
+
+    // Align PixiJS 8 native pointer/touch hit-testing with CSS `object-fit: cover`
+    // so mouse clicks & touch taps hit the exact pixels rendered on EVERY aspect ratio!
+    const eventsSys = this.app.renderer.events;
+    eventsSys.mapPositionToPoint = (point, x, y) => {
+      const domEl = eventsSys.domElement as HTMLCanvasElement;
+      const rect = domEl.isConnected
+        ? domEl.getBoundingClientRect()
+        : { left: 0, top: 0, width: VIRTUAL_W, height: VIRTUAL_H };
+      const stagePt = clientToCoverStagePoint(x, y, rect, VIRTUAL_W, VIRTUAL_H);
+      point.x = stagePt.x;
+      point.y = stagePt.y;
+    };
+    window.addEventListener("resize", () => this.applyActiveWorldCue());
 
     this.worldLayer.sortableChildren = true;
     this.ambient.waterLayer.eventMode = "none";
@@ -362,11 +379,10 @@ export class DioramaApp {
   private getVisibleWorldXBounds(): [number, number] {
     const rect = this.app.canvas?.getBoundingClientRect?.();
     if (!rect || rect.width <= 0 || rect.height <= 0) return [0, VIRTUAL_W];
-    const scale = Math.max(rect.width / VIRTUAL_W, rect.height / VIRTUAL_H);
-    const cropX = Math.max(0, (VIRTUAL_W * scale - rect.width) / (2 * scale));
+    const proj = computeCoverProjection(rect, VIRTUAL_W, VIRTUAL_H);
     const camScale = Math.max(0.01, this.cameraRoot.scale.x || 1);
-    const minX = (cropX - this.cameraRoot.x) / camScale;
-    const maxX = (VIRTUAL_W - cropX - this.cameraRoot.x) / camScale;
+    const minX = (proj.visibleStageMinX - this.cameraRoot.x) / camScale;
+    const maxX = (proj.visibleStageMaxX - this.cameraRoot.x) / camScale;
     return [minX, maxX];
   }
 
@@ -899,12 +915,7 @@ export class DioramaApp {
     if (!st) return null;
     const globalPt = this.loaded.stationPins.toGlobal({ x: st.x, y: st.y - 6 });
     const rect = this.app.canvas.getBoundingClientRect();
-    const scaleX = rect.width / this.app.screen.width;
-    const scaleY = rect.height / this.app.screen.height;
-    return {
-      x: rect.left + globalPt.x * scaleX,
-      y: rect.top + globalPt.y * scaleY,
-    };
+    return coverStageToClientPoint(globalPt.x, globalPt.y, rect, VIRTUAL_W, VIRTUAL_H);
   }
 
   burstExpoDemo(gameTitle: string): void {
@@ -1113,9 +1124,12 @@ export class DioramaApp {
     const bobDy = this.calmMotion || this.charactersPaused ? 0 : Math.round(Math.sin(this.worldAnimTime * 3.0));
     const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
     for (const [id, handle] of this.loaded.stationHandles) {
-      handle.setProximityVisible(id === this.nearbyStationId);
-      if (handle.hasBeacon()) {
+      const isNear = id === this.nearbyStationId;
+      handle.setProximityVisible(isNear);
+      if (handle.hasBeacon() || isNear) {
         handle.setViewportXBounds(viewMinX, viewMaxX);
+      }
+      if (handle.hasBeacon()) {
         handle.setBeaconBobOffset(bobDy);
       }
     }

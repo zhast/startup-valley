@@ -3218,3 +3218,47 @@ test("sceneDirector: findNearestStation stays quiet at studio spawns and trigger
   assert.equal(sceneDirector.findNearestStation(356, 212, tier2Stations, 58), null);
   assert.equal(sceneDirector.findNearestStation(392, 180, tier2Stations, 58)?.id, "collab-table");
 });
+
+test("sceneDirector: object-fit:cover projection is bijective across 16:9, portrait 390x844, and ultrawide 1440x540", () => {
+  // 1. Exact 16:9 desktop (1280x720): zero crop, scale = 2
+  const deskRect = { left: 0, top: 0, width: 1280, height: 720 };
+  const deskProj = sceneDirector.computeCoverProjection(deskRect, 640, 360);
+  assert.equal(deskProj.scale, 2);
+  assert.equal(deskProj.offsetX, 0);
+  assert.equal(deskProj.offsetY, 0);
+  assert.equal(deskProj.visibleStageMinX, 0);
+  assert.equal(deskProj.visibleStageMaxX, 640);
+  const deskClient = sceneDirector.coverStageToClientPoint(392, 138, deskRect, 640, 360);
+  assert.deepEqual(deskClient, { x: 784, y: 276 });
+  assert.deepEqual(sceneDirector.clientToCoverStagePoint(784, 276, deskRect, 640, 360), { x: 392, y: 138 });
+
+  // 2. Portrait mobile (390x844): horizontal crop! dev-desks (392, 138) renders at ~363.8px (NOT linear 238.9px!)
+  const mobRect = { left: 0, top: 0, width: 390, height: 844 };
+  const mobProj = sceneDirector.computeCoverProjection(mobRect, 640, 360);
+  assert.ok(Math.abs(mobProj.scale - 844 / 360) < 1e-9);
+  assert.ok(mobProj.offsetX < -550 && mobProj.offsetY === 0);
+  const mobClient = sceneDirector.coverStageToClientPoint(392, 138, mobRect, 640, 360);
+  assert.ok(Math.abs(mobClient.x - 363.822) < 0.05, `Expected portrait visual X ~363.8, got ${mobClient.x}`);
+  assert.ok(Math.abs(mobClient.y - 323.533) < 0.05, `Expected portrait visual Y ~323.5, got ${mobClient.y}`);
+  const mobBack = sceneDirector.clientToCoverStagePoint(mobClient.x, mobClient.y, mobRect, 640, 360);
+  assert.ok(Math.abs(mobBack.x - 392) < 1e-9 && Math.abs(mobBack.y - 138) < 1e-9);
+  // Former phantom linear coordinate (238.875, 323.533) must map to empty space ~53px left of dev-desks!
+  const phantomStage = sceneDirector.clientToCoverStagePoint(238.875, 323.533, mobRect, 640, 360);
+  assert.ok(Math.abs(phantomStage.x - 392) > 50, `Phantom point must not map near dev-desks: ${phantomStage.x}`);
+
+  // 3. Contrasting ultrawide (1440x540): vertical crop! dev-desks (392, 138) renders at y=175.5 (NOT linear 207!)
+  const wideRect = { left: 10, top: 20, width: 1440, height: 540 };
+  const wideProj = sceneDirector.computeCoverProjection(wideRect, 640, 360);
+  assert.equal(wideProj.scale, 2.25);
+  assert.equal(wideProj.offsetX, 0);
+  assert.equal(wideProj.offsetY, -135);
+  const wideClient = sceneDirector.coverStageToClientPoint(392, 138, wideRect, 640, 360);
+  assert.deepEqual(wideClient, { x: 892, y: 195.5 });
+  const wideBack = sceneDirector.clientToCoverStagePoint(wideClient.x, wideClient.y, wideRect, 640, 360);
+  assert.ok(Math.abs(wideBack.x - 392) < 1e-9 && Math.abs(wideBack.y - 138) < 1e-9);
+
+  // 4. Degenerate 0x0 rect fallback does not throw or return NaN
+  const zeroProj = sceneDirector.computeCoverProjection({ left: 0, top: 0, width: 0, height: 0 }, 640, 360);
+  assert.equal(zeroProj.scale, 1);
+  assert.deepEqual(sceneDirector.clientToCoverStagePoint(100, 50, { left: 0, top: 0, width: 0, height: 0 }, 640, 360), { x: 100, y: 50 });
+});
