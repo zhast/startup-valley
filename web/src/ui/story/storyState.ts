@@ -248,15 +248,57 @@ export function getDiscoveredFieldNotes(): Set<string> {
   return new Set(loadStoryState().discoveredFieldNotes);
 }
 
+export interface DiscoveredFieldNoteMemento {
+  id: string;
+  title: string;
+  caption: string;
+  placeLabel: string;
+}
+
+const FIELD_NOTE_PLACE_LABELS: Record<string, string> = {
+  "tier1-seaside-studio": "Seaside Studio",
+  "tier2-studio-loft": "Ocean Loft",
+  "kamakura-town": "Kamakura Coastal Lane",
+  "kamakura-shrine": "Bamboo Hill Shrine",
+  "enoshima-expo": "Enoshima Pier",
+};
+
+/**
+ * Returns only discovered Field Notes in discovery order so the Chronicle can show
+ * quiet sketch mementos without spoiling undiscovered spots as a locked checklist.
+ */
+export function buildDiscoveredFieldNoteMementos(discoveredIds: string[]): DiscoveredFieldNoteMemento[] {
+  const byId = new Map(KAMAKURA_FIELD_NOTES.map((n) => [n.id, n]));
+  const seen = new Set<string>();
+  const out: DiscoveredFieldNoteMemento[] = [];
+  for (const rawId of discoveredIds) {
+    const id = String(rawId || "");
+    if (!id || seen.has(id)) continue;
+    const spec = byId.get(id);
+    if (!spec) continue;
+    seen.add(id);
+    out.push({
+      id: spec.id,
+      title: spec.title,
+      caption: spec.caption,
+      placeLabel: FIELD_NOTE_PLACE_LABELS[spec.dioramaId] ?? "Kamakura",
+    });
+  }
+  return out;
+}
+
 export function recordFieldNoteDiscovery(noteId: string, comboKey?: string | null): { state: StoryState; isNew: boolean } {
   const st = loadStoryState();
   const isNew = !st.discoveredFieldNotes.includes(noteId);
-  if (isNew) st.discoveredFieldNotes.push(noteId);
+  if (!isNew) {
+    return { state: st, isNew: false };
+  }
+  st.discoveredFieldNotes.push(noteId);
   if (comboKey && !st.rumoredCombos.includes(comboKey)) {
     st.rumoredCombos.push(comboKey);
   }
   saveStoryState(st);
-  return { state: st, isNew };
+  return { state: st, isNew: true };
 }
 
 export function setNiboshiTreatsOwned(owned: boolean): StoryState {

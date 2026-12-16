@@ -15,6 +15,7 @@ import {
   staffPortrait,
 } from "../japaneseTheme";
 import {
+  buildDiscoveredFieldNoteMementos,
   CAREER_MILESTONES,
   CHAPTER_CATALOG,
   computeStudioMotto,
@@ -80,6 +81,24 @@ export function renderStoryJournal(
       </div>
     `;
   }).join("");
+
+  const discoveredMementos = buildDiscoveredFieldNoteMementos(storyState.discoveredFieldNotes);
+  const fieldNotesHtml =
+    discoveredMementos.length === 0
+      ? ""
+      : `<div class="section-label">✦ Kamakura Field Notes Sketchbook (${discoveredMementos.length} / ${KAMAKURA_FIELD_NOTES.length} Sketched)</div>
+         <div class="journal-decisions-list" id="chronicle-field-notes">${discoveredMementos
+           .map(
+             (m) => `
+             <div class="journal-decision-row field-note-memento" data-note-id="${escAttr(m.id)}">
+               <div class="journal-decision-top">
+                 <strong>✦ ${escAttr(m.title)}</strong>
+                 <span class="badge">${escAttr(m.placeLabel)}</span>
+               </div>
+               <div class="card-sub" style="margin:2px 0 0">${escAttr(m.caption)}</div>
+             </div>`,
+           )
+           .join("")}</div>`;
 
   const decisionsHtml =
     storyState.decisions.length === 0
@@ -203,6 +222,8 @@ export function renderStoryJournal(
 
         <div class="section-label">Key Story Decisions (${storyState.decisions.length})</div>
         <div class="journal-decisions-list">${decisionsHtml}</div>
+
+        ${fieldNotesHtml}
 
         <div class="section-label">Kamakura Friendships & Heart Cutscenes (${unlockedHearts.length} Unlocked)</div>
         <div class="journal-friends-grid">${friendsHtml}</div>

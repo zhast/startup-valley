@@ -4988,3 +4988,29 @@ test("mid-build reload cues: armed/unarmed bugs align across Goal Bar, Active Bu
     optional: true,
   });
 });
+
+test("Field Note mementos: Chronicle surfaces only discovered notes with title/place/caption and blocks duplicate rumors", () => {
+  memStorage.clear();
+
+  assert.deepEqual(storyEngine.buildDiscoveredFieldNoteMementos([]), [], "No locked checklist slots when 0 notes discovered");
+
+  const first = storyEngine.recordFieldNoteDiscovery("fn_town_noren", "fitness:course");
+  assert.equal(first.isNew, true);
+  assert.deepEqual(first.state.discoveredFieldNotes, ["fn_town_noren"]);
+  assert.deepEqual(first.state.rumoredCombos, ["fitness:course"]);
+
+  // Duplicate collection of the same Field Note must NOT grant a second combo rumor
+  const dup = storyEngine.recordFieldNoteDiscovery("fn_town_noren", "fitness:coaching");
+  assert.equal(dup.isNew, false);
+  assert.deepEqual(dup.state.discoveredFieldNotes, ["fn_town_noren"]);
+  assert.deepEqual(dup.state.rumoredCombos, ["fitness:course"]);
+
+  const mementos = storyEngine.buildDiscoveredFieldNoteMementos(["fn_town_noren", "fn_town_noren", "unknown_id", "fn_town_pier"]);
+  assert.equal(mementos.length, 2);
+  assert.equal(mementos[0].id, "fn_town_noren");
+  assert.equal(mementos[0].title, "Aoi's Swaying Noren");
+  assert.equal(mementos[0].placeLabel, "Kamakura Coastal Lane");
+  assert.match(mementos[0].caption, /crimson-and-teal noren curtain/);
+  assert.equal(mementos[1].id, "fn_town_pier");
+  assert.equal(mementos[1].title, "Harbor Gulls on the Pier");
+});

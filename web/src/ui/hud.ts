@@ -1384,6 +1384,7 @@ export class StudioHud {
   discoverFieldNote(noteId: string): { noteTitle: string; comboKey: string | null; count: number } | null {
     const spec = KAMAKURA_FIELD_NOTES.find((n) => n.id === noteId);
     if (!spec) return null;
+    if (getDiscoveredFieldNotes().has(spec.id)) return null;
     const tycoon = this.state?.journey?.tycoon ?? {};
     const shippedKeys = new Set((tycoon.history ?? []).map((p: any) => `${p.topicId}:${p.typeId}`));
     const alreadyRumored = getRumoredCombos();
@@ -1395,7 +1396,8 @@ export class StudioHud {
       }) ?? greatFits[0] ?? null;
     const comboKey = candidate ? `${candidate.topicId}:${candidate.typeId}` : null;
 
-    const { state } = recordFieldNoteDiscovery(spec.id, comboKey);
+    const { state, isNew } = recordFieldNoteDiscovery(spec.id, comboKey);
+    if (!isNew) return null;
     this.app.audio.playBubble("art");
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
     if (this.drawerOpen) this.renderDrawer();
@@ -1403,7 +1405,7 @@ export class StudioHud {
     this.syncStudioDecor();
 
     const hintMsg = candidate ? ` — 💡 Combo Rumor: ${topicName(candidate.topicId)} × ${typeName(candidate.typeId)}!` : "";
-    this.toast(`✦ Field Note (${state.discoveredFieldNotes.length}/12): "${spec.caption}"${hintMsg}`);
+    this.toast(`✦ ${spec.title} (${state.discoveredFieldNotes.length}/12): "${spec.caption}"${hintMsg}`);
     return { noteTitle: spec.title, comboKey, count: state.discoveredFieldNotes.length };
   }
 
