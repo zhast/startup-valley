@@ -339,7 +339,7 @@ export function renderTrophyHall(
       </div>
     </div>
     <div class="analytics-chart-wrap">
-      <canvas id="career-analytics-canvas" width="660" height="148"></canvas>
+      <canvas id="career-analytics-canvas" width="660" height="126"></canvas>
     </div>
   `;
 

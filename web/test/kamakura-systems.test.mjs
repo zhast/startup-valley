@@ -98,6 +98,7 @@ const scrapbookUrl = compileModule("ui/scrapbook.ts", "scrapbook.mjs");
 
 const isoNav = await import(isoNavUrl);
 const audioMod = await import(audioUrl);
+const studioCrestMod = await import(studioCrestUrl);
 const backupCodec = await import(backupCodecUrl);
 const storyEngine = await import(storyEngineUrl);
 const japaneseTheme = await import(japaneseThemeUrl);
@@ -1084,4 +1085,208 @@ test("backupCodec: v3 round-trip preserves matchaRitualDay alongside seasonal se
   backupCodec.applyStudioBackup(parsed, target);
   const restoredStory = JSON.parse(target.getItem("sv_kamakura_story_v1") || "{}");
   assert.equal(restoredStory.matchaRitualDay, 7);
+});
+
+// ============================================================================
+// 13. Morning Gazette, Bubble Stagger, Wardrobe/Crest, Post-Mortem & CRT Medals
+// ============================================================================
+test("gazette: buildMorningGazetteData builds dynamic launch/trend headlines & 5 daily checklist items", () => {
+  memStorage.clear();
+  const g1 = storyEngine.buildMorningGazetteData({
+    studioName: "Kamakura Lantern Works",
+    day: 4,
+    season: "spring",
+    seasonLabel: "Spring 4 · Year 1",
+    weather: "sunny",
+    trendingTopics: ["Ramen & Café", "Coastal Surfing"],
+    rivalTopicName: "Pixel Dungeon",
+    latestLaunch: { title: "Kamakura Cat Bakery", score: 9 },
+    seasonalDone: 1,
+    seasonalTotal: 3,
+    seasonalSealEarned: false,
+    mail: { from: "Aoi", subject: "Sold Out!", body: "Cartridges flew off the shelves!", day: 4 },
+  });
+  assert.equal(g1.editionNum, 4);
+  assert.match(g1.headline, /Kamakura Cat Bakery/);
+  assert.match(g1.headline, /9\/10/);
+  assert.equal(g1.checklist.length, 5);
+  assert.equal(g1.checklist.every((c) => !c.done), true);
+  assert.equal(g1.mail?.from, "Aoi");
+
+  // Also test non-launch trend/rival headline
+  const g2 = storyEngine.buildMorningGazetteData({
+    studioName: "Kamakura Lantern Works",
+    day: 2,
+    season: "summer",
+    seasonLabel: "Summer 2 · Year 1",
+    weather: "rain",
+    trendingTopics: ["Coastal Surfing"],
+    rivalTopicName: "Cyber Tokyo",
+    seasonalDone: 0,
+    seasonalTotal: 3,
+    seasonalSealEarned: false,
+    mail: null,
+  });
+  assert.match(g2.headline, /Coastal Surfing|Kitsune Softworks/i);
+  assert.match(g2.weatherLabel, /Rain/);
+});
+
+test("gazette: marks matcha, gift token, and seasonal challenges done accurately", () => {
+  memStorage.clear();
+  storyEngine.recordMatchaRitualCompleted(5);
+  storyEngine.claimRegionalGift("uji_matcha", 5);
+  storyEngine.giveRegionalGift("uji_matcha", "mira");
+  const g = storyEngine.buildMorningGazetteData({
+    studioName: "Lantern Bay",
+    day: 5,
+    season: "spring",
+    seasonLabel: "Spring 5 · Year 1",
+    weather: "breeze",
+    trendingTopics: ["Ramen & Café"],
+    seasonalDone: 3,
+    seasonalTotal: 3,
+    seasonalSealEarned: true,
+    mail: null,
+  });
+  const byId = Object.fromEntries(g.checklist.map((i) => [i.id, i]));
+  assert.equal(byId.matcha.done, true);
+  assert.equal(byId.gift.done, true);
+  assert.equal(byId.seasonal.done, true);
+});
+
+test("bubbleStagger: computeStaggeredBubblePos separates nearby simultaneous bubbles into clean lanes", () => {
+  const existing = [];
+  const p0 = sceneDirector.computeStaggeredBubblePos(260, 180, existing, 32);
+  existing.push(p0);
+  const p1 = sceneDirector.computeStaggeredBubblePos(262, 181, existing, 32);
+  existing.push(p1);
+  const p2 = sceneDirector.computeStaggeredBubblePos(261, 180, existing, 32);
+  assert.equal(p0.x, 260);
+  assert.equal(p0.y, 180);
+  // Subsequent nearby bubbles must shift vertically/horizontally so they never stack on top of p0
+  assert.notEqual(p1.y, p0.y);
+  assert.notEqual(p2.y, p1.y);
+  assert.ok(p2.y < p1.y && p1.y < p0.y);
+
+  // Far-away bubble stays untouched
+  const far = sceneDirector.computeStaggeredBubblePos(480, 210, existing, 32);
+  assert.equal(far.x, 480);
+  assert.equal(far.y, 210);
+});
+
+test("studioCrest: remapFounderJacketRgb swaps only blue jacket pixels while preserving skin, hair & outlines", () => {
+  // Blue jacket pixel: (62, 92, 138)
+  const matchaJacket = studioCrestMod.remapFounderJacketRgb(62, 92, 138, "matcha");
+  assert.ok(matchaJacket[1] > matchaJacket[2], "Matcha jacket should be green-dominant");
+  assert.ok(matchaJacket[1] > matchaJacket[0], "Matcha jacket should be green-dominant over red");
+
+  const persimmonJacket = studioCrestMod.remapFounderJacketRgb(62, 92, 138, "persimmon");
+  assert.ok(persimmonJacket[0] > persimmonJacket[2] + 40, "Persimmon jacket should be warm orange-red");
+
+  // Default indigo leaves pixels unchanged
+  const indigoSame = studioCrestMod.remapFounderJacketRgb(62, 92, 138, "indigo");
+  assert.deepEqual(indigoSame, [62, 92, 138]);
+
+  // Skin pixel (235, 190, 155), dark outline (32, 24, 20), cream shirt (240, 232, 215) must stay untouched!
+  assert.deepEqual(studioCrestMod.remapFounderJacketRgb(235, 190, 155, "sakura"), [235, 190, 155]);
+  assert.deepEqual(studioCrestMod.remapFounderJacketRgb(32, 24, 20, "matcha"), [32, 24, 20]);
+  assert.deepEqual(studioCrestMod.remapFounderJacketRgb(240, 232, 215, "persimmon"), [240, 232, 215]);
+});
+
+test("studioCrest: renderStudioCrestDataUrl renders crisp data URLs for all 6 studio crests", () => {
+  assert.equal(studioCrestMod.STUDIO_CRESTS.length, 6);
+  assert.equal(studioCrestMod.FOUNDER_OUTFITS.length, 4);
+  for (const crest of studioCrestMod.STUDIO_CRESTS) {
+    const url = studioCrestMod.renderStudioCrestDataUrl(crest.id);
+    assert.ok(url.startsWith("data:image/"), `Crest ${crest.id} must produce a data:image URL`);
+    assert.ok(url.length > 60);
+  }
+});
+
+test("wardrobe & crest: get/setFounderOutfit and get/setStudioCrest persist cleanly", () => {
+  memStorage.clear();
+  assert.equal(storyEngine.getFounderOutfit(), "indigo");
+  assert.equal(storyEngine.getStudioCrest(), "lantern");
+  storyEngine.setFounderOutfit("persimmon");
+  storyEngine.setStudioCrest("mikan");
+  assert.equal(storyEngine.getFounderOutfit(), "persimmon");
+  assert.equal(storyEngine.getStudioCrest(), "mikan");
+});
+
+test("backupCodec: v4 round-trip preserves founderOutfit & studioCrest and accepts v1/v2/v3 legacy payloads", () => {
+  memStorage.clear();
+  storyEngine.setFounderOutfit("matcha");
+  storyEngine.setStudioCrest("wave");
+  const raw = backupCodec.serializeStudioBackup(
+    { studioName: "Wave Crest Works", state: { clock: { day: 6 }, journey: { company: { cashCents: 30000, reputation: 15 }, tycoon: { history: [] } } }, officeLevel: 1 },
+    memStorage,
+  );
+  const parsed = backupCodec.parseAndValidateBackup(raw);
+  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V4);
+
+  const target = new MemoryStorage();
+  backupCodec.applyStudioBackup(parsed, target);
+  const restoredStory = JSON.parse(target.getItem("sv_kamakura_story_v1") || "{}");
+  assert.equal(restoredStory.founderOutfit, "matcha");
+  assert.equal(restoredStory.studioCrest, "wave");
+
+  // v3 legacy payload must still parse cleanly
+  const legacyV3 = JSON.stringify({
+    schema: backupCodec.BACKUP_SCHEMA_V3,
+    exportedAt: "2026-01-01T00:00:00.000Z",
+    studioName: "Legacy v3 Studio",
+    studioSummary: { day: 4, cashCents: 18000, fans: 6, shippedGames: 1, officeLevel: 1 },
+    localMeta: { storyState: { seenChapters: [1, 2] }, hearts: null, heartEvents: null, gameTitles: null, emaWish: "" },
+  });
+  const okV3 = backupCodec.parseAndValidateBackup(legacyV3);
+  assert.equal(okV3.schema, backupCodec.BACKUP_SCHEMA_V3);
+  assert.equal(okV3.studioName, "Legacy v3 Studio");
+});
+
+test("postMortem: computeLaunchPostMortem rewards clean 9+ Gold Foil Trend hits with celebratory Mina tip", () => {
+  const pm = japaneseTheme.computeLaunchPostMortem(
+    { topicId: "cooking", typeId: "course", fit: "great", design: 14, tech: 10, hype: 11, bugs: 0, review: { score: 9 } },
+    { trendTopicIds: ["cooking"], rivalTopicId: "gaming" },
+  );
+  assert.equal(pm.pills.length, 4);
+  const byId = Object.fromEntries(pm.pills.map((p) => [p.id, p]));
+  assert.equal(byId.fit.tone, "great");
+  assert.equal(byId.polish.tone, "great");
+  assert.match(byId.polish.value, /0 Bugs Clean/);
+  assert.equal(byId.market.tone, "great");
+  assert.match(byId.market.value, /\+20% Trend/);
+  assert.match(pm.minaTip, /Gold Foil/i);
+});
+
+test("postMortem: computeLaunchPostMortem flags bugs & Rival clashes with targeted Mina tips", () => {
+  const buggy = japaneseTheme.computeLaunchPostMortem(
+    { topicId: "gaming", typeId: "software", fit: "great", design: 8, tech: 9, hype: 6, bugs: 2, review: { score: 6 } },
+    { trendTopicIds: ["cooking"], rivalTopicId: "gaming" },
+  );
+  const byBug = Object.fromEntries(buggy.pills.map((p) => [p.id, p]));
+  assert.equal(byBug.polish.tone, "danger");
+  assert.equal(byBug.market.tone, "danger");
+  assert.match(buggy.minaTip, /2 remaining bugs/i);
+
+  const rivalHit = japaneseTheme.computeLaunchPostMortem(
+    { topicId: "gaming", typeId: "software", fit: "great", design: 12, tech: 12, hype: 10, bugs: 0, review: { score: 7 } },
+    { trendTopicIds: ["cooking"], rivalTopicId: "gaming" },
+  );
+  assert.match(rivalHit.minaTip, /Kitsune Softworks/i);
+});
+
+test("crtMedals: getCrtMedalTier maps Bronze (30+), Silver (60+), Gold (100+) and null (<30)", () => {
+  assert.equal(storyEngine.getCrtMedalTier(0), null);
+  assert.equal(storyEngine.getCrtMedalTier(29), null);
+  assert.equal(storyEngine.getCrtMedalTier(30)?.id, "bronze");
+  assert.equal(storyEngine.getCrtMedalTier(59)?.id, "bronze");
+  assert.equal(storyEngine.getCrtMedalTier(60)?.id, "silver");
+  assert.equal(storyEngine.getCrtMedalTier(99)?.id, "silver");
+  assert.equal(storyEngine.getCrtMedalTier(100)?.id, "gold");
+  assert.equal(storyEngine.getCrtMedalTier(240)?.id, "gold");
+});
+
+test("audio: StudioAudio exposes playCatPlayChirp safely offline", () => {
+  const audio = new audioMod.StudioAudio();
+  assert.doesNotThrow(() => audio.playCatPlayChirp());
 });

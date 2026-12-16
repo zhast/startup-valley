@@ -1035,7 +1035,7 @@ export function buildMorningGazetteData(input: {
       id: "gift",
       icon: "🎁",
       title: "Coastal Gift Token",
-      status: tokens > 0 ? `${tokens} Free Token Today` : pouchCount > 0 ? `${pouchCount} Gift${pouchCount === 1 ? "" : "s"} in Pouch` : "Claimed Today ✓",
+      status: tokens > 0 ? `${tokens} Free Token${tokens === 1 ? "" : "s"} Today` : pouchCount > 0 ? `${pouchCount} Gift${pouchCount === 1 ? "" : "s"} in Pouch` : "Claimed Today ✓",
       done: tokens === 0 && pouchCount === 0,
       ctaLabel: "Gift Stall →",
     },

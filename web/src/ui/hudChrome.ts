@@ -236,6 +236,7 @@ export function renderHudAvatarDock(opts: {
   for (const p of people) {
     const card = document.createElement("button");
     card.className = "avatar-card";
+    card.dataset.charId = p.id;
     card.innerHTML = `<span class="avatar-status"></span><img src="${p.img}" alt="${p.name}" /><span class="name">${p.name}</span>`;
     card.addEventListener("click", () => {
       opts.app.audio.playUiClick();

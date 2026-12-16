@@ -377,6 +377,18 @@ try {
   await page.click("#btn-ship-release");
   await page.waitForSelector("#review-ceremony-modal", { timeout: 8000 });
   await page.waitForTimeout(1900);
+  const pmCheck = await page.evaluate(() => {
+    const pm = document.getElementById("review-postmortem");
+    return {
+      pills: pm ? pm.querySelectorAll(".postmortem-pill").length : 0,
+      tip: pm?.querySelector(".postmortem-tip")?.textContent?.trim() || "",
+    };
+  });
+  if (pmCheck.pills !== 4 || !pmCheck.tip.includes("Mina's Studio Note")) {
+    throw new Error(`Expected 4 Post-Mortem Craft Pills & Mina's Studio Note on Launch Review Ceremony, got: ${JSON.stringify(pmCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "34_review_postmortem_and_crt_medals.png") });
+  console.log("LAUNCH_POSTMORTEM_PASS:", JSON.stringify(pmCheck));
   await page.click("#btn-ceremony-continue");
 
   // Auto Chapter 2 (Coastal Rivalry Choice)
@@ -422,14 +434,16 @@ try {
     score: window.__SV_DIORAMA__.hud.crt.getScore(),
     hiScore: window.__SV_DIORAMA__.hud.crt.getHighScore(),
     scoreTxt: document.getElementById("crt-score-val")?.textContent || "",
+    medalBadge: document.getElementById("crt-medal-badge")?.textContent?.trim() || "",
+    medalTier: window.__SV_DIORAMA__.hud.crt.getMedalTier()?.id || null,
   }));
-  if (crtScores.score < 30 || crtScores.hiScore < 30) {
-    throw new Error(`Expected playable CRT score >= 30 after Space + clicks, got: ${JSON.stringify(crtScores)}`);
+  if (crtScores.score < 30 || crtScores.hiScore < 30 || !crtScores.medalTier) {
+    throw new Error(`Expected playable CRT score >= 30 & Arcade Medal Tier after Space + clicks, got: ${JSON.stringify(crtScores)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "16_playable_crt_preview.png") });
   await page.click("#btn-crt-eject");
   await page.waitForTimeout(180);
-  console.log("PLAYABLE_CRT_PREVIEW_PASS:", JSON.stringify(crtScores));
+  console.log("PLAYABLE_CRT_PREVIEW_AND_MEDALS_PASS:", JSON.stringify(crtScores));
 
   // =========================================================================
   // 2c. ANNUAL KAMAKURA GOLDEN CARTRIDGE AWARDS CEREMONY (Honest Bracket + ARIA)!
@@ -707,9 +721,10 @@ try {
   await page.click("#btn-open-trophy-hall");
   await page.waitForSelector("#trophy-hall-modal", { timeout: 5000 });
   const arcadeRows = await page.locator("#arcade-leaderboard-grid .arcade-row").count();
+  const arcadeMedals = await page.locator("#arcade-leaderboard-grid .arcade-medal-chip").count();
   const franchiseCount = await page.locator("#franchise-lineage-strip .franchise-chip").count();
-  if (arcadeRows < 1 || franchiseCount < 1) {
-    throw new Error(`Expected Arcade Leaderboard & Studio Franchises strip in Hall of Fame, got arcade=${arcadeRows}, franchises=${franchiseCount}`);
+  if (arcadeRows < 1 || arcadeMedals < 1 || franchiseCount < 1) {
+    throw new Error(`Expected Arcade Leaderboard, Medals & Studio Franchises strip in Hall of Fame, got arcade=${arcadeRows}, medals=${arcadeMedals}, franchises=${franchiseCount}`);
   }
   await page.evaluate(() => {
     const mb = document.querySelector("#trophy-hall-modal .modal-body");
@@ -1059,6 +1074,83 @@ try {
   console.log("TEAM_MOOD_AND_STUDIO_TOUR_PASS:", JSON.stringify({ tourTitle: tourFraming.title, moodChips }));
 
   // =========================================================================
+  // 5f-4. MORNING KAMAKURA GAZETTE + FOUNDER WARDROBE & 16x16 STUDIO CRESTS!
+  // =========================================================================
+  // Open Morning Kamakura Gazette via hotkey G!
+  await page.keyboard.press("g");
+  await page.waitForSelector("#morning-gazette-modal", { timeout: 5000 });
+  await page.waitForTimeout(180);
+  const gazetteCheck = await page.evaluate(() => {
+    const m = document.getElementById("morning-gazette-modal");
+    return {
+      role: m?.getAttribute("role"),
+      ariaModal: m?.getAttribute("aria-modal"),
+      headline: m?.querySelector(".gazette-headline")?.textContent?.trim() || "",
+      checklistCount: m ? m.querySelectorAll(".gazette-check-row").length : 0,
+      hasMailCol: Boolean(m?.querySelector(".gazette-mail-column")),
+    };
+  });
+  if (
+    gazetteCheck.role !== "dialog" ||
+    gazetteCheck.ariaModal !== "true" ||
+    !gazetteCheck.headline ||
+    gazetteCheck.checklistCount !== 5 ||
+    !gazetteCheck.hasMailCol
+  ) {
+    throw new Error(`Morning Kamakura Gazette check failed: ${JSON.stringify(gazetteCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "32_morning_kamakura_gazette.png") });
+  await page.click("#btn-gazette-done");
+  await page.waitForTimeout(180);
+  console.log("MORNING_KAMAKURA_GAZETTE_PASS:", JSON.stringify(gazetteCheck));
+
+  // Swap Founder Wardrobe Palette (Enoden Matcha) & 16x16 Studio Crest (Shonan Wave) + Mikan Pounce!
+  await page.evaluate(() => {
+    const { app } = window.__SV_DIORAMA__;
+    app.setMood("afternoon", true);
+    app.moveFounderTo(298, 228, true);
+    app.petCat(); // Trigger Mikan petting/pounce burst
+  });
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="upgrades"]');
+  await page.waitForSelector("#studio-identity-card", { timeout: 5000 });
+  const beforePortrait = await page.evaluate(
+    () => document.querySelector('#avatar-dock .avatar-card[data-char-id="founder"] img')?.getAttribute("src") || "",
+  );
+  await page.locator('.identity-outfit-btn[data-outfit="matcha"]').click();
+  await page.waitForTimeout(260);
+  await page.locator('.identity-crest-btn[data-crest="wave"]').click();
+  await page.waitForTimeout(220);
+  await page.evaluate(() => {
+    document.getElementById("studio-identity-card")?.scrollIntoView({ block: "center" });
+  });
+  await page.waitForTimeout(180);
+  const identityCheck = await page.evaluate((prevSrc) => {
+    const afterPortrait =
+      document.querySelector('#avatar-dock .avatar-card[data-char-id="founder"] img')?.getAttribute("src") || "";
+    const crestSrc = document.getElementById("drawer-crest-img")?.getAttribute("src") || "";
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    return {
+      outfit: st.founderOutfit,
+      crest: st.studioCrest,
+      portraitSwapped: afterPortrait.startsWith("data:image/png") && afterPortrait !== prevSrc,
+      crestDataUrl: crestSrc.startsWith("data:image/"),
+    };
+  }, beforePortrait);
+  if (
+    identityCheck.outfit !== "matcha" ||
+    identityCheck.crest !== "wave" ||
+    !identityCheck.portraitSwapped ||
+    !identityCheck.crestDataUrl
+  ) {
+    throw new Error(`Founder Wardrobe & Studio Crest check failed: ${JSON.stringify(identityCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "33_founder_wardrobe_and_crest.png") });
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(180);
+  console.log("FOUNDER_WARDROBE_AND_CREST_PASS:", JSON.stringify(identityCheck));
+
+  // =========================================================================
   // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
   // =========================================================================
   await page.click("#btn-jukebox");
@@ -1139,15 +1231,17 @@ try {
     const parsed = JSON.parse(exported);
     hud.importStudioBackupJson(exported);
     return (
-      parsed.schema === "kamakura-studio-backup-v3" &&
+      parsed.schema === "kamakura-studio-backup-v4" &&
       parsed.localMeta?.storyState?.discoveredFieldNotes?.includes("fn_shrine_koi") &&
       parsed.localMeta?.storyState?.earnedSeasonalSeals?.includes("spring") &&
+      parsed.localMeta?.storyState?.founderOutfit === "matcha" &&
+      parsed.localMeta?.storyState?.studioCrest === "wave" &&
       Array.isArray(parsed.localMeta?.scrapbook) &&
       parsed.localMeta.scrapbook.length >= 1
     );
   });
-  if (!backupOk) throw new Error("Studio JSON Backup v3 export/import round-trip failed!");
-  console.log("BACKUP_EXPORT_IMPORT_PASS");
+  if (!backupOk) throw new Error("Studio JSON Backup v4 export/import round-trip failed!");
+  console.log("BACKUP_EXPORT_IMPORT_V4_PASS");
 
   // =========================================================================
   // 6. Tier 2 Ocean Loft Living World + 800x720 Tablet + 390x844 Mobile Zero-Overlap!
@@ -1321,6 +1415,8 @@ try {
       crtScores: Object.keys(st.crtHighScores || {}).length,
       seals: (st.earnedSeasonalSeals || []).length,
       matchaDay: Number(st.matchaRitualDay || 0),
+      founderOutfit: st.founderOutfit || "",
+      studioCrest: st.studioCrest || "",
       scrapbook: Array.isArray(sb) ? sb.length : 0,
     };
   });
@@ -1330,9 +1426,11 @@ try {
     reloadedMeta.crtScores < 2 ||
     reloadedMeta.seals < 1 ||
     reloadedMeta.matchaDay < 1 ||
+    reloadedMeta.founderOutfit !== "matcha" ||
+    reloadedMeta.studioCrest !== "wave" ||
     reloadedMeta.scrapbook < 1
   ) {
-    throw new Error(`Expected Jam Carts, 6 Decor, Arcade Scores, Seals, Matcha Ritual & Scrapbook to persist across reload: ${JSON.stringify(reloadedMeta)}`);
+    throw new Error(`Expected Jam Carts, 6 Decor, Arcade Scores, Seals, Matcha Ritual, Wardrobe/Crest & Scrapbook to persist across reload: ${JSON.stringify(reloadedMeta)}`);
   }
   await page.click("#btn-journal-done");
 
@@ -1366,7 +1464,7 @@ try {
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V11_PASS: 0 errors, Active-Build Pill & DEV BUILD CRT, Veranda Matcha Whisk Ritual, World Map Go & Talk, Franchises & Year Almanac, Unobstructed Studio Tour, Seasonal Seals, Scrapbook, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V12_PASS: 0 errors, Morning Gazette, Founder Wardrobe & 16x16 Crests, Launch Post-Mortem, CRT Arcade Medals, Active-Build Pill, Matcha Whisk Ritual, World Map Go & Talk, Year Almanac, Unobstructed Studio Tour, Seasonal Seals, Scrapbook, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });

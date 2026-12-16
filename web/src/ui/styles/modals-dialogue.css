@@ -1836,20 +1836,23 @@
   justify-content: space-between;
   align-items: center;
   gap: 6px;
-  padding: 4px 8px;
+  padding: 5px 8px;
   border-radius: 7px;
-  font-size: 10.5px;
+  font-size: 10px;
+  line-height: 1.2;
   border: 1.5px solid #d4bea0;
   background: #fffdf7;
   color: #3a2417;
+  white-space: nowrap;
 }
 
 .postmortem-pill .pm-lbl {
-  font-size: 9.5px;
+  font-size: 9px;
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.03em;
   opacity: 0.78;
+  white-space: nowrap;
 }
 
 .postmortem-pill.tone-great {
