@@ -23,6 +23,7 @@ const ACCEPTED_SCHEMAS = new Set<string>([
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+  removeItem?(key: string): void;
 }
 
 export interface StudioBackupSummary {
@@ -189,37 +190,51 @@ export function parseAndValidateBackup(rawJson: string): StudioBackupPayload {
   };
 }
 
+const EXTRA_STUDIO_KEYS_TO_RESET = [
+  "sv_kamakura_mail_read_day_v1",
+] as const;
+
 export function applyStudioBackup(
   payload: StudioBackupPayload,
   storage: StorageLike = defaultStorage(),
 ): { studioName: string; restoredKeys: string[] } {
   const restoredKeys: string[] = [];
   const meta = payload.localMeta;
-  if (meta.storyState) {
-    storage.setItem(META_KEYS.storyState, JSON.stringify(meta.storyState));
-    restoredKeys.push(META_KEYS.storyState);
+  const removeIfSupported = (key: string) => {
+    if (typeof storage.removeItem === "function") {
+      storage.removeItem(key);
+    }
+  };
+
+  for (const extraKey of EXTRA_STUDIO_KEYS_TO_RESET) {
+    removeIfSupported(extraKey);
   }
-  if (meta.hearts) {
-    storage.setItem(META_KEYS.hearts, JSON.stringify(meta.hearts));
-    restoredKeys.push(META_KEYS.hearts);
+
+  const writeOrClearJson = (key: string, value: Record<string, unknown> | unknown[] | null | undefined) => {
+    if (value) {
+      storage.setItem(key, JSON.stringify(value));
+      restoredKeys.push(key);
+    } else {
+      removeIfSupported(key);
+    }
+  };
+
+  writeOrClearJson(META_KEYS.storyState, meta.storyState);
+  writeOrClearJson(META_KEYS.hearts, meta.hearts);
+  writeOrClearJson(META_KEYS.heartEvents, meta.heartEvents);
+  writeOrClearJson(META_KEYS.gameTitles, meta.gameTitles);
+  writeOrClearJson(META_KEYS.cartridgeDesigns, meta.cartridgeDesigns);
+  writeOrClearJson(META_KEYS.scrapbook, meta.scrapbook);
+
+  if (meta.emaWish) {
+    storage.setItem(META_KEYS.emaWish, meta.emaWish);
+    restoredKeys.push(META_KEYS.emaWish);
+  } else if (typeof storage.removeItem === "function") {
+    storage.removeItem(META_KEYS.emaWish);
+  } else {
+    storage.setItem(META_KEYS.emaWish, "");
+    restoredKeys.push(META_KEYS.emaWish);
   }
-  if (meta.heartEvents) {
-    storage.setItem(META_KEYS.heartEvents, JSON.stringify(meta.heartEvents));
-    restoredKeys.push(META_KEYS.heartEvents);
-  }
-  if (meta.gameTitles) {
-    storage.setItem(META_KEYS.gameTitles, JSON.stringify(meta.gameTitles));
-    restoredKeys.push(META_KEYS.gameTitles);
-  }
-  if (meta.cartridgeDesigns) {
-    storage.setItem(META_KEYS.cartridgeDesigns, JSON.stringify(meta.cartridgeDesigns));
-    restoredKeys.push(META_KEYS.cartridgeDesigns);
-  }
-  if (meta.scrapbook) {
-    storage.setItem(META_KEYS.scrapbook, JSON.stringify(meta.scrapbook));
-    restoredKeys.push(META_KEYS.scrapbook);
-  }
-  storage.setItem(META_KEYS.emaWish, meta.emaWish);
-  restoredKeys.push(META_KEYS.emaWish);
+
   return { studioName: payload.studioName, restoredKeys };
 }

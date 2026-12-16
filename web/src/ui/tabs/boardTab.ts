@@ -13,6 +13,7 @@ import {
 import {
   buildSeasonPlanner,
   CHAPTER_CATALOG,
+  computeBoardRdDisclosure,
   computeStudioMotto,
   evaluateSeasonalChallenges,
   evaluateStudioDecor,
@@ -222,21 +223,19 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   const engCanBuy = Boolean(eng && !eng.owned && (eng.enabled ?? eng.affordable));
   const hasRdContent = lockedTopics.length > 0 || lockedTypes.length > 0 || Boolean(eng);
   if (hasRdContent) {
-    const minResearchCost = [...lockedTopics, ...lockedTypes].reduce(
-      (m: number, item: any) => Math.min(m, Number(item.researchCost ?? Infinity)),
-      Infinity,
-    );
-    const canAffordResearch = Number.isFinite(minResearchCost) && rp >= minResearchCost;
-    const autoOpenRd = canAffordResearch || historyList.length > 0 || Boolean(eng?.owned) || engCanBuy;
+    const rdDisclosure = computeBoardRdDisclosure({
+      rp,
+      lockedCosts: [...lockedTopics, ...lockedTypes].map((item: any) => Number(item.researchCost ?? Infinity)),
+      shippedCount: historyList.length,
+      engineOwned: Boolean(eng?.owned),
+      engineCanBuy: engCanBuy,
+      hasEngine: Boolean(eng),
+    });
     const rdDetails = document.createElement("details");
     rdDetails.className = "board-rd-card";
     rdDetails.id = "board-rd-details";
-    rdDetails.open = autoOpenRd;
-    const summaryMeta = autoOpenRd
-      ? `${rp} RP${eng?.owned ? " · Kuma2D ✓" : ""}`
-      : rp > 0
-      ? `${rp} RP · Unlocks at ${minResearchCost} RP`
-      : "Unlocks with RP after Game #1";
+    rdDetails.open = rdDisclosure.autoOpen;
+    const summaryMeta = rdDisclosure.summaryMeta;
     rdDetails.innerHTML = `
       <summary>
         <span>🔬 Research Lab &amp; Custom Engine</span>

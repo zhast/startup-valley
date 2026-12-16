@@ -68,7 +68,9 @@ const server = spawn(
 
 const url = "http://127.0.0.1:4174/";
 const profileDir = mkdtempSync(join(tmpdir(), "sv-pixi-qa-v6-"));
+const touchProfileDir = mkdtempSync(join(tmpdir(), "sv-pixi-qa-touch-"));
 let context;
+let touchContext;
 
 async function advanceMultiSpeakerCutscene(page, expectedMinBeats = 2, captureAtBeat = -1, capturePath = null) {
   await page.waitForSelector("#portrait-dialogue.open", { timeout: 6000 });
@@ -186,6 +188,67 @@ try {
   if (!popClosedFocus.hidden || popClosedFocus.activeId !== "btn-hud-tools") {
     throw new Error(`Utility popover Escape focus restore failed: ${JSON.stringify(popClosedFocus)}`);
   }
+  // Shortcut M while #hud-tools-popover is open must auto-close popover so Escape closes #world-map-modal (not popover focus hijack!)
+  await page.click("#btn-hud-tools");
+  await page.waitForTimeout(80);
+  await page.keyboard.press("m");
+  await page.waitForSelector("#world-map-modal", { timeout: 5000 });
+  const shortcutClosePopCheck = await page.evaluate(() => ({
+    popoverHidden: document.getElementById("hud-tools-popover")?.hasAttribute("hidden") ?? false,
+    mapOpen: Boolean(document.getElementById("world-map-modal")),
+  }));
+  if (!shortcutClosePopCheck.popoverHidden || !shortcutClosePopCheck.mapOpen) {
+    throw new Error(`Pressing M with tools popover open must close popover & open Map: ${JSON.stringify(shortcutClosePopCheck)}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(120);
+  const escAfterShortcut = await page.evaluate(() => ({
+    mapClosed: !document.getElementById("world-map-modal"),
+    activeId: document.activeElement?.id || "",
+  }));
+  if (!escAfterShortcut.mapClosed) {
+    throw new Error(`Escape failed to close #world-map-modal opened via M while tools popover was open: ${JSON.stringify(escAfterShortcut)}`);
+  }
+
+  // Stacking check (desktop 1280x720): #hud-tools-popover must paint & click cleanly ABOVE open .studio-drawer!
+  await page.click("#btn-studio");
+  await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
+  await page.click("#btn-hud-tools");
+  await page.waitForTimeout(140);
+  const desktopStackCheck = await page.evaluate(() => {
+    const pop = document.getElementById("hud-tools-popover");
+    const speedBtn = document.getElementById("btn-speed");
+    const tourBtn = document.getElementById("btn-hud-tour");
+    const hitInside = (el) => {
+      if (!el || !pop) return false;
+      const r = el.getBoundingClientRect();
+      const topEl = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return Boolean(topEl && pop.contains(topEl));
+    };
+    return {
+      speedClickable: hitInside(speedBtn),
+      tourClickable: hitInside(tourBtn),
+    };
+  });
+  if (!desktopStackCheck.speedClickable || !desktopStackCheck.tourClickable) {
+    throw new Error(`Desktop #hud-tools-popover occluded behind .studio-drawer: ${JSON.stringify(desktopStackCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "45_tools_popover_above_drawer.png") });
+  await page.click("#btn-speed");
+  await page.waitForTimeout(80);
+  const speedAfterClick = await page.locator("#btn-speed").textContent();
+  if (!speedAfterClick?.includes("2×")) {
+    throw new Error(`Expected #btn-speed click above open drawer to switch to 2×, got: "${speedAfterClick}"`);
+  }
+  // Reset speed back to 1× and close popover + drawer
+  await page.evaluate(() => {
+    window.__SV_DIORAMA__.app.setClockSpeed(1);
+    window.__SV_DIORAMA__.hud.refreshChrome();
+  });
+  await page.click("#btn-hud-tools");
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(140);
+
   // Open Guide cleanly via Utility Popover!
   await page.click("#btn-hud-tools");
   await page.click("#btn-guide");
@@ -196,7 +259,7 @@ try {
   }
   await page.click("#btn-guide-done");
   await page.waitForTimeout(180);
-  console.log("CALM_HUD_AND_STUDIO_GUIDE_PASS:", JSON.stringify({ ...calmHudCheck, popClosedFocus }));
+  console.log("CALM_HUD_AND_STUDIO_GUIDE_PASS:", JSON.stringify({ ...calmHudCheck, popClosedFocus, shortcutClosePopCheck, escAfterShortcut, desktopStackCheck }));
 
   // =========================================================================
   // 1. ANIMATED MOTION DIFF PROOF ON ALL 5 SCENES (4 BOATS + ORGANIC SURF + 0px STATIC!)
@@ -308,7 +371,37 @@ try {
   await page.locator('.cart-shell-dot[data-shell="enoden"]').click();
   await page.locator('.cart-sticker-pill[data-sticker="fps60"]').click();
   await page.locator('#pitch-focus-pills .craft-focus-pill[data-focus="design"]').click();
-  await page.waitForTimeout(160);
+  await page.waitForTimeout(120);
+
+  // Verify Audience survives Theme re-render AND surfaces on collapsed summaryLine on Day 1
+  // (Paid Launch Promo requires >= $50 cash and is verified below on Game #2 when cash > $50!)
+  await page.selectOption("#sel-audience", "regulars");
+  await page.waitForTimeout(100);
+  // Click another Theme chip (forces full ctx.renderDrawer()) and switch back
+  await page.locator('#pitch-topic-chips .pitch-chip[data-topic="cooking"]').click();
+  await page.waitForTimeout(120);
+  await page.locator('#pitch-topic-chips .pitch-chip[data-topic="gaming"]').click();
+  await page.waitForTimeout(120);
+  await page.fill("#inp-game-title", "Kamakura Cat Bakery");
+  // Collapse Strategy & Box to verify summaryLine surfaces non-default Audience
+  await page.click("#pitch-advanced-summary");
+  await page.waitForTimeout(100);
+  const audienceCheckDay1 = await page.evaluate(() => ({
+    audienceVal: document.getElementById("sel-audience")?.value || "",
+    collapsedSummary: document.querySelector(".pitch-advanced-meta")?.textContent?.trim() || "",
+  }));
+  if (
+    audienceCheckDay1.audienceVal !== "regulars" ||
+    !audienceCheckDay1.collapsedSummary.includes("Regulars")
+  ) {
+    throw new Error(`Day-1 Pitch Audience persistence/summary check failed: ${JSON.stringify(audienceCheckDay1)}`);
+  }
+  console.log("PITCH_AUDIENCE_DAY1_PERSISTENCE_PASS:", JSON.stringify(audienceCheckDay1));
+  // Re-open Strategy & Box and reset Audience to default for consistent Game #1 walkthrough
+  await page.click("#pitch-advanced-summary");
+  await page.waitForTimeout(100);
+  await page.selectOption("#sel-audience", "everyone");
+  await page.waitForTimeout(120);
   const pitchFold = await page.evaluate(() => {
     const btn = document.getElementById("btn-start-dev")?.getBoundingClientRect();
     const boxImg = document.getElementById("pitch-box-preview")?.getAttribute("src") || "";
@@ -519,15 +612,31 @@ try {
   await page.waitForTimeout(280);
 
   // Verify Calm Post-Launch Breathing Room: NO modal hijack right after Review Ceremony,
-  // and #btn-story-journal pulses cleanly with "📖 Ch. 2 •" ready to launch on player click!
-  const postLaunchCheck = await page.evaluate(() => ({
-    dialogueHijacked: Boolean(document.querySelector("#portrait-dialogue.open")),
-    pendingClass: document.getElementById("btn-story-journal")?.classList.contains("story-pending") ?? false,
-    pillTxt: document.getElementById("btn-story-journal")?.textContent?.trim() || "",
-  }));
-  if (postLaunchCheck.dialogueHijacked || !postLaunchCheck.pendingClass || !postLaunchCheck.pillTxt.includes("Ch. 2")) {
-    throw new Error(`Post-launch lossless Chapter 2 deferral check failed: ${JSON.stringify(postLaunchCheck)}`);
+  // and #btn-story-journal pulses cleanly with @keyframes gentle-pulse (suppressed under Calm Motion)!
+  const postLaunchCheck = await page.evaluate(() => {
+    const pill = document.getElementById("btn-story-journal");
+    const livingAnim = pill ? getComputedStyle(pill).animationName : "";
+    window.__SV_DIORAMA__.app.setCalmMotion(true);
+    const calmAnim = pill ? getComputedStyle(pill).animationName : "";
+    window.__SV_DIORAMA__.app.setCalmMotion(false);
+    return {
+      dialogueHijacked: Boolean(document.querySelector("#portrait-dialogue.open")),
+      pendingClass: pill?.classList.contains("story-pending") ?? false,
+      pillTxt: pill?.textContent?.trim() || "",
+      livingAnim,
+      calmAnim,
+    };
+  });
+  if (
+    postLaunchCheck.dialogueHijacked ||
+    !postLaunchCheck.pendingClass ||
+    !postLaunchCheck.pillTxt.includes("Ch. 2") ||
+    postLaunchCheck.livingAnim !== "gentle-pulse" ||
+    postLaunchCheck.calmAnim !== "none"
+  ) {
+    throw new Error(`Post-launch lossless Chapter 2 deferral / gentle-pulse check failed: ${JSON.stringify(postLaunchCheck)}`);
   }
+  console.log("GENTLE_PULSE_AND_CALM_MOTION_PASS:", JSON.stringify(postLaunchCheck));
   // Click pulsing 📖 Ch. 2 • pill to play Chapter 2 (Coastal Rivalry Choice) cleanly!
   await page.click("#btn-story-journal");
   const ch2Speakers = await advanceMultiSpeakerCutscene(
@@ -1818,6 +1927,29 @@ try {
   await page.waitForTimeout(120);
   await page.click("#btn-studio");
   await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
+  // Mobile 390x844 stacking check: #hud-tools-popover MUST paint & hit-test ABOVE open mobile bottom-sheet .studio-drawer (z-index 48)!
+  await page.click("#btn-hud-tools");
+  await page.waitForTimeout(140);
+  const mobileDrawerPopStack = await page.evaluate(() => {
+    const pop = document.getElementById("hud-tools-popover");
+    const speedBtn = document.getElementById("btn-speed");
+    const tourBtn = document.getElementById("btn-hud-tour");
+    const hitInside = (el) => {
+      if (!el || !pop) return false;
+      const r = el.getBoundingClientRect();
+      const topEl = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return Boolean(topEl && pop.contains(topEl));
+    };
+    return {
+      speedClickable: hitInside(speedBtn),
+      tourClickable: hitInside(tourBtn),
+    };
+  });
+  if (!mobileDrawerPopStack.speedClickable || !mobileDrawerPopStack.tourClickable) {
+    throw new Error(`Mobile 390x844 #hud-tools-popover occluded behind .studio-drawer: ${JSON.stringify(mobileDrawerPopStack)}`);
+  }
+  await page.click("#btn-hud-tools");
+  await page.waitForTimeout(120);
   await page.click('.drawer-tab[data-tab="projects"]');
   // Collapse advanced drawer so we test the streamlined mobile pitch above fold
   await page.evaluate(() => {
@@ -2013,6 +2145,35 @@ try {
   // Start real Game #2 in Projects (3-day Cozy RPG so Day 9 = 1/3d, Day 10 = 2/3d, both !ready!)
   await page.click("#btn-studio");
   await page.waitForSelector("#btn-start-dev", { timeout: 5000 });
+  // Now that studio has earned launch cash (>= $50), verify BOTH Audience & paid Launch Promo survive Theme click + appear in collapsed summary!
+  if (!(await page.evaluate(() => Boolean(document.getElementById("pitch-advanced-details")?.hasAttribute("open"))))) {
+    await page.click("#pitch-advanced-summary");
+    await page.waitForTimeout(120);
+  }
+  await page.selectOption("#sel-audience", "regulars");
+  await page.waitForTimeout(100);
+  await page.selectOption("#sel-mkt", "small");
+  await page.waitForTimeout(100);
+  await page.locator('#pitch-topic-chips .pitch-chip[data-topic="cooking"]').click();
+  await page.waitForTimeout(120);
+  await page.locator('#pitch-topic-chips .pitch-chip[data-topic="gaming"]').click();
+  await page.waitForTimeout(120);
+  await page.click("#pitch-advanced-summary");
+  await page.waitForTimeout(100);
+  const game2AudiencePromoCheck = await page.evaluate(() => ({
+    audienceVal: document.getElementById("sel-audience")?.value || "",
+    mktVal: document.getElementById("sel-mkt")?.value || "",
+    collapsedSummary: document.querySelector(".pitch-advanced-meta")?.textContent?.trim() || "",
+  }));
+  if (
+    game2AudiencePromoCheck.audienceVal !== "regulars" ||
+    game2AudiencePromoCheck.mktVal !== "small" ||
+    !game2AudiencePromoCheck.collapsedSummary.includes("Regulars") ||
+    !game2AudiencePromoCheck.collapsedSummary.includes("Small ad ($50)")
+  ) {
+    throw new Error(`Game #2 Pitch Audience & paid Launch Promo persistence/summary check failed: ${JSON.stringify(game2AudiencePromoCheck)}`);
+  }
+  console.log("PITCH_AUDIENCE_AND_PROMO_PERSISTENCE_PASS:", JSON.stringify(game2AudiencePromoCheck));
   await page.click("#btn-start-dev");
   await page.waitForFunction(
     () => Boolean(window.__SV_DIORAMA__.hud.getWorkerState?.()?.journey?.tycoon?.developing?.id) ||
@@ -2120,14 +2281,18 @@ try {
   }, { id: dev2Id, prevLen: execsBeforeShrine });
   if (
     !afterShrineSpark.banner.includes("Creative Direction Spark") ||
-    !afterShrineSpark.sparkMarkedShown ||
+    afterShrineSpark.sparkMarkedShown !== false ||
     afterShrineSpark.addedCount !== 1 ||
     afterShrineSpark.latest?.outcome !== "spark"
   ) {
-    throw new Error(`Preserved Mid-Build Spark did not fire cleanly after Gazette -> Shrine close: ${JSON.stringify(afterShrineSpark)}`);
+    throw new Error(`Preserved Mid-Build Spark did not open cleanly (unmarked before choice) after Gazette -> Shrine close: ${JSON.stringify(afterShrineSpark)}`);
   }
   await page.locator(".dialogue-actions button").first().click();
   await page.waitForTimeout(300);
+  const sparkMarkedAfterChoice = await page.evaluate((id) => window.__SV_DIORAMA__.hud.hasShownMidBuildSpark(id), dev2Id);
+  if (!sparkMarkedAfterChoice) {
+    throw new Error("Expected hasShownMidBuildSpark(dev2Id) === true AFTER clicking Spark choice!");
+  }
   const finalShrineExecCount = await page.evaluate((prevLen) => window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen, execsBeforeShrine);
   if (finalShrineExecCount !== 1) {
     throw new Error(`Expected exact-once post-wake execution after Gazette -> Shrine, got ${finalShrineExecCount}`);
@@ -2559,7 +2724,12 @@ try {
   if (day2CalmSparkCheck.dialogueAutoHijacked || !day2CalmSparkCheck.hasPillSparkBtn || day2CalmSparkCheck.latestOutcome !== "spark_deferred") {
     throw new Error(`Day-2 Game #1 lossless spark deferral failed in real Chromium: ${JSON.stringify(day2CalmSparkCheck)}`);
   }
-  // Click the lossless 💡 Idea! chip on the bottom-right pill -> verify Creative Direction Spark opens cleanly ONCE!
+  // Click the lossless 💡 Idea! chip on the bottom-right pill -> verify Creative Direction Spark opens,
+  // SURVIVES Escape dismissal AND full page.reload(), then clears & never duplicates once a choice is clicked!
+  const day2DevId = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    return String(boot?.journey?.tycoon?.developing?.id || "");
+  });
   await page.click("#btn-pill-spark");
   await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
   await page.waitForTimeout(180);
@@ -2567,9 +2737,66 @@ try {
   if (!deferredSparkBanner.includes("Creative Direction Spark")) {
     throw new Error(`Clicking deferred #btn-pill-spark did not open Creative Direction Spark: "${deferredSparkBanner}"`);
   }
-  await page.locator(".dialogue-actions button").first().click();
+  // Dismiss with Escape -> spark MUST NOT be lost!
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(180);
+  const afterEscapeSpark = await page.evaluate((pid) => ({
+    dialogueOpen: Boolean(document.querySelector("#portrait-dialogue.open")),
+    hasPillSparkBtn: Boolean(document.getElementById("btn-pill-spark")),
+    sparkShown: window.__SV_DIORAMA__.hud.hasShownMidBuildSpark(pid),
+    persistedPending: JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").pendingSparkProductId || null,
+  }), day2DevId);
+  if (
+    afterEscapeSpark.dialogueOpen ||
+    !afterEscapeSpark.hasPillSparkBtn ||
+    afterEscapeSpark.sparkShown ||
+    afterEscapeSpark.persistedPending !== day2DevId
+  ) {
+    throw new Error(`Pending Spark did NOT survive Escape dismissal on Day 2: ${JSON.stringify(afterEscapeSpark)}`);
+  }
+  // Full page reload on Day 2 -> pending spark MUST survive reload cleanly!
+  await page.reload({ waitUntil: "networkidle" });
+  await page.waitForFunction(
+    () => !document.getElementById("hud-stats")?.textContent?.includes("Loading"),
+    { timeout: 20000 },
+  );
   await page.waitForTimeout(260);
+  const afterReloadSpark = await page.evaluate((pid) => ({
+    hasPillSparkBtn: Boolean(document.getElementById("btn-pill-spark")),
+    sparkShown: window.__SV_DIORAMA__.hud.hasShownMidBuildSpark(pid),
+    persistedPending: JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}").pendingSparkProductId || null,
+  }), day2DevId);
+  if (!afterReloadSpark.hasPillSparkBtn || afterReloadSpark.sparkShown || afterReloadSpark.persistedPending !== day2DevId) {
+    throw new Error(`Pending Spark did NOT survive full page.reload() on Day 2: ${JSON.stringify(afterReloadSpark)}`);
+  }
+  // Verify #btn-build-spark also appears in Projects after reload, then open and pick a choice!
+  await page.click("#btn-studio");
+  await page.waitForSelector("#btn-build-spark", { timeout: 5000 });
+  await page.click("#btn-build-spark");
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+  await page.locator(".dialogue-actions button").first().click();
+  await page.waitForTimeout(280);
   await dismissAnyDialogue();
+  const afterChoiceSpark = await page.evaluate((pid) => {
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    return {
+      hasPillSparkBtn: Boolean(document.getElementById("btn-pill-spark")),
+      sparkShown: window.__SV_DIORAMA__.hud.hasShownMidBuildSpark(pid),
+      persistedPending: st.pendingSparkProductId ?? null,
+      persistedShownIncludes: Array.isArray(st.sparkCardShownIds) && st.sparkCardShownIds.includes(pid),
+      duplicateBlocked: window.__SV_DIORAMA__.hud.offerDeferredMidBuildSpark(pid) === false,
+    };
+  }, day2DevId);
+  if (
+    afterChoiceSpark.hasPillSparkBtn ||
+    !afterChoiceSpark.sparkShown ||
+    afterChoiceSpark.persistedPending !== null ||
+    !afterChoiceSpark.persistedShownIncludes ||
+    !afterChoiceSpark.duplicateBlocked
+  ) {
+    throw new Error(`Spark choice resolution / non-duplication failed on Day 2: ${JSON.stringify(afterChoiceSpark)}`);
+  }
+  console.log("SPARK_ESCAPE_RELOAD_AND_NON_DUP_PASS:", JSON.stringify({ afterEscapeSpark, afterReloadSpark, afterChoiceSpark }));
   // Also verify Board tab Hot Trends text matches exact theme names without [object Object] AND R&D drawer starts cleanly collapsed on Day 2!
   if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
   await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
@@ -2598,39 +2825,214 @@ try {
   }));
 
   // =========================================================================
-  // 8f. REAL CHROMIUM v1..v5 BACKUP MIGRATION + TOUCH CONTEXT CHECK!
-  //     Verifies historical v1, v2, v3, v4 & v5 JSON backups import cleanly
-  //     inside live browser HUD while preserving Calm Motion & Master Volume!
+  // 8f. REAL CHROMIUM v1..v5 BACKUP MIGRATION OVER POPULATED STUDIO B!
+  //     Verifies field-level restoration, zero stale-key bleed (scrapbook,
+  //     cartridgeDesigns, emaWish, hearts, heartEvents, gameTitles, mailReadDay),
+  //     AND all 6 global user preferences preserved verbatim!
   // =========================================================================
   const migrationAudit = await page.evaluate(() => {
     const { hud, app } = window.__SV_DIORAMA__;
+    const GLOBAL_PREFS = {
+      sv_kamakura_calm_motion_v1: "1",
+      sv_kamakura_audio_muted_v1: "1",
+      sv_kamakura_music_on_v1: "0",
+      sv_kamakura_sfx_on_v1: "1",
+      sv_kamakura_jukebox_track_v1: "evening_tide",
+      sv_kamakura_volume_v1: "0.65",
+    };
+    for (const [k, v] of Object.entries(GLOBAL_PREFS)) localStorage.setItem(k, v);
+
+    const seedStudioB = () => {
+      localStorage.setItem("sv_kamakura_studio_name_v1", "Populated Studio B");
+      localStorage.setItem("sv_kamakura_story_v1", JSON.stringify({ seenChapters: [1, 2, 3, 4, 5], founderOutfit: "sakura", pendingSparkProductId: "stale_p" }));
+      localStorage.setItem("sv_kamakura_hearts_v1", JSON.stringify({ mira: 5, theo: 4 }));
+      localStorage.setItem("sv_kamakura_heart_events_v1", JSON.stringify({ mira: [2, 4] }));
+      localStorage.setItem("sv_kamakura_game_titles_v1", JSON.stringify({ stale_p: "Stale Studio B Hit" }));
+      localStorage.setItem("sv_kamakura_cart_designs_v1", JSON.stringify({ stale_p: { shellId: "gold", stickerId: "goty" } }));
+      localStorage.setItem("sv_kamakura_scrapbook_v1", JSON.stringify([{ id: "stale_photo", caption: "Studio B Photo" }]));
+      localStorage.setItem("sv_kamakura_ema_wish_v1", "Stale Studio B Wish");
+      localStorage.setItem("sv_kamakura_mail_read_day_v1", "19");
+    };
+
+    const verifyGlobalPrefs = () =>
+      Object.entries(GLOBAL_PREFS).every(([k, v]) => localStorage.getItem(k) === v);
+
     const samples = [
-      { schema: "kamakura-studio-backup-v1", exportedAt: "2026-01-01T00:00:00Z", studioName: "V1 Pier Studio", studioSummary: { day: 3, cashCents: 18000, fans: 4, shippedGames: 1, officeLevel: 1 }, localMeta: { storyState: { seenChapters: [1] } } },
-      { schema: "kamakura-studio-backup-v2", exportedAt: "2026-02-01T00:00:00Z", studioName: "V2 Lantern Loft", studioSummary: { day: 8, cashCents: 42000, fans: 14, shippedGames: 2, officeLevel: 1 }, localMeta: { storyState: { seenChapters: [1, 2], discoveredFieldNotes: ["fn_studio_boat"] } } },
-      { schema: "kamakura-studio-backup-v3", exportedAt: "2026-03-01T00:00:00Z", studioName: "V3 Sakura Postcard", studioSummary: { day: 14, cashCents: 65000, fans: 28, shippedGames: 3, officeLevel: 2 }, localMeta: { storyState: { seenChapters: [1, 2, 3], earnedSeasonalSeals: ["spring"] } } },
-      { schema: "kamakura-studio-backup-v4", exportedAt: "2026-04-01T00:00:00Z", studioName: "V4 Matcha Identity", studioSummary: { day: 20, cashCents: 91000, fans: 45, shippedGames: 4, officeLevel: 2 }, localMeta: { storyState: { seenChapters: [1, 2, 3, 4], founderOutfit: "matcha", studioCrest: "wave" } } },
-      { schema: "kamakura-studio-backup-v5", exportedAt: "2026-05-01T00:00:00Z", studioName: "V5 Trivia Archive", studioSummary: { day: 29, cashCents: 140000, fans: 72, shippedGames: 5, officeLevel: 2 }, localMeta: { storyState: { seenChapters: [1, 2, 3, 4, 5], collectedDevCapsules: ["cap_01"] } } },
+      {
+        schema: "kamakura-studio-backup-v1",
+        exportedAt: "2026-01-01T00:00:00Z",
+        studioName: "V1 Pier Studio",
+        studioSummary: { day: 3, cashCents: 18000, fans: 4, shippedGames: 1, officeLevel: 1 },
+        localMeta: { storyState: { seenChapters: [1] }, hearts: { haru: 2 } },
+      },
+      {
+        schema: "kamakura-studio-backup-v2",
+        exportedAt: "2026-02-01T00:00:00Z",
+        studioName: "V2 Lantern Loft",
+        studioSummary: { day: 8, cashCents: 42000, fans: 14, shippedGames: 2, officeLevel: 1 },
+        localMeta: { storyState: { seenChapters: [1, 2], discoveredFieldNotes: ["fn_studio_boat"] }, gameTitles: { p1: "Wave Runner" } },
+      },
+      {
+        schema: "kamakura-studio-backup-v3",
+        exportedAt: "2026-03-01T00:00:00Z",
+        studioName: "V3 Sakura Postcard",
+        studioSummary: { day: 14, cashCents: 65000, fans: 28, shippedGames: 3, officeLevel: 2 },
+        localMeta: {
+          storyState: { seenChapters: [1, 2, 3], earnedSeasonalSeals: ["spring"], matchaRitualDay: 6 },
+          scrapbook: [{ id: "ph1", caption: "Sunset Pier", thumbDataUrl: "data:image/jpeg;base64,aa", locationName: "Studio", year: 1, day: 6 }],
+        },
+      },
+      {
+        schema: "kamakura-studio-backup-v4",
+        exportedAt: "2026-04-01T00:00:00Z",
+        studioName: "V4 Matcha Identity",
+        studioSummary: { day: 20, cashCents: 91000, fans: 45, shippedGames: 4, officeLevel: 2 },
+        localMeta: {
+          storyState: { seenChapters: [1, 2, 3, 4], founderOutfit: "matcha", studioCrest: "wave" },
+          cartridgeDesigns: { p1: { shellId: "enoden", stickerId: "indie" } },
+        },
+      },
+      {
+        schema: "kamakura-studio-backup-v5",
+        exportedAt: "2026-05-01T00:00:00Z",
+        studioName: "V5 Trivia Archive",
+        studioSummary: { day: 29, cashCents: 140000, fans: 72, shippedGames: 5, officeLevel: 2 },
+        localMeta: {
+          storyState: { seenChapters: [1, 2, 3, 4, 5], collectedDevCapsules: ["cap_01"] },
+          emaWish: "Ship a 10/10 classic!",
+        },
+      },
     ];
-    const importedNames = [];
+
+    const checks = [];
     for (const s of samples) {
+      seedStudioB();
       hud.importStudioBackupJson(JSON.stringify(s));
-      importedNames.push(hud.getStudioName());
+      const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+      const staleChecks = {
+        scrapbook: localStorage.getItem("sv_kamakura_scrapbook_v1"),
+        cartDesigns: localStorage.getItem("sv_kamakura_cart_designs_v1"),
+        hearts: localStorage.getItem("sv_kamakura_hearts_v1"),
+        heartEvents: localStorage.getItem("sv_kamakura_heart_events_v1"),
+        gameTitles: localStorage.getItem("sv_kamakura_game_titles_v1"),
+        emaWish: localStorage.getItem("sv_kamakura_ema_wish_v1"),
+        mailReadDay: localStorage.getItem("sv_kamakura_mail_read_day_v1"),
+      };
+      checks.push({
+        schema: s.schema,
+        studioName: hud.getStudioName(),
+        seenChapters: st.seenChapters,
+        staleChecks,
+        globalPrefsOk: verifyGlobalPrefs(),
+      });
     }
     return {
-      importedNames,
-      calmPreserved: app.isCalmMotion() && localStorage.getItem("sv_kamakura_calm_motion_v1") === "1",
-      volumePreserved: app.audio.getMasterVolume() === 0.65 && localStorage.getItem("sv_kamakura_volume_v1") === "0.65",
+      checks,
+      calmPreserved: app.isCalmMotion() && verifyGlobalPrefs(),
+      volumePreserved: app.audio.getMasterVolume() === 0.65,
     };
   });
-  if (
-    migrationAudit.importedNames.length !== 5 ||
-    migrationAudit.importedNames[4] !== "V5 Trivia Archive" ||
-    !migrationAudit.calmPreserved ||
-    !migrationAudit.volumePreserved
-  ) {
-    throw new Error(`Real Chromium v1..v5 backup migration audit failed: ${JSON.stringify(migrationAudit)}`);
+  const [c1, c2, c3, c4, c5] = migrationAudit.checks;
+  const migrationPassed =
+    migrationAudit.checks.length === 5 &&
+    migrationAudit.checks.every((c) => c.globalPrefsOk && c.staleChecks.mailReadDay === null) &&
+    c1.studioName === "V1 Pier Studio" &&
+    JSON.parse(c1.staleChecks.hearts || "{}").haru === 2 &&
+    c1.staleChecks.scrapbook === null &&
+    c1.staleChecks.cartDesigns === null &&
+    c1.staleChecks.gameTitles === null &&
+    c1.staleChecks.emaWish === null &&
+    c2.studioName === "V2 Lantern Loft" &&
+    JSON.parse(c2.staleChecks.gameTitles || "{}").p1 === "Wave Runner" &&
+    c2.staleChecks.scrapbook === null &&
+    c2.staleChecks.cartDesigns === null &&
+    c3.studioName === "V3 Sakura Postcard" &&
+    JSON.parse(c3.staleChecks.scrapbook || "[]")[0]?.caption === "Sunset Pier" &&
+    c3.staleChecks.hearts === null &&
+    c3.staleChecks.cartDesigns === null &&
+    c4.studioName === "V4 Matcha Identity" &&
+    JSON.parse(c4.staleChecks.cartDesigns || "{}").p1?.shellId === "enoden" &&
+    c4.staleChecks.scrapbook === null &&
+    c5.studioName === "V5 Trivia Archive" &&
+    c5.staleChecks.emaWish === "Ship a 10/10 classic!" &&
+    c5.staleChecks.scrapbook === null &&
+    c5.staleChecks.cartDesigns === null &&
+    migrationAudit.calmPreserved &&
+    migrationAudit.volumePreserved;
+  if (!migrationPassed) {
+    throw new Error(`Real Chromium v1..v5 backup migration + stale-key cleanup audit failed: ${JSON.stringify(migrationAudit)}`);
   }
-  console.log("CHROMIUM_BACKUP_V1_TO_V5_MIGRATION_PASS:", JSON.stringify(migrationAudit));
+  console.log("CHROMIUM_BACKUP_V1_TO_V5_MIGRATION_PASS:", JSON.stringify({ versions: migrationAudit.checks.map((c) => c.studioName), all6GlobalPrefsPreserved: true, staleKeyBleed: 0 }));
+
+  // =========================================================================
+  // 8g. REAL PLAYWRIGHT TOUCH CONTEXT (hasTouch: true, isMobile: true, 390x844)!
+  //     Verifies real page.tap() mobile ergonomics & #hud-tools-popover ABOVE open bottom-sheet drawer!
+  // =========================================================================
+  touchContext = await chromium.launchPersistentContext(touchProfileDir, {
+    executablePath,
+    headless: true,
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+  const touchPage = touchContext.pages()[0] || (await touchContext.newPage());
+  const touchErrors = [];
+  touchPage.on("pageerror", (e) => touchErrors.push(`touch pageerror: ${e.message}`));
+  touchPage.on("console", (msg) => {
+    if (msg.type() === "error") touchErrors.push(`touch console.error: ${msg.text()}`);
+  });
+  await touchPage.goto(url, { waitUntil: "networkidle" });
+  await touchPage.waitForSelector("#welcome-studio-modal", { timeout: 15000 });
+  await touchPage.tap("#btn-open-shoji");
+  await touchPage.waitForSelector("#portrait-dialogue.open", { timeout: 6000 });
+  for (let i = 0; i < 8; i++) {
+    if (!(await touchPage.locator("#portrait-dialogue.open").count())) break;
+    const nextBtn = touchPage.locator("#btn-dialogue-next");
+    if (await nextBtn.count()) {
+      await nextBtn.tap();
+    } else {
+      const actBtn = touchPage.locator("#portrait-dialogue.open .dialogue-actions button").first();
+      if (await actBtn.count()) await actBtn.tap();
+      else await touchPage.tap("#dialogue-text");
+    }
+    await touchPage.waitForTimeout(150);
+  }
+  await touchPage.tap("#btn-studio");
+  await touchPage.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  await touchPage.tap('.drawer-tab[data-tab="projects"]');
+  await touchPage.waitForSelector("#pitch-topic-chips .pitch-chip", { timeout: 5000 });
+  await touchPage.tap('#pitch-topic-chips .pitch-chip[data-topic="cooking"]');
+  await touchPage.waitForTimeout(140);
+  // Tap ⚙ tools button WHILE bottom-sheet Studio Drawer is open!
+  await touchPage.tap("#btn-hud-tools");
+  await touchPage.waitForTimeout(160);
+  const touchPopCheck = await touchPage.evaluate(() => {
+    const pop = document.getElementById("hud-tools-popover");
+    const speedBtn = document.getElementById("btn-speed");
+    const r = speedBtn?.getBoundingClientRect();
+    const popRect = pop?.getBoundingClientRect();
+    const topEl = r ? document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) : null;
+    return {
+      isTouchDevice: navigator.maxTouchPoints > 0,
+      visible: Boolean(pop && !pop.hasAttribute("hidden")),
+      withinViewport: Boolean(popRect && popRect.left >= 0 && popRect.right <= window.innerWidth),
+      speedTopmostInPopover: Boolean(topEl && pop && pop.contains(topEl)),
+    };
+  });
+  await touchPage.screenshot({ path: resolve(OUT_DIR, "46_mobile_touch_popover_above_drawer.png") });
+  await touchPage.tap("#btn-speed");
+  await touchPage.waitForTimeout(100);
+  const touchSpeedText = await touchPage.locator("#btn-speed").textContent();
+  if (
+    touchErrors.length > 0 ||
+    !touchPopCheck.visible ||
+    !touchPopCheck.withinViewport ||
+    !touchPopCheck.speedTopmostInPopover ||
+    !touchSpeedText?.includes("2×")
+  ) {
+    throw new Error(`Real Playwright touch context (390x844 hasTouch) failed: ${JSON.stringify({ touchPopCheck, touchSpeedText, touchErrors })}`);
+  }
+  console.log("MOBILE_TOUCH_CONTEXT_390x844_PASS:", JSON.stringify({ ...touchPopCheck, touchSpeedText }));
 
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
@@ -2654,7 +3056,9 @@ try {
   console.log(pyOut.trim());
   console.log("PLAYTEST_WEB_DIORAMA_V13_PASS: 0 errors, Craft Focus Pills & Readiness Bar, Launch-Day Bunting & Ledger->Gazette Flow, Enoden Coastal Showcase & Commemorative Train Poster, Shortcut Hygiene, Morning Gazette, Wardrobe/Crest, Post-Mortem, CRT Medals, 4-Season GPU proof, 3 viewports, ALL 5 walkable scenes motion-verified & OPFS reload verified!");
 } finally {
+  if (touchContext) await touchContext.close();
   if (context) await context.close();
+  rmSync(touchProfileDir, { recursive: true, force: true });
   rmSync(profileDir, { recursive: true, force: true });
   server.kill("SIGTERM");
 }

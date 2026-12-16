@@ -2544,3 +2544,526 @@ test("backupCodec: full v1, v2, v3, v4 & v5 backup migration preserves studio da
     assert.ok(Array.isArray(restoredStory.seenChapters) && restoredStory.seenChapters.includes(1));
   }
 });
+
+// ============================================================================
+// 21. Preflight Hold Regressions (Fail-Before-Fix Unit Suite)
+// ============================================================================
+test("hudCss & escapePriority: gentle-pulse keyframes, tools-open stacking, and Escape modal priority", () => {
+  const baseHudCss = readFileSync(resolve(WEB_SRC, "ui/styles/base-hud.css"), "utf8");
+  assert.match(baseHudCss, /@keyframes\s+gentle-pulse\b/, "base-hud.css must define @keyframes gentle-pulse");
+  assert.match(
+    baseHudCss,
+    /@media\s*\(\s*prefers-reduced-motion:\s*reduce\s*\)/,
+    "base-hud.css must respect prefers-reduced-motion for gentle-pulse",
+  );
+  assert.match(
+    baseHudCss,
+    /\.hud-layer\.tools-open\s+\.hud-top-bar[\s\S]*?z-index:\s*50\b/,
+    "base-hud.css must elevate .hud-top-bar to z-index: 50 when .tools-open so popover clears desktop (30) and mobile (48) drawers",
+  );
+
+  // Escape must NEVER close #hud-tools-popover or hijack focus when a higher-priority modal/CRT/dialogue is open
+  assert.equal(
+    storyEngine.resolveEscapeDismissTarget({
+      crtOpen: true,
+      modalOpen: true,
+      dialogueOpen: true,
+      toolsMenuOpen: true,
+      tourActive: true,
+      photoMode: true,
+      drawerOpen: true,
+    }),
+    "crt",
+  );
+  assert.equal(
+    storyEngine.resolveEscapeDismissTarget({
+      crtOpen: false,
+      modalOpen: true,
+      dialogueOpen: false,
+      toolsMenuOpen: true,
+      tourActive: false,
+      photoMode: false,
+      drawerOpen: true,
+    }),
+    "modal",
+  );
+  assert.equal(
+    storyEngine.resolveEscapeDismissTarget({
+      crtOpen: false,
+      modalOpen: false,
+      dialogueOpen: true,
+      toolsMenuOpen: true,
+      tourActive: false,
+      photoMode: false,
+      drawerOpen: false,
+    }),
+    "dialogue",
+  );
+  assert.equal(
+    storyEngine.resolveEscapeDismissTarget({
+      crtOpen: false,
+      modalOpen: false,
+      dialogueOpen: false,
+      toolsMenuOpen: true,
+      tourActive: true,
+      photoMode: false,
+      drawerOpen: true,
+    }),
+    "tools",
+  );
+  assert.equal(
+    storyEngine.resolveEscapeDismissTarget({
+      crtOpen: false,
+      modalOpen: false,
+      dialogueOpen: false,
+      toolsMenuOpen: false,
+      tourActive: false,
+      photoMode: false,
+      drawerOpen: true,
+    }),
+    "drawer",
+  );
+});
+
+test("pitchDisclosure: non-default Audience & paid Launch Promo surface in collapsed summaryLine; tacticsMetaLabel aligns", () => {
+  const withAudienceAndPromo = storyEngine.computePitchDisclosureDefaults({
+    shippedCount: 1,
+    engineOwned: false,
+    engineId: null,
+    userToggledAdvanced: false,
+    userEngineChoice: null,
+    focusLabel: "Design",
+    sizeLabel: "Catalog",
+    priceLabel: "Catalog",
+    pricePercent: 100,
+    audienceId: "regulars",
+    audienceLabel: "Regulars",
+    marketingId: "small",
+    marketingLabel: "Small ad",
+    marketingCostCents: 5000,
+  });
+  assert.equal(withAudienceAndPromo.summaryLine, "Design · Standard · Hand-Rolled · Regulars · Small ad ($50)");
+
+  const defaultsOnly = storyEngine.computePitchDisclosureDefaults({
+    shippedCount: 0,
+    engineOwned: false,
+    focusLabel: "Balanced",
+    sizeLabel: "Catalog",
+    priceLabel: "Catalog",
+    pricePercent: 100,
+    audienceId: "everyone",
+    audienceLabel: "Everyone",
+    marketingId: "none",
+    marketingLabel: "None",
+    marketingCostCents: 0,
+  });
+  assert.equal(defaultsOnly.summaryLine, "Balanced · Standard · Hand-Rolled");
+
+  const tacticsGuidance = storyEngine.computeBuildCardGuidance({
+    ready: false,
+    devDays: 1,
+    devDaysRequired: 3,
+    bugsCount: 0,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    armedTactics: ["Side-Quest ✓", "Day Held ✓"],
+    pivotOpen: false,
+  });
+  assert.equal(tacticsGuidance.tacticsMetaLabel, "Side-Quest ✓ · Day Held ✓");
+  assert.equal(tacticsGuidance.tacticsSummaryLabel, "🧰 Producer Tactics · Side-Quest ✓ · Day Held ✓");
+
+  const emptyTactics = storyEngine.computeBuildCardGuidance({
+    ready: false,
+    devDays: 1,
+    devDaysRequired: 3,
+    bugsCount: 0,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    armedTactics: [],
+    pivotOpen: false,
+  });
+  assert.equal(emptyTactics.tacticsMetaLabel, "Optional");
+});
+
+test("sparkLifecycle: pending spark persists in StoryState, survives Escape/close, and only marks resolved on choice click", () => {
+  memStorage.clear();
+  // Legacy saves without spark fields default cleanly
+  memStorage.setItem("sv_kamakura_story_v1", JSON.stringify({ seenChapters: [1] }));
+  const legacyLoaded = storyEngine.loadStoryState();
+  assert.equal(legacyLoaded.pendingSparkProductId, null);
+  assert.deepEqual(legacyLoaded.sparkCardShownIds, []);
+
+  // Persists pendingSparkProductId across reload
+  storyEngine.setPendingSparkProductId("prod_day2");
+  assert.equal(storyEngine.loadStoryState().pendingSparkProductId, "prod_day2");
+  assert.equal(storyEngine.hasSparkCardBeenShown("prod_day2"), false);
+
+  // Opening spark dialogue does NOT mark spark shown or resolved — dismissing with Escape/× preserves it!
+  let capturedActions = [];
+  const resolvedIds = [];
+  const sparkShown = new Set();
+  const host = {
+    state: {
+      employees: [{ id: "mira" }],
+      journey: {
+        company: { cashCents: 20000 },
+        tycoon: {
+          developing: {
+            id: "prod_day2",
+            topicId: "gaming",
+            typeId: "course",
+            bugs: { count: 0, fixing: false },
+            feature: { added: false },
+            crunch: { state: "idle" },
+          },
+        },
+      },
+    },
+    studioName: "Spark Studio",
+    app: { spawnEmoteAt() {}, spawnWorkBubblesNow() {} },
+    worker: {
+      addFeature: async () => {},
+      setDayPlan: async () => {},
+      crunch: async () => {},
+      bootstrap: async () => ({}),
+    },
+    dialogue: {
+      isOpen: () => false,
+      open: (payload) => {
+        capturedActions = payload.actions || [];
+      },
+      close: () => {},
+    },
+    hudLayerEl: { classList: { add() {}, remove() {} } },
+    toastEl: { classList: { remove() {} } },
+    sceneFadeEl: { classList: { add() {}, remove() {} } },
+    sparkCardShownIds: sparkShown,
+    onSparkResolved: (pid) => {
+      resolvedIds.push(pid);
+      storyEngine.markSparkCardResolved(pid);
+    },
+    isAnyModalOpen: () => false,
+    isStoryTransitionPending: () => false,
+    toggleDrawer() {},
+    openDrawer() {},
+    openGameShop() {},
+    travelToScene: async () => {},
+    refreshChrome() {},
+    refreshMorningMail() {},
+    getStoryRuntimeContext: () => ({}),
+    handleTownDay: async () => {},
+    syncFromBootstrap: async () => {},
+    checkCareerMilestones: () => 0,
+    replayHeartCutscene() {},
+    toast() {},
+  };
+
+  const opened1 = dialogueFlowsMod.openMidBuildSparkFlow(host, false);
+  assert.equal(opened1, true);
+  assert.equal(capturedActions.length, 2);
+  // Before clicking a choice (i.e. if user presses Escape or ×), spark MUST NOT be marked shown or cleared!
+  assert.equal(sparkShown.has("prod_day2"), false, "Opening spark dialogue must NOT mark sparkCardShownIds before choice click");
+  assert.equal(resolvedIds.length, 0);
+  assert.equal(storyEngine.loadStoryState().pendingSparkProductId, "prod_day2");
+
+  // Re-opening after Escape works cleanly
+  const opened2 = dialogueFlowsMod.openMidBuildSparkFlow(host, false);
+  assert.equal(opened2, true);
+
+  // Clicking Choice B resolves & persists sparkCardShownIds and clears pendingSparkProductId!
+  capturedActions[1].onClick();
+  assert.equal(sparkShown.has("prod_day2"), true);
+  assert.deepEqual(resolvedIds, ["prod_day2"]);
+  const afterResolve = storyEngine.loadStoryState();
+  assert.equal(afterResolve.pendingSparkProductId, null);
+  assert.deepEqual(afterResolve.sparkCardShownIds, ["prod_day2"]);
+
+  // Subsequent non-forced call must NOT duplicate spark
+  assert.equal(dialogueFlowsMod.openMidBuildSparkFlow(host, false), false);
+
+  // Studio reset wipes persisted spark state cleanly
+  japaneseTheme.clearStudioLocalMeta();
+  assert.equal(storyEngine.loadStoryState().pendingSparkProductId, null);
+  assert.deepEqual(storyEngine.loadStoryState().sparkCardShownIds, []);
+});
+
+test("releaseDeferral: executeRelease and executeEarlyAccess defer Chapter 2 via skipStoryAutoTrigger & announcePendingStoryChapter", async () => {
+  const makeHost = () => {
+    const log = [];
+    const boot = {
+      journey: {
+        tycoon: {
+          calendar: { favoredTopics: [{ id: "gaming", name: "Gaming" }] },
+          rival: { topicId: "cooking" },
+          history: [{ id: "p_ship_1", topicId: "gaming", typeId: "course", review: { score: 8 } }],
+        },
+      },
+    };
+    const host = {
+      state: boot,
+      studioName: "Release Test Studio",
+      app: {
+        audio: { playUiClick: () => log.push("click") },
+        burstShipCelebration: () => log.push("burst"),
+      },
+      worker: {
+        releaseProject: async (pid) => log.push(`release:${pid}`),
+        earlyAccess: async () => log.push("earlyAccess"),
+        bootstrap: async () => boot,
+      },
+      modals: {
+        showReviewCeremony: (_prod, onDone) => {
+          log.push("reviewModal");
+          onDone();
+        },
+      },
+      weatherForDay: () => "sunny",
+      isAnyModalOpen: () => false,
+      isDialogueOpen: () => false,
+      toggleDrawer: (open) => log.push(`drawer:${open}`),
+      syncFromBootstrap: async (_b, reset, skipStory) => {
+        log.push(`sync:reset=${Boolean(reset)},skipStory=${Boolean(skipStory)}`);
+      },
+      maybeTriggerStoryChapter: () => {
+        log.push("UNEXPECTED_AUTO_STORY");
+        return true;
+      },
+      announcePendingStoryChapter: () => {
+        log.push("announcePending:2");
+        return 2;
+      },
+      checkCareerMilestones: () => 0,
+      openAwardsCeremony: () => false,
+      openMidBuildSparkCard: () => false,
+      openMorningGazette: () => {},
+      toast: (msg) => log.push(`toast:${msg}`),
+    };
+    return { host, log };
+  };
+
+  const rel = makeHost();
+  await hudActionsMod.executeRelease(rel.host, "p_ship_1");
+  assert.ok(rel.log.includes("sync:reset=false,skipStory=true"), "executeRelease must pass skipStoryAutoTrigger=true");
+  assert.ok(rel.log.includes("announcePending:2"), "executeRelease must announce pending chapter on review close");
+  assert.equal(rel.log.includes("UNEXPECTED_AUTO_STORY"), false);
+
+  const ea = makeHost();
+  await hudActionsMod.executeEarlyAccess(ea.host, "p_ship_1");
+  assert.ok(ea.log.includes("sync:reset=false,skipStory=true"), "executeEarlyAccess must pass skipStoryAutoTrigger=true");
+  assert.ok(ea.log.includes("announcePending:2"), "executeEarlyAccess must announce pending chapter on review close");
+  assert.equal(ea.log.includes("UNEXPECTED_AUTO_STORY"), false);
+});
+
+test("boardRdDisclosure: guards Infinity minResearchCost when all topics/types unlocked", () => {
+  const allUnlockedWithRp = storyEngine.computeBoardRdDisclosure({
+    rp: 3,
+    lockedCosts: [],
+    shippedCount: 0,
+    engineOwned: false,
+    engineCanBuy: false,
+    hasEngine: true,
+  });
+  assert.equal(allUnlockedWithRp.autoOpen, false);
+  assert.equal(allUnlockedWithRp.summaryMeta.includes("Infinity"), false, `Never render Infinity RP: ${allUnlockedWithRp.summaryMeta}`);
+  assert.match(allUnlockedWithRp.summaryMeta, /3 RP/);
+
+  const lockedNormal = storyEngine.computeBoardRdDisclosure({
+    rp: 2,
+    lockedCosts: [4, 6],
+    shippedCount: 0,
+    engineOwned: false,
+    engineCanBuy: false,
+    hasEngine: true,
+  });
+  assert.equal(lockedNormal.autoOpen, false);
+  assert.equal(lockedNormal.summaryMeta, "2 RP · Unlocks at 4 RP");
+
+  const affordable = storyEngine.computeBoardRdDisclosure({
+    rp: 4,
+    lockedCosts: [4, 6],
+    shippedCount: 0,
+    engineOwned: false,
+    engineCanBuy: false,
+    hasEngine: true,
+  });
+  assert.equal(affordable.autoOpen, true);
+  assert.equal(affordable.summaryMeta, "4 RP");
+});
+
+test("seasonPlanner: empty or malformed favoredTopics falls back cleanly to trendTopicIds", () => {
+  const emptyPrimary = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "summer",
+      dayOfSeason: 4,
+      favoredTopics: [],
+      trendTopicIds: ["gaming"],
+      nextEvent: { id: "expo", name: "Expo", daysUntil: 12 },
+    },
+    payroll: { cents: 0, payday: "Summer 28" },
+    developing: { ready: false, devDays: 1, devDaysRequired: 3, topicId: "gaming" },
+    cashCents: 20000,
+  });
+  assert.equal(emptyPrimary.hintTone, "great");
+  assert.match(emptyPrimary.strategicHint, /\+20% Trend/);
+
+  const malformedPrimary = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "summer",
+      dayOfSeason: 4,
+      favoredTopics: [null, {}, "[object Object]"],
+      trendTopicIds: ["gaming"],
+      nextEvent: { id: "expo", name: "Expo", daysUntil: 12 },
+    },
+    payroll: { cents: 0, payday: "Summer 28" },
+    developing: { ready: false, devDays: 1, devDaysRequired: 3, topicId: "gaming" },
+    cashCents: 20000,
+  });
+  assert.equal(malformedPrimary.hintTone, "great");
+  assert.match(malformedPrimary.strategicHint, /\+20% Trend/);
+  assert.equal(malformedPrimary.strategicHint.includes("[object Object]"), false);
+});
+
+test("backupCodec: v1-v5 migration over populated Studio B clears omitted/null studio keys while preserving all 6 global prefs", () => {
+  const GLOBAL_PREFS = {
+    sv_kamakura_calm_motion_v1: "1",
+    sv_kamakura_audio_muted_v1: "1",
+    sv_kamakura_music_on_v1: "0",
+    sv_kamakura_sfx_on_v1: "1",
+    sv_kamakura_jukebox_track_v1: "evening_tide",
+    sv_kamakura_volume_v1: "0.72",
+  };
+
+  const seedPopulatedStudioB = () => {
+    const s = new MemoryStorage();
+    // Seed ALL 9 studio-scoped keys from a rich prior Studio B
+    s.setItem("sv_kamakura_studio_name_v1", "Populated Studio B");
+    s.setItem("sv_kamakura_story_v1", JSON.stringify({ seenChapters: [1, 2, 3, 4, 5], founderOutfit: "sakura", pendingSparkProductId: "stale_p" }));
+    s.setItem("sv_kamakura_hearts_v1", JSON.stringify({ mira: 5, theo: 4 }));
+    s.setItem("sv_kamakura_heart_events_v1", JSON.stringify({ mira: [2, 4] }));
+    s.setItem("sv_kamakura_game_titles_v1", JSON.stringify({ stale_p: "Stale Studio B Hit" }));
+    s.setItem("sv_kamakura_cart_designs_v1", JSON.stringify({ stale_p: { shellId: "gold", stickerId: "goty" } }));
+    s.setItem("sv_kamakura_scrapbook_v1", JSON.stringify([{ id: "stale_photo", caption: "Studio B Photo" }]));
+    s.setItem("sv_kamakura_ema_wish_v1", "Stale Studio B Ema Wish");
+    s.setItem("sv_kamakura_mail_read_day_v1", "19");
+    // Seed ALL 6 global user preferences
+    for (const [k, v] of Object.entries(GLOBAL_PREFS)) s.setItem(k, v);
+    return s;
+  };
+
+  const assertGlobalPrefsIntact = (s, label) => {
+    for (const [k, v] of Object.entries(GLOBAL_PREFS)) {
+      assert.equal(s.getItem(k), v, `${label}: global preference ${k} must never be modified`);
+    }
+  };
+
+  // v1 backup: has storyState & hearts only; omits heartEvents, gameTitles, cartridgeDesigns, scrapbook, emaWish
+  const s1 = seedPopulatedStudioB();
+  const p1 = backupCodec.parseAndValidateBackup(JSON.stringify({
+    schema: "kamakura-studio-backup-v1",
+    exportedAt: "2026-01-01T00:00:00Z",
+    studioName: "V1 Pier Workshop",
+    studioSummary: { day: 3, cashCents: 18000, fans: 4, shippedGames: 1, officeLevel: 1 },
+    localMeta: {
+      storyState: { seenChapters: [1], decisions: [], storyFlags: {} },
+      hearts: { haru: 2 },
+    },
+  }));
+  backupCodec.applyStudioBackup(p1, s1);
+  assertGlobalPrefsIntact(s1, "v1");
+  assert.deepEqual(JSON.parse(s1.getItem("sv_kamakura_story_v1") || "{}").seenChapters, [1]);
+  assert.deepEqual(JSON.parse(s1.getItem("sv_kamakura_hearts_v1") || "{}"), { haru: 2 });
+  assert.equal(s1.getItem("sv_kamakura_heart_events_v1"), null, "v1 import must clear stale heartEvents");
+  assert.equal(s1.getItem("sv_kamakura_game_titles_v1"), null, "v1 import must clear stale gameTitles");
+  assert.equal(s1.getItem("sv_kamakura_cart_designs_v1"), null, "v1 import must clear stale cartridgeDesigns");
+  assert.equal(s1.getItem("sv_kamakura_scrapbook_v1"), null, "v1 import must clear stale scrapbook");
+  assert.equal(s1.getItem("sv_kamakura_ema_wish_v1"), null, "v1 import must clear stale emaWish");
+  assert.equal(s1.getItem("sv_kamakura_mail_read_day_v1"), null, "v1 import must clear stale mailReadDay");
+
+  // v2 backup: has storyState, hearts, gameTitles; omits cartridgeDesigns, scrapbook, emaWish
+  const s2 = seedPopulatedStudioB();
+  const p2 = backupCodec.parseAndValidateBackup(JSON.stringify({
+    schema: "kamakura-studio-backup-v2",
+    exportedAt: "2026-02-01T00:00:00Z",
+    studioName: "V2 Lantern Loft",
+    studioSummary: { day: 8, cashCents: 42000, fans: 14, shippedGames: 2, officeLevel: 1 },
+    localMeta: {
+      storyState: { seenChapters: [1, 2], discoveredFieldNotes: ["fn_studio_boat"], unlockedDecor: ["wall_posters"] },
+      hearts: { mira: 3 },
+      gameTitles: { p1: "Wave Runner" },
+    },
+  }));
+  backupCodec.applyStudioBackup(p2, s2);
+  assertGlobalPrefsIntact(s2, "v2");
+  assert.deepEqual(JSON.parse(s2.getItem("sv_kamakura_game_titles_v1") || "{}"), { p1: "Wave Runner" });
+  assert.deepEqual(JSON.parse(s2.getItem("sv_kamakura_story_v1") || "{}").discoveredFieldNotes, ["fn_studio_boat"]);
+  assert.equal(s2.getItem("sv_kamakura_scrapbook_v1"), null, "v2 import must clear stale scrapbook");
+  assert.equal(s2.getItem("sv_kamakura_cart_designs_v1"), null, "v2 import must clear stale cartridgeDesigns");
+
+  // v3 backup: has storyState (seals + matchaRitualDay) & scrapbook; null hearts/gameTitles
+  const s3 = seedPopulatedStudioB();
+  const p3 = backupCodec.parseAndValidateBackup(JSON.stringify({
+    schema: "kamakura-studio-backup-v3",
+    exportedAt: "2026-03-01T00:00:00Z",
+    studioName: "V3 Sakura Postcard",
+    studioSummary: { day: 14, cashCents: 65000, fans: 28, shippedGames: 3, officeLevel: 2 },
+    localMeta: {
+      storyState: { seenChapters: [1, 2, 3], earnedSeasonalSeals: ["spring"], matchaRitualDay: 6 },
+      hearts: null,
+      gameTitles: null,
+      scrapbook: [{ id: "ph1", caption: "Sunset Pier", thumbDataUrl: "data:image/jpeg;base64,aa", locationName: "Studio", year: 1, day: 6 }],
+    },
+  }));
+  backupCodec.applyStudioBackup(p3, s3);
+  assertGlobalPrefsIntact(s3, "v3");
+  assert.equal(JSON.parse(s3.getItem("sv_kamakura_scrapbook_v1") || "[]")[0]?.caption, "Sunset Pier");
+  assert.equal(JSON.parse(s3.getItem("sv_kamakura_story_v1") || "{}").matchaRitualDay, 6);
+  assert.equal(s3.getItem("sv_kamakura_hearts_v1"), null, "v3 null hearts must clear stale hearts");
+  assert.equal(s3.getItem("sv_kamakura_game_titles_v1"), null, "v3 null gameTitles must clear stale gameTitles");
+
+  // v4 backup: has founderOutfit, studioCrest & cartridgeDesigns; omits scrapbook
+  const s4 = seedPopulatedStudioB();
+  const p4 = backupCodec.parseAndValidateBackup(JSON.stringify({
+    schema: "kamakura-studio-backup-v4",
+    exportedAt: "2026-04-01T00:00:00Z",
+    studioName: "V4 Matcha Identity",
+    studioSummary: { day: 20, cashCents: 91000, fans: 45, shippedGames: 4, officeLevel: 2 },
+    localMeta: {
+      storyState: { seenChapters: [1, 2, 3, 4], founderOutfit: "matcha", studioCrest: "wave" },
+      cartridgeDesigns: { p1: { shellId: "enoden", stickerId: "indie" } },
+    },
+  }));
+  backupCodec.applyStudioBackup(p4, s4);
+  assertGlobalPrefsIntact(s4, "v4");
+  assert.equal(JSON.parse(s4.getItem("sv_kamakura_story_v1") || "{}").founderOutfit, "matcha");
+  assert.equal(JSON.parse(s4.getItem("sv_kamakura_story_v1") || "{}").studioCrest, "wave");
+  assert.equal(JSON.parse(s4.getItem("sv_kamakura_cart_designs_v1") || "{}").p1?.shellId, "enoden");
+  assert.equal(s4.getItem("sv_kamakura_scrapbook_v1"), null, "v4 omitted scrapbook must clear stale scrapbook");
+
+  // v5 backup: has collectedDevCapsules & emaWish; omits cartridgeDesigns & scrapbook
+  const s5 = seedPopulatedStudioB();
+  const p5 = backupCodec.parseAndValidateBackup(JSON.stringify({
+    schema: "kamakura-studio-backup-v5",
+    exportedAt: "2026-05-01T00:00:00Z",
+    studioName: "V5 Trivia Archive",
+    studioSummary: { day: 29, cashCents: 140000, fans: 72, shippedGames: 5, officeLevel: 2 },
+    localMeta: {
+      storyState: { seenChapters: [1, 2, 3, 4, 5], collectedDevCapsules: ["cap_01", "cap_02"], founderOutfit: "sakura", studioCrest: "mikan" },
+      emaWish: "Ship a 10/10 cozy classic!",
+    },
+  }));
+  backupCodec.applyStudioBackup(p5, s5);
+  assertGlobalPrefsIntact(s5, "v5");
+  assert.deepEqual(JSON.parse(s5.getItem("sv_kamakura_story_v1") || "{}").collectedDevCapsules, ["cap_01", "cap_02"]);
+  assert.equal(s5.getItem("sv_kamakura_ema_wish_v1"), "Ship a 10/10 cozy classic!");
+  assert.equal(s5.getItem("sv_kamakura_cart_designs_v1"), null, "v5 omitted cartridgeDesigns must clear stale cartridgeDesigns");
+  assert.equal(s5.getItem("sv_kamakura_scrapbook_v1"), null, "v5 omitted scrapbook must clear stale scrapbook");
+
+  // Backwards-compatibility: minimal StorageLike without removeItem still succeeds cleanly
+  const minimalMap = new Map();
+  const minimalStorage = {
+    getItem: (k) => (minimalMap.has(k) ? minimalMap.get(k) : null),
+    setItem: (k, v) => minimalMap.set(k, v),
+  };
+  assert.doesNotThrow(() => backupCodec.applyStudioBackup(p1, minimalStorage));
+  assert.equal(JSON.parse(minimalStorage.getItem("sv_kamakura_hearts_v1") || "{}").haru, 2);
+});

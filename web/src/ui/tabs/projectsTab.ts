@@ -390,10 +390,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     tacticsDetails.open = guidance.tacticsOpen;
     const tactSummary = document.createElement("summary");
     tactSummary.id = "build-tactics-summary";
-    tactSummary.innerHTML =
-      armedTactics.length > 0
-        ? `<span>🧰 Producer Tactics</span><span class="pitch-advanced-meta">${armedTactics.join(" · ")}</span>`
-        : `<span>🧰 Producer Tactics</span><span class="pitch-advanced-meta">Optional</span>`;
+    tactSummary.title = guidance.tacticsSummaryLabel;
+    tactSummary.innerHTML = `<span>🧰 Producer Tactics</span><span class="pitch-advanced-meta">${guidance.tacticsMetaLabel}</span>`;
     tacticsDetails.appendChild(tactSummary);
     tacticsDetails.addEventListener("toggle", () => {
       ctx.setBuildTacticsOpen(tacticsDetails.open);
@@ -508,6 +506,15 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     const selSizeObj = sizes.find((s) => s.id === pitch.selectedSize) ?? sizes[0];
     const selFocusObj = PITCH_FOCUS_PILLS.find((f) => f.id === pitch.selectedFocus) ?? PITCH_FOCUS_PILLS[0];
     const selPriceObj = prices.find((p) => Number(p.percent) === Number(pitch.selectedPrice)) ?? prices[1] ?? prices[0];
+    if (!audiences.some((a) => a.id === pitch.selectedAudience)) {
+      pitch.selectedAudience = audiences[0]?.id ?? "everyone";
+    }
+    const matchedMkt = mktOpts.find((m) => m.id === pitch.selectedMarketing);
+    if (!matchedMkt || matchedMkt.enabled === false) {
+      pitch.selectedMarketing = "none";
+    }
+    const selAudienceObj = audiences.find((a) => a.id === pitch.selectedAudience) ?? audiences[0];
+    const selMktObj = mktOpts.find((m) => m.id === pitch.selectedMarketing) ?? mktOpts[0];
     const pitchDisclosure = computePitchDisclosureDefaults({
       shippedCount: shippedHistory.length,
       engineOwned,
@@ -518,6 +525,11 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       sizeLabel: selSizeObj?.label || "Standard",
       priceLabel: selPriceObj?.label || "Standard",
       pricePercent: Number(pitch.selectedPrice ?? 100),
+      audienceId: pitch.selectedAudience,
+      audienceLabel: selAudienceObj?.label || "Everyone",
+      marketingId: pitch.selectedMarketing,
+      marketingLabel: selMktObj?.label || "None",
+      marketingCostCents: Number(selMktObj?.costCents ?? 0),
     });
     pitch.selectedEngine = pitchDisclosure.recommendedEngineId;
 
@@ -628,7 +640,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       <details class="pitch-advanced" id="pitch-advanced-details" ${pitchDisclosure.advancedOpen ? "open" : ""}>
         <summary id="pitch-advanced-summary">
           <span style="white-space:nowrap">🎛 Strategy &amp; Box</span>
-          <span class="pitch-advanced-meta">${pitchDisclosure.summaryLine}</span>
+          <span class="pitch-advanced-meta" title="${pitchDisclosure.summaryLine.replace(/"/g, "&quot;")}">${pitchDisclosure.summaryLine}</span>
         </summary>
         <div class="pitch-advanced-body">
           <div class="field-row">
@@ -745,6 +757,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           const fObj = PITCH_FOCUS_PILLS.find((f) => f.id === pitch.selectedFocus);
           const sObj = sizes.find((s) => s.id === pitch.selectedSize) ?? sizes[0];
           const pObj = prices.find((p) => Number(p.percent) === Number(pitch.selectedPrice)) ?? prices[1] ?? prices[0];
+          const aObj = audiences.find((a) => a.id === pitch.selectedAudience) ?? audiences[0];
+          const mObj = mktOpts.find((m) => m.id === pitch.selectedMarketing) ?? mktOpts[0];
           const nextDisc = computePitchDisclosureDefaults({
             shippedCount: shippedHistory.length,
             engineOwned,
@@ -755,8 +769,14 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
             sizeLabel: sObj?.label || "Standard",
             priceLabel: pObj?.label || "Standard",
             pricePercent: Number(pitch.selectedPrice ?? 100),
+            audienceId: pitch.selectedAudience,
+            audienceLabel: aObj?.label || "Everyone",
+            marketingId: pitch.selectedMarketing,
+            marketingLabel: mObj?.label || "None",
+            marketingCostCents: Number(mObj?.costCents ?? 0),
           });
           meta.textContent = nextDisc.summaryLine;
+          meta.title = nextDisc.summaryLine;
         }
       });
     });
@@ -764,8 +784,16 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       pitch.selectedSize = (e.target as HTMLSelectElement).value;
       ctx.renderDrawer();
     });
+    card.querySelector<HTMLSelectElement>("#sel-audience")!.addEventListener("change", (e) => {
+      pitch.selectedAudience = (e.target as HTMLSelectElement).value || "everyone";
+      ctx.renderDrawer();
+    });
     card.querySelector<HTMLSelectElement>("#sel-price")!.addEventListener("change", (e) => {
       pitch.selectedPrice = Number((e.target as HTMLSelectElement).value || 100);
+      ctx.renderDrawer();
+    });
+    card.querySelector<HTMLSelectElement>("#sel-mkt")!.addEventListener("change", (e) => {
+      pitch.selectedMarketing = (e.target as HTMLSelectElement).value || "none";
       ctx.renderDrawer();
     });
     card.querySelector<HTMLSelectElement>("#sel-engine")!.addEventListener("change", (e) => {

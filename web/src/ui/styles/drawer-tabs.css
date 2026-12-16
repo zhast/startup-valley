@@ -489,7 +489,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 195px;
+  max-width: 218px;
 }
 
 .pitch-advanced-body,
@@ -497,9 +497,9 @@
 .board-rd-body {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  margin-top: 8px;
-  padding-top: 7px;
+  gap: 5px;
+  margin-top: 6px;
+  padding-top: 5px;
   border-top: 1px dashed rgba(126, 86, 52, 0.28);
 }
 

@@ -130,6 +130,8 @@ export interface StoryState {
   studioCrest: StudioCrestId;
   collectedDevCapsules: string[];
   lastCapsuleDay: number;
+  pendingSparkProductId: string | null;
+  sparkCardShownIds: string[];
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -165,6 +167,8 @@ function defaultStoryState(): StoryState {
     studioCrest: "lantern",
     collectedDevCapsules: [],
     lastCapsuleDay: 0,
+    pendingSparkProductId: null,
+    sparkCardShownIds: [],
   };
 }
 
@@ -220,6 +224,13 @@ export function loadStoryState(): StoryState {
         ? parsed.collectedDevCapsules.map(String)
         : [],
       lastCapsuleDay: Math.max(0, Number(parsed.lastCapsuleDay ?? 0) || 0),
+      pendingSparkProductId:
+        typeof parsed.pendingSparkProductId === "string" && parsed.pendingSparkProductId.trim()
+          ? parsed.pendingSparkProductId.trim()
+          : null,
+      sparkCardShownIds: Array.isArray(parsed.sparkCardShownIds)
+        ? [...new Set(parsed.sparkCardShownIds.map((x) => String(x || "").trim()).filter(Boolean))]
+        : [],
     };
   } catch {
     return defaultStoryState();
@@ -1291,6 +1302,65 @@ export function shouldAllowGlobalShortcut(input: {
   return true;
 }
 
+export type EscapeDismissTarget = "crt" | "modal" | "dialogue" | "tools" | "tour" | "photo" | "drawer" | "none";
+
+/**
+ * Resolves the topmost dismissible overlay for Escape so higher-z overlays
+ * (CRT, modal dialogs, portrait dialogues) ALWAYS close before lower-z chrome
+ * like `#hud-tools-popover`, preventing focus hijack onto `#btn-hud-tools`.
+ */
+export function resolveEscapeDismissTarget(input: {
+  crtOpen: boolean;
+  modalOpen: boolean;
+  dialogueOpen: boolean;
+  toolsMenuOpen: boolean;
+  tourActive: boolean;
+  photoMode: boolean;
+  drawerOpen: boolean;
+}): EscapeDismissTarget {
+  if (input.crtOpen) return "crt";
+  if (input.modalOpen) return "modal";
+  if (input.dialogueOpen) return "dialogue";
+  if (input.toolsMenuOpen) return "tools";
+  if (input.tourActive) return "tour";
+  if (input.photoMode) return "photo";
+  if (input.drawerOpen) return "drawer";
+  return "none";
+}
+
+// ---------------------------------------------------------------------------
+// Persisted Mid-Build Creative Direction Spark Lifecycle (studio-scoped)
+// ---------------------------------------------------------------------------
+export function getPendingSparkProductId(): string | null {
+  return loadStoryState().pendingSparkProductId;
+}
+
+export function setPendingSparkProductId(productId: string | null): void {
+  const st = loadStoryState();
+  const clean = typeof productId === "string" && productId.trim() ? productId.trim() : null;
+  if (st.pendingSparkProductId === clean) return;
+  st.pendingSparkProductId = clean;
+  saveStoryState(st);
+}
+
+export function hasSparkCardBeenShown(productId: string): boolean {
+  const clean = String(productId || "").trim();
+  if (!clean) return false;
+  return loadStoryState().sparkCardShownIds.includes(clean);
+}
+
+export function markSparkCardResolved(productId: string): void {
+  const clean = String(productId || "").trim();
+  const st = loadStoryState();
+  if (clean && !st.sparkCardShownIds.includes(clean)) {
+    st.sparkCardShownIds.push(clean);
+  }
+  if (!clean || st.pendingSparkProductId === clean) {
+    st.pendingSparkProductId = null;
+  }
+  saveStoryState(st);
+}
+
 // ---------------------------------------------------------------------------
 // Kamakura Lane Daily Retro Dev Capsule (1x/day free retro game-dev trivia!)
 // ---------------------------------------------------------------------------
@@ -1417,6 +1487,11 @@ export interface PitchDisclosureDefaultsInput {
   sizeLabel: string;
   priceLabel: string;
   pricePercent?: number;
+  audienceId?: string | null;
+  audienceLabel?: string | null;
+  marketingId?: string | null;
+  marketingLabel?: string | null;
+  marketingCostCents?: number;
 }
 
 export interface PitchDisclosureDefaults {
@@ -1444,6 +1519,20 @@ export function computePitchDisclosureDefaults(input: PitchDisclosureDefaultsInp
   if (isCustomPrice && input.priceLabel) {
     parts.push(input.priceLabel);
   }
+  const audienceId = typeof input.audienceId === "string" ? input.audienceId.trim() : "";
+  if (audienceId && audienceId !== "everyone") {
+    parts.push((input.audienceLabel || audienceId).trim());
+  }
+  const marketingId = typeof input.marketingId === "string" ? input.marketingId.trim() : "";
+  if (marketingId && marketingId !== "none") {
+    const mktBase = (input.marketingLabel || marketingId).trim();
+    const costCents = Number(input.marketingCostCents ?? 0);
+    const mktTxt =
+      Number.isFinite(costCents) && costCents > 0 && !mktBase.includes("$")
+        ? `${mktBase} ($${Math.round(costCents / 100)})`
+        : mktBase;
+    parts.push(mktTxt);
+  }
   return {
     advancedOpen,
     recommendedEngineId,
@@ -1467,6 +1556,7 @@ export interface BuildCardGuidance {
   primaryAction: "ship" | "work_end_day";
   recommendationBanner: string | null;
   recommendationTone: "great" | "amber" | "danger" | null;
+  tacticsMetaLabel: string;
   tacticsSummaryLabel: string;
   tacticsOpen: boolean;
 }
@@ -1488,9 +1578,10 @@ export function computeBuildCardGuidance(input: BuildCardGuidanceInput): BuildCa
   }
 
   const armed = input.armedTactics.filter(Boolean);
+  const tacticsMetaLabel = armed.length > 0 ? armed.join(" · ") : "Optional";
   const tacticsSummaryLabel =
     armed.length > 0
-      ? `🧰 Producer Tactics · ${armed.join(" · ")}`
+      ? `🧰 Producer Tactics · ${tacticsMetaLabel}`
       : "🧰 Producer Tactics";
   const tacticsOpen = input.pivotOpen || Boolean(input.userToggledTactics);
 
@@ -1498,9 +1589,52 @@ export function computeBuildCardGuidance(input: BuildCardGuidanceInput): BuildCa
     primaryAction,
     recommendationBanner,
     recommendationTone,
+    tacticsMetaLabel,
     tacticsSummaryLabel,
     tacticsOpen,
   };
+}
+
+export interface BoardRdDisclosureInput {
+  rp: number;
+  lockedCosts: number[];
+  shippedCount: number;
+  engineOwned: boolean;
+  engineCanBuy: boolean;
+  hasEngine: boolean;
+}
+
+export interface BoardRdDisclosure {
+  autoOpen: boolean;
+  minResearchCost: number;
+  canAffordResearch: boolean;
+  summaryMeta: string;
+}
+
+export function computeBoardRdDisclosure(input: BoardRdDisclosureInput): BoardRdDisclosure {
+  const rp = Math.max(0, Number(input.rp ?? 0) || 0);
+  const minResearchCost = (input.lockedCosts ?? []).reduce(
+    (m, c) => (Number.isFinite(c) && c > 0 ? Math.min(m, c) : m),
+    Infinity,
+  );
+  const hasLockedResearch = Number.isFinite(minResearchCost);
+  const canAffordResearch = hasLockedResearch && rp >= minResearchCost;
+  const autoOpen = canAffordResearch || input.shippedCount > 0 || input.engineOwned || input.engineCanBuy;
+
+  let summaryMeta: string;
+  if (autoOpen) {
+    summaryMeta = `${rp} RP${input.engineOwned ? " · Kuma2D ✓" : ""}`;
+  } else if (rp > 0 && hasLockedResearch) {
+    summaryMeta = `${rp} RP · Unlocks at ${minResearchCost} RP`;
+  } else if (rp > 0) {
+    summaryMeta = input.hasEngine ? `${rp} RP · Engine unlocks with cash` : `${rp} RP`;
+  } else if (!hasLockedResearch && input.hasEngine) {
+    summaryMeta = "Engine unlocks with cash";
+  } else {
+    summaryMeta = "Unlocks with RP after Game #1";
+  }
+
+  return { autoOpen, minResearchCost, canAffordResearch, summaryMeta };
 }
 
 /**

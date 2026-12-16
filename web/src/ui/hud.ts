@@ -65,9 +65,12 @@ import {
   hasMatchaInspiredToday,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
+  markSparkCardResolved,
   recordFieldNoteDiscovery,
+  resolveEscapeDismissTarget,
   SEASONAL_SEALS,
   setFounderOutfit,
+  setPendingSparkProductId,
   setStudioCrest,
   syncDailyGiftToken,
   type ChapterNum,
@@ -166,17 +169,29 @@ export class StudioHud {
     this.app = app;
     this.worker = worker;
     this.dom = buildHudDom(this.root, this.studioName, this.app.audio.isMuted());
+    this.hydrateSparkStateFromStory();
     this.wireChromeEvents();
     this.dialogue = new PortraitDialogueBox(this.dom.hudLayerEl, this.app.audio, () => {
       this.dom.hudLayerEl.classList.remove("dialogue-open");
       this.refreshChrome();
     });
     this.modals = new StudioModals(this.dom.hudLayerEl, this.app.audio, (paused) => {
+      if (paused) this.toggleToolsPopover(false);
       this.app.setModalPaused(paused);
     });
     this.crt = new RetroCrtModal(this.dom.hudLayerEl, this.app.audio, (paused) => {
+      if (paused) this.toggleToolsPopover(false);
       this.app.setModalPaused(paused);
     });
+  }
+
+  private hydrateSparkStateFromStory(): void {
+    const st = loadStoryState();
+    this.sparkCardShownIds.clear();
+    for (const id of st.sparkCardShownIds) {
+      this.sparkCardShownIds.add(id);
+    }
+    this.pendingSparkProductId = st.pendingSparkProductId;
   }
 
   private get hudLayerEl() { return this.dom.hudLayerEl; }
@@ -211,6 +226,7 @@ export class StudioHud {
     this.toolsMenuOpen = next;
     this.hudToolsPopoverEl.hidden = !next;
     this.hudToolsBtn.setAttribute("aria-expanded", String(next));
+    this.hudLayerEl.classList.toggle("tools-open", next);
     if (!next && restoreFocus) {
       this.hudToolsBtn.focus();
     }
@@ -388,18 +404,28 @@ export class StudioHud {
       togglePhotoMode: (on) => this.togglePhotoMode(Boolean(on)),
       startStudioTour: () => this.startStudioTour(),
       closeTopmost: () => {
-        if (this.toolsMenuOpen) this.toggleToolsPopover(false, true);
-        else if (this.tourIndex >= 0) this.stopStudioTour();
-        else if (this.crt.isOpen()) this.crt.close();
-        else if (this.modals.isOpen()) this.modals.close();
-        else if (this.dialogue.isOpen()) this.dialogue.close();
-        else if (this.photoMode) this.togglePhotoMode(false);
-        else if (this.drawerOpen) this.toggleDrawer(false);
+        const target = resolveEscapeDismissTarget({
+          crtOpen: this.crt.isOpen(),
+          modalOpen: this.modals.isOpen(),
+          dialogueOpen: this.dialogue.isOpen(),
+          toolsMenuOpen: this.toolsMenuOpen,
+          tourActive: this.tourIndex >= 0,
+          photoMode: this.photoMode,
+          drawerOpen: this.drawerOpen,
+        });
+        if (target === "crt") this.crt.close();
+        else if (target === "modal") this.modals.close();
+        else if (target === "dialogue") this.dialogue.close();
+        else if (target === "tools") this.toggleToolsPopover(false, true);
+        else if (target === "tour") this.stopStudioTour();
+        else if (target === "photo") this.togglePhotoMode(false);
+        else if (target === "drawer") this.toggleDrawer(false);
       },
     });
   }
 
   togglePhotoMode(on: boolean): void {
+    if (on) this.toggleToolsPopover(false);
     this.photoMode = on;
     this.hudLayerEl.classList.toggle("photo-mode", on);
     if (on) {
@@ -480,6 +506,7 @@ export class StudioHud {
   }
 
   openDrawer(tab: DrawerTab): void {
+    this.toggleToolsPopover(false);
     this.activeTab = tab;
     this.dialogue.close();
     this.toggleDrawer(true);
@@ -487,6 +514,7 @@ export class StudioHud {
   }
 
   toggleDrawer(open: boolean): void {
+    if (open) this.toggleToolsPopover(false);
     if (this.drawerOpen !== open) this.app.audio.playDrawer(open);
     this.drawerOpen = open;
     this.drawerEl.classList.toggle("open", open);
@@ -617,6 +645,19 @@ export class StudioHud {
     const dev = tycoon?.developing ?? null;
     const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
     this.app.setProjectActive(Boolean(dev), bugsRem, dev?.dayPlan?.stat ?? "even", dev?.topicId ?? null);
+
+    // Reconcile persisted pending Mid-Build Spark against authoritative dev state:
+    // clear stale spark & desk 💡 when build becomes ready / ships / cancels, or re-spawn 💡 after page reload!
+    const activeDevId = dev && !dev.ready && dev.id ? String(dev.id) : null;
+    if (this.pendingSparkProductId) {
+      if (!activeDevId || activeDevId !== this.pendingSparkProductId || this.sparkCardShownIds.has(this.pendingSparkProductId)) {
+        this.pendingSparkProductId = null;
+        setPendingSparkProductId(null);
+        this.app.clearInteractiveSpark();
+      } else {
+        this.app.spawnInteractiveMoment("spark");
+      }
+    }
 
     const curCash = Number(company.cashCents ?? 0);
     const curFans = Number(company.reputation ?? 0);
@@ -885,6 +926,7 @@ export class StudioHud {
       toastEl: this.toastEl,
       sceneFadeEl: this.sceneFadeEl,
       sparkCardShownIds: this.sparkCardShownIds,
+      onSparkResolved: (productId) => this.resolveMidBuildSpark(productId),
       isAnyModalOpen: () => this.modals.isBusy() || this.crt.isOpen(),
       isStoryTransitionPending: () => this.storyTransitionPending,
       onStoryTransitionState: (pending) => {
@@ -910,29 +952,36 @@ export class StudioHud {
   }
 
   async playChapterCutscene(chapter: ChapterNum, isReplay = false): Promise<void> {
+    this.toggleToolsPopover(false);
     await playChapterCutsceneFlow(this.getDialogueFlowHost(), chapter, isReplay);
   }
   replayHeartCutscene(charId: string, level: 2 | 4, title: string, richBeats: CutsceneBeat[]): void {
+    this.toggleToolsPopover(false);
     replayHeartCutsceneFlow(this.getDialogueFlowHost(), charId, level, title, richBeats);
   }
   openCharacterDialogue(charId: string): void {
+    this.toggleToolsPopover(false);
     openCharacterDialogueFlow(this.getDialogueFlowHost(), charId);
   }
   openGiftPickerForCharacter(charId: string): void {
+    this.toggleToolsPopover(false);
     openGiftPickerFlow(this.getDialogueFlowHost(), charId);
   }
   giveGiftToCharacter(charId: string, giftId: string): { ok: boolean; loved: boolean; hearts: number } {
     return giveGiftFlow(this.getDialogueFlowHost(), charId, giftId);
   }
   openVisitorDilemma(visitorId: "aoi" | "kenji" | "mei"): void {
+    this.toggleToolsPopover(false);
     openVisitorDilemmaFlow(this.getDialogueFlowHost(), visitorId);
   }
   handleSparkClick(): void {
     this.openMidBuildSparkCard(true);
   }
   offerDeferredMidBuildSpark(productId: string): boolean {
-    if (!productId || this.sparkCardShownIds.has(productId)) return false;
-    this.pendingSparkProductId = productId;
+    const pid = String(productId || "").trim();
+    if (!pid || this.sparkCardShownIds.has(pid)) return false;
+    this.pendingSparkProductId = pid;
+    setPendingSparkProductId(pid);
     this.app.spawnInteractiveMoment("spark");
     const dev = this.state?.journey?.tycoon?.developing;
     const title = dev ? displayProductName(dev) : "your game";
@@ -941,30 +990,52 @@ export class StudioHud {
     this.toast(`💡 Your team has a creative idea for "${title}" — click 💡 on their desk or Projects anytime!`);
     return true;
   }
+  private resolveMidBuildSpark(productId: string): void {
+    const pid = String(productId || "").trim();
+    if (pid) {
+      this.sparkCardShownIds.add(pid);
+      markSparkCardResolved(pid);
+    }
+    this.pendingSparkProductId = null;
+    this.app.clearInteractiveSpark();
+    this.refreshChrome();
+    if (this.drawerOpen) this.renderDrawer();
+  }
   announcePendingStoryChapter(): number | null {
     const pending = this.getPendingStoryChapter();
     this.refreshChrome();
     return pending;
   }
   openMidBuildSparkCard(force = false): boolean {
+    this.toggleToolsPopover(false);
+    const dev = this.state?.journey?.tycoon?.developing;
     const opened = openMidBuildSparkFlow(this.getDialogueFlowHost(), force);
-    if (opened) {
-      this.pendingSparkProductId = null;
-      this.app.clearInteractiveSpark();
-      this.refreshChrome();
-      if (this.drawerOpen) this.renderDrawer();
+    if (opened && dev && !dev.ready && dev.id && !this.sparkCardShownIds.has(String(dev.id))) {
+      // Keep spark pending until the player chooses Choice A or B so Escape / × never loses it
+      const pid = String(dev.id);
+      if (this.pendingSparkProductId !== pid) {
+        this.pendingSparkProductId = pid;
+        setPendingSparkProductId(pid);
+        this.app.spawnInteractiveMoment("spark");
+        this.refreshChrome();
+        if (this.drawerOpen) this.renderDrawer();
+      }
     }
     return opened;
   }
 
   async travelToScene(scene: SceneId): Promise<void> {
     if (scene === this.app.getScene()) return;
+    this.toggleToolsPopover(false);
     this.stopStudioTour();
     this.dialogue.close();
     this.toggleDrawer(false);
     this.sceneFadeEl.classList.add("active");
     await new Promise((r) => window.setTimeout(r, 210));
     await this.app.loadScene(scene);
+    if (scene === "studio" && this.hasPendingSparkForActiveBuild()) {
+      this.app.spawnInteractiveMoment("spark");
+    }
     this.refreshChrome();
     this.sceneFadeEl.classList.remove("active");
     const names: Record<SceneId, string> = {
@@ -1437,8 +1508,11 @@ export class StudioHud {
 
   importStudioBackupJson(rawJson: string): void {
     const payload = parseAndValidateBackup(rawJson);
+    // Clear studio-scoped keys before restoring so older v1-v4 backups never bleed stale Studio B metadata (global audio/motion prefs untouched)
+    clearStudioLocalMeta();
     const { studioName } = applyStudioBackup(payload);
     this.studioName = saveStudioName(studioName);
+    this.hydrateSparkStateFromStory();
     void this.syncIdentityVisuals();
     this.drawerTitleEl.textContent = this.studioName;
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
@@ -1637,6 +1711,7 @@ export class StudioHud {
   }
 
   startStudioTour(startStopIndex = 0): boolean {
+    this.toggleToolsPopover(false);
     if (this.app.getScene() !== "studio") {
       this.toast("Return to Kamakura Seaside Studio to launch the 🎬 Studio Showcase Tour!");
       return false;

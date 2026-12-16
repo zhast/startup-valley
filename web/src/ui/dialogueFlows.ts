@@ -40,6 +40,7 @@ export interface DialogueFlowHost {
   toastEl: HTMLElement;
   sceneFadeEl: HTMLElement;
   sparkCardShownIds: Set<string>;
+  onSparkResolved?: (productId: string) => void;
   isAnyModalOpen: () => boolean;
   isStoryTransitionPending?: () => boolean;
   onStoryTransitionState?: (pending: boolean) => void;
@@ -499,7 +500,13 @@ export function openMidBuildSparkFlow(host: DialogueFlowHost, force = false): bo
   ) {
     return false;
   }
-  host.sparkCardShownIds.add(dev.id);
+
+  const markSparkResolvedOnce = () => {
+    const pid = String(dev.id || "").trim();
+    if (!pid) return;
+    host.sparkCardShownIds.add(pid);
+    host.onSparkResolved?.(pid);
+  };
 
   const hiredIds: string[] = (host.state?.employees ?? []).map((e: any) => e.id);
   const title = displayProductName(dev);
@@ -596,6 +603,7 @@ export function openMidBuildSparkFlow(host: DialogueFlowHost, force = false): bo
         label: choiceA.label,
         variant: "amber",
         onClick: () => {
+          markSparkResolvedOnce();
           host.dialogue.close();
           void choiceA.run().catch((e: any) => host.toast(sanitizeText(e.message || "Action unavailable")));
         },
@@ -604,6 +612,7 @@ export function openMidBuildSparkFlow(host: DialogueFlowHost, force = false): bo
         label: choiceB.label,
         variant: "soft",
         onClick: () => {
+          markSparkResolvedOnce();
           host.dialogue.close();
           void choiceB.run().catch((e: any) => host.toast(sanitizeText(e.message || "Action unavailable")));
         },

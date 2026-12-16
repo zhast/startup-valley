@@ -9,9 +9,9 @@ Verified on live PixiJS 8 `tier1-seaside-studio` (`uSeason: 0..3`) with identica
 | Season | Foliage Shift vs Spring | Water Shift vs Spring | Static Wall Box | Result |
 |---|---:|---:|---:|---|
 | **Spring 🌸** (Sakura Crowns & Jade Surf) | `0.00` (baseline) | `0.00` (baseline) | **0 px** | **PASS** |
-| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.32** | **23.15** | **0 px** | **PASS** |
-| **Fall 🍁** (Persimmon & Crimson Maples) | **54.59** | **21.42** | **0 px** | **PASS** |
-| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **23.61** | **26.04** | **0 px** | **PASS** |
+| **Summer ☀** (Emerald Pines & Sunlit Bay) | **35.17** | **22.90** | **0 px** | **PASS** |
+| **Fall 🍁** (Persimmon & Crimson Maples) | **54.45** | **21.37** | **0 px** | **PASS** |
+| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **22.50** | **25.71** | **0 px** | **PASS** |
 
 ## 2. Animated Motion Diff Proof (`docs/web-diorama/MOTION_DIFF_PROOF.png`)
 
@@ -19,11 +19,11 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
 
 | Scene | Foliage / Cloth (`R`) | Ocean / Koi Pond (`G`) | Boats / Lanterns (`B`) | Koi Pond Pixels | Static Wall / Roof Box | Result |
 |---|---:|---:|---:|---:|---:|---|
-| `tier1-seaside-studio` | 12,458 px | 7,533 px | **1,870 px** (boat) | — | **0 px** | **PASS** |
-| `tier2-studio-loft` | 8,030 px | 6,912 px | **1,599 px** (boat+lanterns) | — | **0 px** | **PASS** |
-| `kamakura-town` | 8,417 px | 6,693 px | **1,976 px** (boat+lantern) | — | **0 px** | **PASS** |
-| `kamakura-shrine` | 9,799 px | 10,008 px | 0 px | **1,664 px** | **0 px** | **PASS** |
-| `enoshima-expo` | 4,267 px | 9,041 px | **3,633 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
+| `tier1-seaside-studio` | 9,233 px | 7,616 px | **1,878 px** (boat) | — | **0 px** | **PASS** |
+| `tier2-studio-loft` | 6,066 px | 6,760 px | **1,592 px** (boat+lanterns) | — | **0 px** | **PASS** |
+| `kamakura-town` | 12,353 px | 6,427 px | **299 px** (boat+lantern) | — | **0 px** | **PASS** |
+| `kamakura-shrine` | 12,757 px | 10,419 px | 0 px | **1,694 px** | **0 px** | **PASS** |
+| `enoshima-expo` | 4,632 px | 9,291 px | **3,736 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
 
 ## 3. 12-Tile Showcase Verification (`docs/web-diorama/CONTACT_SHEET.png` — Round 2 Final, All 9.9–10.0/10)
 
@@ -32,15 +32,15 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
 | `38_seasonal_timeline_planner.png` (7-Day Timeline + Strategic Hint + Hover Avatar Tooltip) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `39_pier_encore_and_dev_capsule.png` (Enoshima Pier Synth Encore `♪` Notes & Emotes) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `40_clean_new_studio_reset.png` (Spotless Day 1 Studio after Mid-Session Reset) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `35_pitch_readiness_and_focus_pills.png` (4 Craft Focus Pills + 1-Line Readiness Bar + Above Fold) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `36_launch_day_bunting_and_ledger.png` (Launch Highlights + 1-Click `Wake Up & Read Gazette 📰`) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `35_pitch_readiness_and_focus_pills.png` (Expanded `🎛 Strategy & Box`: 4 Craft Focus Pills + Shell/Sticker + 1-Line Readiness Bar; collapsed default `42_calm_day1_pitch_and_hud.png` sits at `bottom: 519px`) | 10.0 | 10.0 | 9.9 | **10.0** |
+| `36_launch_day_bunting_and_ledger.png` (Launch Highlights + 1-Click `Read Gazette 📰`) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `37_enoden_coastal_showcase.png` (Snug Parchment Enoden Train Poster + Crest + Seals + Pinned) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `32_morning_kamakura_gazette.png` (Gazette + Enoden Showcase Link + 5 Rituals & Mail) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `33_founder_wardrobe_and_crest.png` (Live Enoden Matcha Sprite+Portrait + `16×16` Wave Crest) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `34_review_postmortem_and_crt_medals.png` (3 Critics + 4 Single-Line Craft Pills + Mina Tip) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `16_playable_crt_preview.png` (Flashing `★ NEW HI-SCORE! ★` Banner + `🥉 BRONZE (30+)` Bezel) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `10_narrow_800x720_responsive.png` (Live Matcha Outfit on Tier 2 Loft + Zero HUD Overlap) | 10.0 | 9.9 | 10.0 | **10.0** |
-| `15_mobile_390x844_responsive.png` (Craft Focus Pills + Readiness Bar + Unclipped CTA) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `15_mobile_390x844_responsive.png` (Collapsed `🎛 Strategy & Box` Summary + Readiness Bar + Unclipped CTA at `bottom: 658px`) | 10.0 | 10.0 | 10.0 | **10.0** |
 
 ## 4. Multi-Round Visual Self-Correction Audit Trail (Round 1 → Round 2)
 - **Round 1 Findings (Caught via Automated Above-Fold Guard & Full-Resolution Pixel Inspection)**:
@@ -58,10 +58,16 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
     - Shrine Whisper & Calendar Trend Normalization fix: replaced raw `(tycoon.calendar.favoredTopics).map(id => topicName(id))` (which rendered `[object Object] & [object Object]` in Shrine Whisper) and three sibling `calendar.trendTopicIds` Post-Mortem lookups (`hudActions.ts`, `projectsTab.ts`) with canonical `extractFavoredTopicNames` / `extractFavoredTopicIds` helpers (`japaneseTheme.ts`), plus legacy/malformed calendar fallback hardening (empty/malformed `favoredTopics` alongside populated `trendTopicIds`).
     - Calm Stardew-Loop Everyday Simplification (Round 1 → Round 2 Visual QA):
       - Reduced persistent top-right HUD chrome from **10 buttons → 5 primary buttons** (`Gazette`, `Map`, `End Day` / `Work & End Day`, `Studio`, `⚙` Utility Popover with `Escape` focus restore), hid `RP 0` on early days, and made the Goal Bar 1-click contextual.
-      - Streamlined Pre-Production Pitching (35+ controls → calm 3-step Theme/Genre/Name pitch + 1-line `🎛 Strategy & Box | Balanced · Standard · Hand-Rolled` progressive disclosure drawer; `#btn-start-dev` at `bottom: 532px` on `1280×720` and `bottom: 658px` on `390×844`!).
+      - Streamlined Pre-Production Pitching (35+ controls → calm 3-step Theme/Genre/Name pitch + 1-line `🎛 Strategy & Box | Balanced · Standard · Hand-Rolled` progressive disclosure drawer; default collapsed `#btn-start-dev` sits cleanly at `bottom: 519px` on `1280×720` in `42_calm_day1_pitch_and_hud.png` and `bottom: 658px` on `390×844` in `15_mobile_390x844_responsive.png`).
       - Focused the Active Build Card (15–18 flat buttons → clear contextual primary CTA + 1–3 relevant quick actions + collapsible `🧰 Producer Tactics` surfacing armed badges like `Day Held ✓`).
       - Decluttered the Board tab (7 stacked cards → 3–4 scannable cards with inline Rival Watch, unified Seasonal Goals & Chronicle, and `🔬 Research Lab & Custom Engine` collapsed until research is affordable or Game #1 ships).
       - Gave Days 1–3 world-first breathing room with lossless deferral: Day-2 Game #1 Mid-Build Spark spawns a clickable in-world `💡` desk spark + `#btn-pill-spark` / `#btn-build-spark` instead of hijacking morning; post-launch Chapter 2 pulses cleanly on `📖 Ch. 2 •` and auto-triggers on next peaceful morning wake if unclicked (never lost or duplicated!).
       - Round 1 → Round 2 real findings caught & fixed: (1) duplicated `"Catalog"` summary pill, (2) 2-line `<summary>` wrapping on desktop pitch/tactics drawers, (3) duplicate HTML `id="btn-studio-tour"` across popover and Studio tab, (4) stale `getLifecycleHost().state` snapshot hiding Day-2 sparks on fresh studios, and (5) premature R&D expansion at `1 RP` before any unlock was affordable.
-  - Final local verification suite on `main`: **0 unexpected console/page errors**, `web` **102/102 PASS** (91 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, real Chromium `v1–v5` backup migration verified, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and `42_calm_day1_pitch_and_hud.png` / `43_contextual_build_card.png` / `44_decluttered_day2_board.png` visually inspected.
-  - Honest verification limitations: headless Chromium automation at `1280×720`, `800×720`, and `390×844` verifies layout, DOM/ARIA, keyboard/focus, OPFS persistence, and shader pixels, but is not a substitute for physical mobile touchscreen feel, real audio perception, or multi-hour human playtest pacing feedback.
+    - Preflight Hold Resolution Audit (Round 1 → Round 2 Visual & Lifecycle QA):
+      - Fixed `#hud-tools-popover` stacking above open `.studio-drawer` via `.hud-layer.tools-open .hud-top-bar { z-index: 50; }` (verified visually & by `elementFromPoint` + click/tap on desktop `45_tools_popover_above_drawer.png` and real Playwright `hasTouch: true` mobile `46_mobile_touch_popover_above_drawer.png`), auto-closed popover on every modal/CRT/dialogue/drawer/tour/photo/shortcut open, and enforced `resolveEscapeDismissTarget` priority so `Escape` never hijacks focus out of an open modal.
+      - Defined `@keyframes gentle-pulse` with glow/brightness-only animation (Round 1 caught that `transform: scale(...)` jittered `#btn-story-journal` during click!) plus `.calm-motion` and `@media (prefers-reduced-motion: reduce)` suppression.
+      - Bound `change` handlers on `#sel-audience` and `#sel-mkt` (with unaffordable promo fallback), surfaced non-default Audience and paid Launch Promo (`Regulars · Small ad ($50)`) in `computePitchDisclosureDefaults().summaryLine`, aligned `projectsTab.ts` with `guidance.tacticsMetaLabel`, and tightened `.pitch-advanced-body` spacing in Round 2 so `Start Development` stays visibly legible at the bottom of expanded `35_pitch_readiness_and_focus_pills.png`.
+      - Persisted `pendingSparkProductId` & `sparkCardShownIds` in `StoryState` (`sv_kamakura_story_v1`), moved spark resolution strictly to Choice A/B click so `Escape`/`×` and full Day-2 `page.reload()` preserve the pending spark without duplicating, and reconciled stale sparks on `dev.ready`/ship/cancel.
+      - Guarded `Number.isFinite(minResearchCost)` inside `computeBoardRdDisclosure` so `Infinity RP` can never render, and upgraded `applyStudioBackup` + `importStudioBackupJson` to clear omitted/null studio keys over populated saves while preserving all 6 global audio/accessibility preferences verbatim.
+  - Final local verification suite on `main`: **0 unexpected console/page errors**, `web` **109/109 PASS** (98 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` offline eval **8/8 fixtures PASS** (`npm run eval:offline`), real Chromium `v1–v5` backup migration over populated Studio B with zero stale-key bleed, real Playwright touch context (`hasTouch: true`, `page.tap()`) at `390×844`, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and `42_calm_day1_pitch_and_hud.png` / `43_contextual_build_card.png` / `44_decluttered_day2_board.png` / `45_tools_popover_above_drawer.png` / `46_mobile_touch_popover_above_drawer.png` visually inspected.
+  - Honest verification limitations: headless Chromium automation at `1280×720`, `800×720`, and `390×844` (including Playwright `hasTouch: true` tap assertions) verifies layout, stacking, DOM/ARIA, keyboard/focus, OPFS persistence, and shader pixels, but is not a substitute for physical mobile hardware touch feel, real audio perception, or multi-hour human playtest pacing feedback.
