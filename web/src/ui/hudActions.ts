@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DioramaApp } from "../engine/dioramaApp";
 import type { SeasonId, WeatherKind } from "../engine/types";
-import { buildMorningMail, displayProductName, sanitizeText } from "./japaneseTheme";
+import { buildMorningMail, displayProductName, extractFavoredTopicIds, sanitizeText } from "./japaneseTheme";
 import type { StudioModals } from "./modals";
 import { buildDayHighlights, getActiveLaunchProduct, hasMatchaInspiredToday, loadStoryState } from "./storyEngine";
 import type { OfflineWorkerClient } from "./workerClient";
@@ -40,7 +40,7 @@ export async function executeEarlyAccess(host: HudLifecycleHost, productId: stri
     if (shipped) {
       const tyc = boot?.journey?.tycoon ?? {};
       const market = {
-        trendTopicIds: (tyc.calendar?.trendTopicIds ?? []) as string[],
+        trendTopicIds: extractFavoredTopicIds(tyc.calendar),
         rivalTopicId: tyc.rival?.topicId ?? null,
       };
       host.modals.showReviewCeremony(
@@ -71,7 +71,7 @@ export async function executeRelease(host: HudLifecycleHost, productId: string):
     if (shipped) {
       const tyc = boot?.journey?.tycoon ?? {};
       const market = {
-        trendTopicIds: (tyc.calendar?.trendTopicIds ?? []) as string[],
+        trendTopicIds: extractFavoredTopicIds(tyc.calendar),
         rivalTopicId: tyc.rival?.topicId ?? null,
       };
       host.modals.showReviewCeremony(

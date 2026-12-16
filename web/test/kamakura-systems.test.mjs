@@ -2222,3 +2222,90 @@ test("seasonPlanner: already-ready build stays at offset 0 (Ship+Pay on Day 28) 
   assert.equal(view.days[0].badgeIcon, "🚀💴");
   assert.equal(view.days[0].badgeText, "Ship+Pay");
 });
+
+// ============================================================================
+// 19. Shrine Whisper & Calendar Trend Normalization (Fail-Old / Pass-New)
+// ============================================================================
+test("japaneseTheme: topicName & extractFavoredTopicNames normalize authoritative {id, name} favoredTopics without [object Object]", () => {
+  // Authoritative harness TycoonCalendar.favoredTopics shape: Array<{ id, name }>
+  const springCalendar = {
+    favoredTopics: [
+      { id: "fitness", name: "Fitness" },
+      { id: "dating", name: "Dating" },
+    ],
+  };
+  const summerCalendar = {
+    favoredTopics: [
+      { id: "gaming", name: "Gaming" },
+      { id: "trading", name: "Trading" },
+    ],
+  };
+
+  // Fail-old: previously topicName({ id: "fitness", name: "Fitness" }) returned the object itself -> "[object Object]"
+  assert.equal(japaneseTheme.topicName({ id: "fitness", name: "Fitness" }), "Coastal Surfing");
+  assert.equal(japaneseTheme.topicName({ id: "dating", name: "Dating" }), "Shrine Romance");
+  assert.equal(japaneseTheme.topicName({ id: "unknown_id", name: "Sea Lanterns" }), "Sea Lanterns");
+  assert.equal(japaneseTheme.topicName("cooking"), "Ramen & Café");
+
+  const springNames = japaneseTheme.extractFavoredTopicNames(springCalendar);
+  assert.deepEqual(springNames, ["Coastal Surfing", "Shrine Romance"]);
+  assert.equal(springNames.join(" & ").includes("[object Object]"), false);
+
+  const springIds = japaneseTheme.extractFavoredTopicIds(springCalendar);
+  assert.deepEqual(springIds, ["fitness", "dating"]);
+
+  const summerNames = japaneseTheme.extractFavoredTopicNames(summerCalendar);
+  assert.deepEqual(summerNames, ["Pixel Dungeon", "Shinkansen Rail"]);
+
+  // Legacy string arrays and empty/null entries also normalize safely without duplicates
+  assert.deepEqual(
+    japaneseTheme.extractFavoredTopicNames({ favoredTopics: ["fitness", { id: "fitness", name: "Fitness" }, null, ""] }),
+    ["Coastal Surfing"],
+  );
+  assert.deepEqual(japaneseTheme.extractFavoredTopicIds({ favoredTopics: null }), []);
+});
+
+test("japaneseTheme: drawDailyOmikuji renders real Kamakura theme names for both object and string favoredTopics (fail-old/pass-new)", () => {
+  // Authoritative object array passed directly (defensive guard against future caller mistakes)
+  const fromObjects = japaneseTheme.drawDailyOmikuji(2, [
+    { id: "fitness", name: "Fitness" },
+    { id: "dating", name: "Dating" },
+  ]);
+  assert.equal(fromObjects.hint.includes("[object Object]"), false);
+  assert.equal(
+    fromObjects.hint,
+    "Shrine Whisper: Players are craving Coastal Surfing & Shrine Romance themes (+20% sales) this season!",
+  );
+
+  // Pre-localized names from extractFavoredTopicNames
+  const fromNames = japaneseTheme.drawDailyOmikuji(2, ["Coastal Surfing", "Shrine Romance"]);
+  assert.equal(
+    fromNames.hint,
+    "Shrine Whisper: Players are craving Coastal Surfing & Shrine Romance themes (+20% sales) this season!",
+  );
+
+  // Empty fallback
+  const empty = japaneseTheme.drawDailyOmikuji(2, []);
+  assert.match(empty.hint, /Watch the Board for seasonal festivals/);
+});
+
+test("postMortem: extractFavoredTopicIds wires authoritative calendar.favoredTopics to 🔥 +20% Trend pill (fail-old/pass-new)", () => {
+  // Authoritative harness calendar has `favoredTopics`, NOT `trendTopicIds`
+  const authoritativeCalendar = {
+    season: "spring",
+    favoredTopics: [
+      { id: "fitness", name: "Fitness" },
+      { id: "dating", name: "Dating" },
+    ],
+  };
+  const trendTopicIds = japaneseTheme.extractFavoredTopicIds(authoritativeCalendar);
+  assert.deepEqual(trendTopicIds, ["fitness", "dating"]);
+
+  const pmHit = japaneseTheme.computeLaunchPostMortem(
+    { topicId: "fitness", typeId: "course", fit: "great", design: 10, tech: 10, hype: 10, bugs: 0, review: { score: 8 } },
+    { trendTopicIds, rivalTopicId: "gaming" },
+  );
+  const marketPill = pmHit.pills.find((p) => p.id === "market");
+  assert.equal(marketPill?.value, "🔥 +20% Trend");
+  assert.equal(marketPill?.tone, "great");
+});

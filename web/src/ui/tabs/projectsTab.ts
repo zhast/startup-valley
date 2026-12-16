@@ -10,6 +10,7 @@ import {
   buildKamakuraFanPosts,
   computeLaunchPostMortem,
   displayProductName,
+  extractFavoredTopicIds,
   generateCozyGameTitle,
   getFriendship,
   sanitizeText,
@@ -366,7 +367,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       if (p.fit) discoveredByKey.set(`${p.topicId}:${p.typeId}`, p.fit);
     }
     const rumoredSet = getRumoredCombos();
-    const favoredIds = new Set<string>((tycoon.calendar?.favoredTopics ?? []).map((ft: any) => ft.id));
+    const favoredIds = new Set<string>(extractFavoredTopicIds(tycoon.calendar));
     const rivalTopicId: string | null = tycoon.rival?.topicId ?? null;
 
     const discoveredFit = discoveredByKey.get(discoveredKey) ?? null;
@@ -751,7 +752,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
 
       const fanQuote = buildKamakuraFanPosts(prod)[0] ?? "";
       const shelfMarket = {
-        trendTopicIds: (tycoon.calendar?.trendTopicIds ?? []) as string[],
+        trendTopicIds: extractFavoredTopicIds(tycoon.calendar),
         rivalTopicId: tycoon.rival?.topicId ?? null,
       };
       const pm = computeLaunchPostMortem(prod, shelfMarket);

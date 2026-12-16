@@ -190,8 +190,47 @@ export function buildKamakuraFanPosts(product: any): string[] {
   ];
 }
 
-export function topicName(id: string, fallback?: string): string {
-  return TOPIC_THEME[id]?.name ?? fallback ?? id;
+export type FavoredTopicEntry = string | { id?: string; name?: string } | null | undefined;
+
+export interface CalendarTrendSource {
+  favoredTopics?: FavoredTopicEntry[] | null;
+  trendTopicIds?: FavoredTopicEntry[] | null;
+}
+
+export function topicName(idOrEntry: FavoredTopicEntry, fallback?: string): string {
+  if (typeof idOrEntry === "string") {
+    return TOPIC_THEME[idOrEntry]?.name ?? fallback ?? idOrEntry;
+  }
+  if (idOrEntry && typeof idOrEntry === "object") {
+    const id = typeof idOrEntry.id === "string" ? idOrEntry.id.trim() : "";
+    const rawName = typeof idOrEntry.name === "string" ? idOrEntry.name.trim() : "";
+    return (id ? TOPIC_THEME[id]?.name : undefined) ?? (rawName || fallback || id);
+  }
+  return fallback ?? "";
+}
+
+/** Extract normalized trending topic IDs from authoritative `TycoonCalendar.favoredTopics` (or legacy string arrays). */
+export function extractFavoredTopicIds(calendar?: CalendarTrendSource | null): string[] {
+  const raw = calendar?.favoredTopics ?? calendar?.trendTopicIds ?? [];
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const entry of raw) {
+    const id = typeof entry === "string" ? entry.trim() : typeof entry?.id === "string" ? entry.id.trim() : "";
+    if (id && !out.includes(id)) out.push(id);
+  }
+  return out;
+}
+
+/** Extract localized Kamakura theme display names from authoritative `TycoonCalendar.favoredTopics` (never `[object Object]`). */
+export function extractFavoredTopicNames(calendar?: CalendarTrendSource | null): string[] {
+  const raw = calendar?.favoredTopics ?? calendar?.trendTopicIds ?? [];
+  if (!Array.isArray(raw)) return [];
+  const out: string[] = [];
+  for (const entry of raw) {
+    const name = topicName(entry).trim();
+    if (name && name !== "[object Object]" && !out.includes(name)) out.push(name);
+  }
+  return out;
 }
 
 export function typeName(id: string, fallback?: string): string {
@@ -1200,7 +1239,7 @@ export function saveEmaWish(wish: string): string {
   return clean;
 }
 
-export function drawDailyOmikuji(day: number, favoredTopicNames: string[]): { rank: string; omen: string; hint: string } {
+export function drawDailyOmikuji(day: number, favoredTopics: FavoredTopicEntry[]): { rank: string; omen: string; hint: string } {
   const slips = [
     { rank: "大吉 · Great Blessing", omen: "A calm turquoise tide carries your studio's craftsmanship far beyond Enoshima." },
     { rank: "中吉 · Warm Blessing", omen: "Patient polish and zero bugs will turn curious passersby into lifelong fans." },
@@ -1208,8 +1247,9 @@ export function drawDailyOmikuji(day: number, favoredTopicNames: string[]): { ra
     { rank: "吉 · Clear Skies", omen: "Trust your Genre × Theme instincts—bold sequels and trailers shine bright this season." },
   ];
   const pick = slips[day % slips.length];
-  const hint = favoredTopicNames.length > 0
-    ? `Shrine Whisper: Players are craving ${favoredTopicNames.join(" & ")} themes (+20% sales) this season!`
+  const names = extractFavoredTopicNames({ favoredTopics });
+  const hint = names.length > 0
+    ? `Shrine Whisper: Players are craving ${names.join(" & ")} themes (+20% sales) this season!`
     : "Shrine Whisper: Watch the Board for seasonal festivals and rival releases!";
   return { ...pick, hint };
 }

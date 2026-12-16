@@ -538,6 +538,10 @@ try {
   await page.click("#btn-ledger-gazette");
   await page.waitForSelector("#morning-gazette-modal", { timeout: 5000 });
   await page.waitForTimeout(180);
+  const gazetteTrendText = await page.evaluate(() => document.querySelector("#morning-gazette-modal .gazette-trend-bar")?.textContent?.trim() || "");
+  if (!gazetteTrendText || gazetteTrendText.includes("[object Object]") || gazetteTrendText.includes("undefined")) {
+    throw new Error(`Invalid Day-2 Gazette trend bar text: ${JSON.stringify(gazetteTrendText)}`);
+  }
   const salesBurst = await page.evaluate(() => window.__SV_DIORAMA__.app.getDailySalesCelebrationStats());
   if (salesBurst.count < 1 || salesBurst.lastCents <= 0) {
     throw new Error(`Expected positive daily-sales celebration to trigger on wake, got: ${JSON.stringify(salesBurst)}`);
@@ -2002,9 +2006,17 @@ try {
     scene: window.__SV_DIORAMA__.app.getScene(),
     dialogueOpen: Boolean(document.querySelector("#portrait-dialogue.open")),
     addedCount: window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen,
+    whisperText: document.querySelector("#shrine-modal .omikuji-hint")?.textContent?.trim() || "",
   }), execsBeforeShrine);
-  if (duringShrineState.scene !== "shrine" || duringShrineState.dialogueOpen || duringShrineState.addedCount !== 0) {
-    throw new Error(`Post-wake fired prematurely while #shrine-modal was open: ${JSON.stringify(duringShrineState)}`);
+  if (
+    duringShrineState.scene !== "shrine" ||
+    duringShrineState.dialogueOpen ||
+    duringShrineState.addedCount !== 0 ||
+    !duringShrineState.whisperText.includes("Shrine Whisper:") ||
+    duringShrineState.whisperText.includes("[object Object]") ||
+    duringShrineState.whisperText.includes("undefined")
+  ) {
+    throw new Error(`Post-wake fired prematurely or Shrine Whisper malformed while #shrine-modal was open: ${JSON.stringify(duringShrineState)}`);
   }
   // Close #shrine-modal -> preserved Mid-Build Spark for dev2 MUST now fire automatically ONCE!
   await page.click("#btn-shrine-done");
@@ -2199,6 +2211,14 @@ try {
   await page.click('#morning-gazette-modal .btn-gazette-jump[data-action="shrine"]');
   await page.waitForSelector("#shrine-modal", { timeout: 8000 });
   await page.waitForTimeout(260);
+  const summerShrineWhisper = await page.evaluate(() => document.querySelector("#shrine-modal .omikuji-hint")?.textContent?.trim() || "");
+  if (
+    !summerShrineWhisper.includes("Shrine Whisper: Players are craving") ||
+    summerShrineWhisper.includes("[object Object]") ||
+    summerShrineWhisper.includes("undefined")
+  ) {
+    throw new Error(`Summer-1 Shrine Whisper malformed after Gazette -> Shrine rollover: ${JSON.stringify(summerShrineWhisper)}`);
+  }
   const day29DuringShrine = await page.evaluate((prevLen) => ({
     awardsOpen: Boolean(document.getElementById("awards-ceremony-modal")),
     addedCount: window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen,
@@ -2330,6 +2350,126 @@ try {
   }
   await page.screenshot({ path: resolve(OUT_DIR, "40_clean_new_studio_reset.png") });
   console.log("CLEAN_NEW_STUDIO_RESET_PASS:", JSON.stringify(resetAudit));
+
+  // =========================================================================
+  // 8e. EXACT USER REPRODUCTION: FRESH STUDIO DAY 1 -> RECRUIT MINA ->
+  //     DEFAULT PIXEL DUNGEON / COZY RPG -> WORK & END DAY ->
+  //     WAKE UP & READ GAZETTE -> VISIT SHRINE ON DAY 2!
+  //     Asserts Shrine Whisper, Gazette Trend Bar & Board Hot Trends show real
+  //     authoritative Kamakura theme names and NEVER "[object Object]".
+  // =========================================================================
+  const dismissAnyDialogue = async () => {
+    for (let i = 0; i < 8; i++) {
+      if (!(await page.locator("#portrait-dialogue.open").count())) break;
+      const actBtn = page.locator("#portrait-dialogue.open .dialogue-actions button").first();
+      if (await actBtn.count()) await actBtn.click();
+      else await page.click("#portrait-dialogue.open");
+      await page.waitForTimeout(160);
+    }
+  };
+  await page.click("#btn-open-shoji");
+  await page.waitForTimeout(380);
+  await dismissAnyDialogue();
+  // Open Studio Drawer -> Team tab -> Recruit Mina
+  if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
+  await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  await page.click('.drawer-tab[data-tab="team"]');
+  await page.waitForTimeout(180);
+  await page.locator("button.action-btn", { hasText: "Recruit Mina" }).click();
+  await page.waitForTimeout(320);
+  await dismissAnyDialogue();
+  // Projects tab -> Start default Pixel Dungeon / Cozy RPG
+  if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
+  await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForSelector("#btn-start-dev", { timeout: 5000 });
+  await page.click("#btn-start-dev");
+  await page.waitForTimeout(320);
+  await dismissAnyDialogue();
+  // Close drawer if open, click Work & End Day -> Wake Up & Read Gazette -> Visit Shrine on Day 2
+  if (await page.locator("#studio-drawer.open").count()) {
+    await page.click("#btn-drawer-close");
+    await page.waitForTimeout(140);
+  }
+  await page.click("#btn-end-day");
+  await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+  await page.waitForSelector("#btn-ledger-gazette", { timeout: 5000 });
+  await page.click("#btn-ledger-gazette");
+  await page.waitForSelector("#morning-gazette-modal", { timeout: 5000 });
+  await page.waitForTimeout(180);
+
+  const day2GazetteAndAuth = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    const favored = boot?.journey?.tycoon?.calendar?.favoredTopics ?? [];
+    const trendBar = document.querySelector("#morning-gazette-modal .gazette-trend-bar")?.textContent?.trim() || "";
+    return {
+      day: boot?.clock?.day,
+      season: boot?.journey?.tycoon?.calendar?.season,
+      favoredIds: favored.map((t) => t.id),
+      favoredRawNames: favored.map((t) => t.name),
+      trendBar,
+    };
+  });
+  const TOPIC_LABELS = {
+    gaming: "Pixel Dungeon",
+    cooking: "Ramen & Café",
+    study_notes: "Kamakura School",
+    fitness: "Coastal Surfing",
+    trading: "Shinkansen Rail",
+    crypto: "Cyber Tokyo",
+    reselling: "Flea Market",
+    sneakers: "Street Skate",
+    dating: "Shrine Romance",
+    sports_betting: "Sumo & Tactics",
+  };
+  const expectedDay2ThemeNames = day2GazetteAndAuth.favoredIds.map(
+    (id, idx) => TOPIC_LABELS[id] || day2GazetteAndAuth.favoredRawNames[idx] || id,
+  );
+  if (
+    day2GazetteAndAuth.day !== 2 ||
+    expectedDay2ThemeNames.length === 0 ||
+    day2GazetteAndAuth.trendBar.includes("[object Object]") ||
+    !expectedDay2ThemeNames.every((nm) => day2GazetteAndAuth.trendBar.includes(nm))
+  ) {
+    throw new Error(`Day-2 Gazette trend bar mismatch: ${JSON.stringify({ day2GazetteAndAuth, expectedDay2ThemeNames })}`);
+  }
+
+  // Click Visit Shrine inside Morning Gazette -> wait for #shrine-modal -> verify Shrine Whisper!
+  await page.click('#morning-gazette-modal .btn-gazette-jump[data-action="shrine"]');
+  await page.waitForSelector("#shrine-modal", { timeout: 8000 });
+  await page.waitForTimeout(240);
+  const day2ShrineWhisper = await page.evaluate(() => document.querySelector("#shrine-modal .omikuji-hint")?.textContent?.trim() || "");
+  const expectedWhisperFragment = `Shrine Whisper: Players are craving ${expectedDay2ThemeNames.join(" & ")} themes (+20% sales) this season!`;
+  if (
+    day2ShrineWhisper.includes("[object Object]") ||
+    day2ShrineWhisper.includes("undefined") ||
+    !day2ShrineWhisper.includes(expectedWhisperFragment)
+  ) {
+    throw new Error(`Day-2 Shrine Whisper regression FAILED! Expected "${expectedWhisperFragment}", got "${day2ShrineWhisper}"`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "41_day2_gazette_to_shrine_whisper.png") });
+  await page.click("#btn-shrine-done");
+  await page.waitForTimeout(260);
+  await dismissAnyDialogue();
+  // Also verify Board tab Hot Trends text matches exact theme names without [object Object]
+  if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
+  await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  await page.click('.drawer-tab[data-tab="story"]');
+  await page.waitForTimeout(180);
+  const boardTrendText = await page.evaluate(() => document.getElementById("drawer-body")?.textContent || "");
+  if (
+    boardTrendText.includes("[object Object]") ||
+    !expectedDay2ThemeNames.every((nm) => boardTrendText.includes(nm))
+  ) {
+    throw new Error(`Board tab Hot Trends mismatch: expected ${JSON.stringify(expectedDay2ThemeNames)}`);
+  }
+  console.log("DAY2_GAZETTE_TO_SHRINE_WHISPER_PASS:", JSON.stringify({
+    day: day2GazetteAndAuth.day,
+    season: day2GazetteAndAuth.season,
+    expectedDay2ThemeNames,
+    trendBar: day2GazetteAndAuth.trendBar,
+    day2ShrineWhisper,
+  }));
 
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 

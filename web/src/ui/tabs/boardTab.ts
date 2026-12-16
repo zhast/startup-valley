@@ -3,6 +3,7 @@ import type { SeasonId } from "../../engine/types";
 import {
   contractClientName,
   eventDisplay,
+  extractFavoredTopicNames,
   getUnlockedKeepsakes,
   rivalName,
   sanitizeText,
@@ -103,7 +104,7 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   // 2. Season Calendar, Trends & Events
   const cal = tycoon.calendar;
   if (cal) {
-    const favNames = (cal.favoredTopics ?? []).map((t: any) => topicName(t.id, t.name)).join(", ");
+    const favNames = extractFavoredTopicNames(cal).join(", ");
     const nextEv = cal.nextEvent ? eventDisplay(cal.nextEvent) : null;
     const planner = buildSeasonPlanner({
       calendar: cal,

@@ -31,6 +31,7 @@ import {
   buildMorningMail,
   clearStudioLocalMeta,
   displayProductName,
+  extractFavoredTopicNames,
   generateCozyGameTitle,
   getFriendship,
   getLastReadMailDay,
@@ -652,7 +653,7 @@ export class StudioHud {
       season,
       seasonLabel: tycoon?.calendar?.label ?? `Spring ${day} · Year 1`,
       weather,
-      trendingTopics: (tycoon?.calendar?.favoredTopics ?? []).map((t: any) => topicName(t.id ?? t, t.name)),
+      trendingTopics: extractFavoredTopicNames(tycoon?.calendar),
       rivalTopicName: tycoon?.rival?.topicId ? topicName(tycoon.rival.topicId) : null,
       nextEvent: tycoon?.calendar?.nextEvent
         ? { name: String(tycoon.calendar.nextEvent.name || "Kamakura Festival"), daysUntil: Number(tycoon.calendar.nextEvent.daysUntil ?? 9) }
@@ -1160,7 +1161,7 @@ export class StudioHud {
   openShrineModal(): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const day = Number(this.state?.clock?.day ?? 1);
-    const favoredNames = (tycoon?.calendar?.favoredTopics ?? []).map((id: string) => topicName(id));
+    const favoredNames = extractFavoredTopicNames(tycoon?.calendar);
     this.modals.showShrineModal(
       day,
       favoredNames,
