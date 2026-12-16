@@ -58,6 +58,13 @@ export function renderEnodenShowcaseModal(
           </div>
           <div class="enoden-frame" id="enoden-artwork-frame">
             <img id="enoden-preview-img" src="./art/enoden-station-diorama.jpg" alt="Enoden Coastal Station Isometric Diorama" />
+            <div class="enoden-artwork-fallback" id="enoden-artwork-fallback" role="alert" hidden>
+              <div class="enoden-fallback-icon">🚃</div>
+              <strong class="enoden-fallback-title">Enoden Station Diorama Artwork Unavailable</strong>
+              <p class="enoden-fallback-copy">
+                Could not load <code>art/enoden-station-diorama.jpg</code>. Pinning and poster download are disabled until the diorama plate loads cleanly.
+              </p>
+            </div>
           </div>
           <div class="enoden-plaque">
             <div class="enoden-plaque-left">
@@ -88,7 +95,7 @@ export function renderEnodenShowcaseModal(
               ? `<button type="button" class="action-btn" id="btn-enoden-pin" disabled>📌 Rendering Poster…</button>`
               : ""
           }
-          <a class="action-btn amber" id="btn-enoden-download" href="./art/enoden-station-diorama.jpg" download="enoden-poster.png" style="text-align:center;text-decoration:none">⬇ Download Enoden Poster (.png)</a>
+          <a class="action-btn amber disabled" id="btn-enoden-download" aria-disabled="true" tabindex="-1" style="text-align:center;text-decoration:none">⬇ Rendering Poster…</a>
           <button type="button" class="action-btn soft" id="btn-enoden-done">Back to Kamakura</button>
         </div>
       </div>
@@ -98,7 +105,9 @@ export function renderEnodenShowcaseModal(
   host.present("Enoden Coastal Line Illustrated Showcase");
   host.audio.playTramBell();
 
+  const frameEl = host.overlay.querySelector<HTMLElement>("#enoden-artwork-frame")!;
   const imgEl = host.overlay.querySelector<HTMLImageElement>("#enoden-preview-img")!;
+  const fallbackEl = host.overlay.querySelector<HTMLElement>("#enoden-artwork-fallback")!;
   const dlLink = host.overlay.querySelector<HTMLAnchorElement>("#btn-enoden-download")!;
   const pinBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-enoden-pin");
   const posterTabBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-enoden-view-poster")!;
@@ -107,17 +116,81 @@ export function renderEnodenShowcaseModal(
   let posterDataUrl = "";
   let posterCaption = `Enoden Coastal Line Poster (${input.studioName})`;
   let posterFilename = "enoden-poster.png";
+  let artworkReady = false;
+  let artworkFailed = false;
+  let currentMode: "poster" | "diorama" = "poster";
   let alive = true;
 
   host.registerCleanup(() => {
     alive = false;
   });
 
+  const applyArtworkFailure = () => {
+    artworkFailed = true;
+    artworkReady = false;
+    frameEl.dataset.artworkError = "true";
+    imgEl.dataset.artworkLoaded = "false";
+    imgEl.hidden = true;
+    fallbackEl.hidden = false;
+    if (pinBtn) {
+      pinBtn.disabled = true;
+      pinBtn.textContent = "⚠ Artwork Unavailable";
+    }
+    dlLink.classList.add("disabled");
+    dlLink.setAttribute("aria-disabled", "true");
+    dlLink.setAttribute("tabindex", "-1");
+    dlLink.removeAttribute("href");
+    dlLink.removeAttribute("download");
+    dlLink.textContent = "⚠ Poster Unavailable";
+  };
+
+  const applyArtworkSuccess = (dataUrl: string, filename: string, width: number, height: number) => {
+    artworkFailed = false;
+    artworkReady = true;
+    frameEl.dataset.artworkError = "false";
+    imgEl.dataset.artworkLoaded = "true";
+    imgEl.dataset.artworkWidth = String(width);
+    imgEl.dataset.artworkHeight = String(height);
+    imgEl.hidden = false;
+    fallbackEl.hidden = true;
+    imgEl.src = currentMode === "poster" ? dataUrl : "./art/enoden-station-diorama.jpg";
+    dlLink.classList.remove("disabled");
+    dlLink.removeAttribute("aria-disabled");
+    dlLink.removeAttribute("tabindex");
+    dlLink.href = dataUrl;
+    dlLink.download = filename;
+    dlLink.textContent = "⬇ Download Enoden Poster (.png)";
+    if (pinBtn) {
+      pinBtn.disabled = false;
+      pinBtn.textContent = "📌 Pin Poster to Scrapbook";
+    }
+  };
+
+  imgEl.addEventListener("error", () => {
+    if (!alive) return;
+    applyArtworkFailure();
+  });
+
+  dlLink.addEventListener("click", (e) => {
+    if (!artworkReady || artworkFailed || dlLink.getAttribute("aria-disabled") === "true" || !dlLink.getAttribute("href")) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  });
+
   const setViewMode = (mode: "poster" | "diorama") => {
+    currentMode = mode;
     posterTabBtn.className = `action-btn compact ${mode === "poster" ? "amber" : "soft"}`;
     dioramaTabBtn.className = `action-btn compact ${mode === "diorama" ? "amber" : "soft"}`;
     posterTabBtn.setAttribute("aria-pressed", String(mode === "poster"));
     dioramaTabBtn.setAttribute("aria-pressed", String(mode === "diorama"));
+    if (artworkFailed) {
+      imgEl.hidden = true;
+      fallbackEl.hidden = false;
+      return;
+    }
+    imgEl.hidden = false;
+    fallbackEl.hidden = true;
     imgEl.src = mode === "poster" && posterDataUrl ? posterDataUrl : "./art/enoden-station-diorama.jpg";
   };
 
@@ -135,23 +208,17 @@ export function renderEnodenShowcaseModal(
     posterDataUrl = dataUrl;
     posterCaption = meta.caption;
     posterFilename = meta.filename;
-    imgEl.dataset.artworkLoaded = String(artworkLoaded);
-    imgEl.dataset.artworkWidth = String(artworkWidth);
-    imgEl.dataset.artworkHeight = String(artworkHeight);
     if (!artworkLoaded) {
-      console.error("Enoden Station diorama artwork failed to load for commemorative train poster.");
+      imgEl.dataset.artworkWidth = String(artworkWidth);
+      imgEl.dataset.artworkHeight = String(artworkHeight);
+      applyArtworkFailure();
+      return;
     }
-    imgEl.src = dataUrl;
-    dlLink.href = dataUrl;
-    dlLink.download = meta.filename;
-    if (pinBtn) {
-      pinBtn.disabled = !artworkLoaded;
-      pinBtn.textContent = artworkLoaded ? "📌 Pin Poster to Scrapbook" : "⚠ Artwork Missing";
-    }
+    applyArtworkSuccess(dataUrl, meta.filename, artworkWidth, artworkHeight);
   });
 
   pinBtn?.addEventListener("click", async () => {
-    if (!onPinToScrapbook || !posterDataUrl) return;
+    if (!onPinToScrapbook || !posterDataUrl || !artworkReady || artworkFailed) return;
     pinBtn.disabled = true;
     pinBtn.textContent = "📌 Pinning…";
     const res = await onPinToScrapbook(posterDataUrl, posterCaption, posterFilename);

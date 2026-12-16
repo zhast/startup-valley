@@ -126,9 +126,15 @@ try {
   const page = context.pages()[0] || (await context.newPage());
 
   const errors = [];
+  let allowExpectedEnoden404 = false;
+  let enoden404InterceptCount = 0;
   page.on("pageerror", (e) => errors.push(`pageerror: ${e.message}`));
   page.on("console", (msg) => {
-    if (msg.type() === "error") errors.push(`console.error: ${msg.text()}`);
+    if (msg.type() === "error") {
+      const txt = msg.text();
+      if (allowExpectedEnoden404 && /404|Failed to load resource/i.test(txt)) return;
+      errors.push(`console.error: ${txt}`);
+    }
   });
 
   await page.goto(url, { waitUntil: "networkidle" });
@@ -437,15 +443,40 @@ try {
   if (!fanQuoteTxt || !fanQuoteTxt.includes("@")) {
     throw new Error(`Expected Launch Week Fan Review Ticker quote, got: ${fanQuoteTxt}`);
   }
-  // End release day (Day 6 -> Day 7: release-day sales already booked on Day 6), then End Day 7 -> Day 8 to book real positive Day 2 tail sales!
+  // End release day (Day 6 -> Day 7) and verify Day Ledger Escape dismiss runs required wake checks ONCE & restores focus!
+  const wakeCountBeforeEsc = await page.evaluate(() => window.__SV_DIORAMA__.hud.getPostWakeExecutions().length);
+  await page.focus("#btn-end-day");
   await page.click("#btn-end-day");
   await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
-  await page.click("#btn-ledger-wake");
-  await page.waitForTimeout(260);
+  await page.waitForTimeout(140);
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => !document.getElementById("day-ledger-modal"), { timeout: 5000 });
+  await page.waitForTimeout(320);
+  const escWakeCheck = await page.evaluate((prevLen) => {
+    const execs = window.__SV_DIORAMA__.hud.getPostWakeExecutions();
+    return {
+      ledgerStillOpen: Boolean(document.getElementById("day-ledger-modal")),
+      activeElId: document.activeElement?.id || "",
+      addedCount: execs.length - prevLen,
+      latest: execs[execs.length - 1] || null,
+      toast: document.getElementById("hud-toast")?.textContent?.trim() || "",
+    };
+  }, wakeCountBeforeEsc);
+  if (
+    escWakeCheck.ledgerStillOpen ||
+    escWakeCheck.activeElId !== "btn-end-day" ||
+    escWakeCheck.addedCount !== 1 ||
+    escWakeCheck.latest?.day !== 7 ||
+    !escWakeCheck.toast.includes("Day 7 begins")
+  ) {
+    throw new Error(`Day Ledger Escape wake check failed: ${JSON.stringify(escWakeCheck)}`);
+  }
+  console.log("DAY_LEDGER_ESCAPE_WAKE_PASS:", JSON.stringify(escWakeCheck));
   if (await page.locator("#portrait-dialogue.open").count()) {
     await page.locator(".dialogue-actions button").first().click();
     await page.waitForTimeout(180);
   }
+  // Now End Day 7 -> Day 8 to book real positive Day 2 tail sales!
   await page.click("#btn-end-day");
   await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
   await page.waitForTimeout(220);
@@ -1356,6 +1387,83 @@ try {
   }
   console.log("ENODEN_ALL_3_ENTRIES_AND_CHAINED_FOCUS_PASS:", JSON.stringify({ ...enodenCheck, dioramaPlateOk, focusAfterMapChain, focusAfterChronicleChain, focusAfterGazetteChain }));
 
+  // Intercepted 404 Enoden Artwork Failure Regression (Poster, Plate, Pin, Download + Clean Recovery)!
+  allowExpectedEnoden404 = true;
+  enoden404InterceptCount = 0;
+  await page.route("**/art/enoden-station-diorama.jpg", async (route) => {
+    enoden404InterceptCount += 1;
+    await route.fulfill({ status: 404, contentType: "text/plain", body: "Not Found" });
+  });
+  await page.focus("#btn-map");
+  await page.click("#btn-map");
+  await page.waitForSelector("#btn-map-enoden-showcase", { timeout: 5000 });
+  await page.click("#btn-map-enoden-showcase");
+  await page.waitForSelector('#enoden-artwork-frame[data-artwork-error="true"]', { timeout: 8000 });
+  const enodenFailPoster = await page.evaluate(() => {
+    const img = document.getElementById("enoden-preview-img");
+    const fb = document.getElementById("enoden-artwork-fallback");
+    const pin = document.getElementById("btn-enoden-pin");
+    const dl = document.getElementById("btn-enoden-download");
+    return {
+      imgHidden: Boolean(img?.hidden),
+      artworkLoaded: img?.dataset.artworkLoaded,
+      fallbackVisible: Boolean(fb && !fb.hidden),
+      fallbackText: fb?.textContent?.trim() || "",
+      pinDisabled: Boolean(pin?.hasAttribute("disabled")),
+      pinText: pin?.textContent?.trim() || "",
+      dlAriaDisabled: dl?.getAttribute("aria-disabled"),
+      dlHasHref: Boolean(dl?.getAttribute("href")),
+      dlHasDownload: Boolean(dl?.getAttribute("download")),
+      dlText: dl?.textContent?.trim() || "",
+    };
+  });
+  // Switch to Station Diorama Plate tab and verify consistent fallback (no broken img!)
+  await page.click("#btn-enoden-view-diorama");
+  await page.waitForTimeout(120);
+  const enodenFailPlate = await page.evaluate(() => {
+    const img = document.getElementById("enoden-preview-img");
+    const fb = document.getElementById("enoden-artwork-fallback");
+    return { imgHidden: Boolean(img?.hidden), fallbackVisible: Boolean(fb && !fb.hidden) };
+  });
+  if (
+    enoden404InterceptCount < 1 ||
+    !enodenFailPoster.imgHidden ||
+    enodenFailPoster.artworkLoaded !== "false" ||
+    !enodenFailPoster.fallbackVisible ||
+    !enodenFailPoster.fallbackText.includes("Unavailable") ||
+    !enodenFailPoster.pinDisabled ||
+    enodenFailPoster.dlAriaDisabled !== "true" ||
+    enodenFailPoster.dlHasHref ||
+    enodenFailPoster.dlHasDownload ||
+    !enodenFailPlate.imgHidden ||
+    !enodenFailPlate.fallbackVisible
+  ) {
+    throw new Error(`Enoden 404 fallback check failed: ${JSON.stringify({ enoden404InterceptCount, enodenFailPoster, enodenFailPlate })}`);
+  }
+  await page.click("#btn-enoden-done");
+  await page.waitForTimeout(160);
+  const focusAfter404Chain = await page.evaluate(() => document.activeElement?.id || "");
+  if (focusAfter404Chain !== "btn-map") {
+    throw new Error(`Expected focus restored to #btn-map after Enoden 404 close, got: "${focusAfter404Chain}"`);
+  }
+  await page.unroute("**/art/enoden-station-diorama.jpg");
+  allowExpectedEnoden404 = false;
+  // Verify normal Enoden recovery after unrouting 404!
+  await page.click("#btn-map");
+  await page.waitForSelector("#btn-map-enoden-showcase", { timeout: 5000 });
+  await page.click("#btn-map-enoden-showcase");
+  await page.waitForFunction(
+    () => {
+      const img = document.getElementById("enoden-preview-img");
+      const dl = document.getElementById("btn-enoden-download");
+      return img && !img.hidden && img.dataset.artworkLoaded === "true" && Boolean(dl?.getAttribute("href"));
+    },
+    { timeout: 8000 },
+  );
+  await page.click("#btn-enoden-done");
+  await page.waitForTimeout(160);
+  console.log("ENODEN_404_FALLBACK_AND_RECOVERY_PASS:", JSON.stringify({ intercepted: enoden404InterceptCount, focusAfter404Chain }));
+
   // =========================================================================
   // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
   // =========================================================================
@@ -1660,6 +1768,145 @@ try {
   if (persisted.studioName !== "Shonan Lantern Studio") throw new Error(`Studio name did not persist: ${persisted.studioName}`);
   if (!persisted.avatars.includes("Mina")) throw new Error("Mina did not persist across reload!");
   if (!persisted.body.includes("Kamakura Cat Bakery")) throw new Error("Shipped game did not persist across reload!");
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(160);
+
+  // =========================================================================
+  // 8b. REAL CHROMIUM TIMING REGRESSIONS:
+  //     (1) Async Chapter 5 Transition vs Mid-Build Spark Overlap (no clobber / no lost spark!)
+  //     (2) Wake via Gazette -> Visit Shrine Async Chain preserving pending Spark + Focus!
+  // =========================================================================
+  // Start real Game #2 in Projects (3-day Cozy RPG so Day 9 = 1/3d, Day 10 = 2/3d, both !ready!)
+  await page.click("#btn-studio");
+  await page.waitForSelector("#btn-start-dev", { timeout: 5000 });
+  await page.click("#btn-start-dev");
+  await page.waitForFunction(
+    () => Boolean(window.__SV_DIORAMA__.hud.getWorkerState?.()?.journey?.tycoon?.developing?.id) ||
+      Boolean(document.getElementById("active-build-pill")?.classList.contains("visible")),
+    { timeout: 8000 },
+  );
+  await page.waitForTimeout(220);
+  const dev2Id = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    return boot?.journey?.tycoon?.developing?.id || "";
+  });
+  if (!dev2Id) throw new Error("Failed to start Game #2 for async Chapter 5 & Gazette->Shrine regressions!");
+
+  // (1) Temporarily clear Chapter 5 from seenChapters so Day 8 -> Day 9 wake triggers async Chapter 5 fade + stageFestivalFinaleCast()!
+  await page.evaluate(() => {
+    const raw = localStorage.getItem("sv_kamakura_story_v1");
+    if (raw) {
+      const st = JSON.parse(raw);
+      st.seenChapters = (st.seenChapters || []).filter((c) => c !== 5);
+      localStorage.setItem("sv_kamakura_story_v1", JSON.stringify(st));
+    }
+  });
+  const execsBeforeCh5 = await page.evaluate(() => window.__SV_DIORAMA__.hud.getPostWakeExecutions().length);
+  await page.click("#btn-end-day");
+  await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+  await page.click("#btn-ledger-wake");
+  // Wait for Chapter 5's async fade + festival cast staging -> portrait dialogue open!
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 8000 });
+  await page.waitForTimeout(260);
+  const ch5OverlapCheck = await page.evaluate(({ id, prevLen }) => {
+    const execs = window.__SV_DIORAMA__.hud.getPostWakeExecutions();
+    const banner = document.getElementById("dialogue-chapter-banner")?.textContent?.trim() || "";
+    return {
+      banner,
+      scene: window.__SV_DIORAMA__.app.getScene(),
+      sparkMarkedShown: window.__SV_DIORAMA__.hud.hasShownMidBuildSpark(id),
+      addedCount: execs.length - prevLen,
+      latest: execs[execs.length - 1] || null,
+    };
+  }, { id: dev2Id, prevLen: execsBeforeCh5 });
+  if (
+    !ch5OverlapCheck.banner.includes("Chapter 5") ||
+    ch5OverlapCheck.scene !== "expo" ||
+    ch5OverlapCheck.sparkMarkedShown !== false ||
+    ch5OverlapCheck.addedCount !== 1 ||
+    ch5OverlapCheck.latest?.outcome !== "story"
+  ) {
+    throw new Error(`Async Chapter 5 vs Mid-Build Spark overlap check failed: ${JSON.stringify(ch5OverlapCheck)}`);
+  }
+  await advanceMultiSpeakerCutscene(page, 4);
+  await page.locator(".dialogue-actions button").first().click();
+  await page.waitForTimeout(220);
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("studio"));
+  await page.waitForTimeout(280);
+  console.log("ASYNC_CH5_SPARK_PROTECTION_PASS:", JSON.stringify(ch5OverlapCheck));
+
+  // (2) Day 9 -> Day 10: Wake via Gazette -> Visit Shrine async chain preserves dev2's unshown Mid-Build Spark!
+  const execsBeforeShrine = await page.evaluate(() => window.__SV_DIORAMA__.hud.getPostWakeExecutions().length);
+  await page.focus("#btn-end-day");
+  await page.click("#btn-end-day");
+  await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+  await page.click("#btn-ledger-gazette");
+  await page.waitForSelector("#morning-gazette-modal", { timeout: 5000 });
+  // Click Visit Shrine inside Gazette -> async travelToScene("shrine") -> #shrine-modal
+  await page.click('#morning-gazette-modal .btn-gazette-jump[data-action="shrine"]');
+  // Check mid-transition (100ms in): spark dialogue & Day 10 post-wake MUST NOT have fired prematurely!
+  await page.waitForTimeout(100);
+  const midTravelState = await page.evaluate((prevLen) => ({
+    dialogueOpen: Boolean(document.querySelector("#portrait-dialogue.open")),
+    addedCount: window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen,
+  }), execsBeforeShrine);
+  if (midTravelState.dialogueOpen || midTravelState.addedCount !== 0) {
+    throw new Error(`Post-wake fired prematurely during Gazette -> Shrine travel: ${JSON.stringify(midTravelState)}`);
+  }
+  await page.waitForSelector("#shrine-modal", { timeout: 8000 });
+  await page.waitForTimeout(260);
+  const duringShrineState = await page.evaluate((prevLen) => ({
+    scene: window.__SV_DIORAMA__.app.getScene(),
+    dialogueOpen: Boolean(document.querySelector("#portrait-dialogue.open")),
+    addedCount: window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen,
+  }), execsBeforeShrine);
+  if (duringShrineState.scene !== "shrine" || duringShrineState.dialogueOpen || duringShrineState.addedCount !== 0) {
+    throw new Error(`Post-wake fired prematurely while #shrine-modal was open: ${JSON.stringify(duringShrineState)}`);
+  }
+  // Close #shrine-modal -> preserved Mid-Build Spark for dev2 MUST now fire automatically ONCE!
+  await page.click("#btn-shrine-done");
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 6000 });
+  await page.waitForTimeout(240);
+  const afterShrineSpark = await page.evaluate(({ id, prevLen }) => {
+    const execs = window.__SV_DIORAMA__.hud.getPostWakeExecutions();
+    return {
+      banner: document.getElementById("dialogue-chapter-banner")?.textContent?.trim() || "",
+      sparkMarkedShown: window.__SV_DIORAMA__.hud.hasShownMidBuildSpark(id),
+      addedCount: execs.length - prevLen,
+      latest: execs[execs.length - 1] || null,
+    };
+  }, { id: dev2Id, prevLen: execsBeforeShrine });
+  if (
+    !afterShrineSpark.banner.includes("Creative Direction Spark") ||
+    !afterShrineSpark.sparkMarkedShown ||
+    afterShrineSpark.addedCount !== 1 ||
+    afterShrineSpark.latest?.outcome !== "spark"
+  ) {
+    throw new Error(`Preserved Mid-Build Spark did not fire cleanly after Gazette -> Shrine close: ${JSON.stringify(afterShrineSpark)}`);
+  }
+  await page.locator(".dialogue-actions button").first().click();
+  await page.waitForTimeout(300);
+  const finalShrineExecCount = await page.evaluate((prevLen) => window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen, execsBeforeShrine);
+  if (finalShrineExecCount !== 1) {
+    throw new Error(`Expected exact-once post-wake execution after Gazette -> Shrine, got ${finalShrineExecCount}`);
+  }
+
+  // (3) Also verify focus restoration on direct Gazette (#btn-mail) -> Visit Shrine -> Close Shrine!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("studio"));
+  await page.waitForTimeout(240);
+  await page.focus("#btn-mail");
+  await page.click("#btn-mail");
+  await page.waitForSelector('#morning-gazette-modal .btn-gazette-jump[data-action="shrine"]', { timeout: 5000 });
+  await page.click('#morning-gazette-modal .btn-gazette-jump[data-action="shrine"]');
+  await page.waitForSelector("#shrine-modal", { timeout: 8000 });
+  await page.click("#btn-shrine-done");
+  await page.waitForTimeout(180);
+  const focusAfterGazetteShrine = await page.evaluate(() => document.activeElement?.id || "");
+  if (focusAfterGazetteShrine !== "btn-mail") {
+    throw new Error(`Expected focus restored to #btn-mail after Gazette -> Shrine async chain, got: "${focusAfterGazetteShrine}"`);
+  }
+  console.log("GAZETTE_TO_SHRINE_ASYNC_CHAIN_AND_SPARK_PASS:", JSON.stringify({ ...afterShrineSpark, focusAfterGazetteShrine }));
+
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
   const pyOut = execFileSync(

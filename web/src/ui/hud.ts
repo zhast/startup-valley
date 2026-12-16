@@ -121,6 +121,8 @@ export class StudioHud {
   private lastClockSyncMinute = 480;
   private playtestedIds = new Set<string>();
   private sparkCardShownIds = new Set<string>();
+  private storyTransitionPending = false;
+  private postWakeExecutions: Array<{ day: number; outcome: "awards" | "story" | "spark" | "none" }> = [];
   private tickerState: { posts: string[]; idx: number; timer: number | null } = { posts: [], idx: 0, timer: null };
   private renamingProductId: string | null = null;
   private studioName = getSavedStudioName() || "Kamakura Lantern Works";
@@ -273,8 +275,8 @@ export class StudioHud {
     this.root.querySelector("#btn-tour-stop")!.addEventListener("click", () => this.stopStudioTour());
 
     bindHudKeyboardShortcuts({
-      isModalOpen: () => this.modals.isOpen(),
-      isDialogueOpen: () => this.dialogue.isOpen(),
+      isModalOpen: () => this.modals.isBusy(),
+      isDialogueOpen: () => this.dialogue.isOpen() || this.storyTransitionPending,
       isCrtOpen: () => this.crt.isOpen(),
       isPhotoMode: () => this.photoMode,
       isDrawerOpen: () => this.drawerOpen,
@@ -297,12 +299,10 @@ export class StudioHud {
       closeTopmost: () => {
         if (this.tourIndex >= 0) this.stopStudioTour();
         else if (this.crt.isOpen()) this.crt.close();
+        else if (this.modals.isOpen()) this.modals.close();
+        else if (this.dialogue.isOpen()) this.dialogue.close();
         else if (this.photoMode) this.togglePhotoMode(false);
         else if (this.drawerOpen) this.toggleDrawer(false);
-        else {
-          this.modals.close();
-          this.dialogue.close();
-        }
       },
     });
   }
@@ -462,7 +462,7 @@ export class StudioHud {
     });
   }
 
-  async syncFromBootstrap(boot: any, resetDayClock = false): Promise<void> {
+  async syncFromBootstrap(boot: any, resetDayClock = false, skipStoryAutoTrigger = false): Promise<void> {
     this.state = boot;
     const journey = boot?.journey ?? {};
     const tycoon = journey?.tycoon ?? {};
@@ -562,7 +562,7 @@ export class StudioHud {
         this.toast(`Welcome to ${this.studioName}! Opening the shoji doors…`);
         window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
       });
-    } else if (!this.modals.isOpen() && !this.dialogue.isOpen()) {
+    } else if (!skipStoryAutoTrigger && !this.modals.isBusy() && !this.dialogue.isOpen() && !this.storyTransitionPending) {
       this.maybeTriggerStoryChapter();
     }
   }
@@ -582,10 +582,15 @@ export class StudioHud {
     };
   }
 
-  maybeTriggerStoryChapter(): void {
-    if (!this.state || this.modals.isOpen() || this.dialogue.isOpen()) return;
+  maybeTriggerStoryChapter(): boolean {
+    if (!this.state || this.modals.isBusy() || this.dialogue.isOpen() || this.storyTransitionPending) return false;
     const nextCh = evaluatePendingChapter(this.getStoryRuntimeContext(), loadStoryState());
-    if (nextCh !== null) void this.playChapterCutscene(nextCh, false);
+    if (nextCh === null) return false;
+    this.storyTransitionPending = true;
+    void this.playChapterCutscene(nextCh, false).finally(() => {
+      this.storyTransitionPending = false;
+    });
+    return true;
   }
 
   private refreshMorningMail(day: number, tycoon: any, weather: WeatherKind): void {
@@ -662,7 +667,12 @@ export class StudioHud {
         if (action === "matcha") this.openMatchaRitual();
         else if (action === "gift") this.openGameShop();
         else if (action === "shrine") {
-          void this.travelToScene("shrine").then(() => this.openShrineModal());
+          const releaseChain = this.modals.beginAsyncChain();
+          void this.travelToScene("shrine")
+            .then(() => {
+              this.openShrineModal();
+            })
+            .finally(() => releaseChain());
         } else if (action === "field_notes") this.openWorldMap();
         else if (action === "seasonal") this.openDrawer("story");
       },
@@ -725,6 +735,18 @@ export class StudioHud {
     return this.studioName;
   }
 
+  getPostWakeExecutions(): Array<{ day: number; outcome: "awards" | "story" | "spark" | "none" }> {
+    return [...this.postWakeExecutions];
+  }
+
+  hasShownMidBuildSpark(productId: string): boolean {
+    return this.sparkCardShownIds.has(productId);
+  }
+
+  isStoryTransitionPending(): boolean {
+    return this.storyTransitionPending;
+  }
+
   private getDialogueFlowHost(): DialogueFlowHost {
     return {
       state: this.state,
@@ -736,7 +758,11 @@ export class StudioHud {
       toastEl: this.toastEl,
       sceneFadeEl: this.sceneFadeEl,
       sparkCardShownIds: this.sparkCardShownIds,
-      isAnyModalOpen: () => this.modals.isOpen() || this.crt.isOpen(),
+      isAnyModalOpen: () => this.modals.isBusy() || this.crt.isOpen(),
+      isStoryTransitionPending: () => this.storyTransitionPending,
+      onStoryTransitionState: (pending) => {
+        this.storyTransitionPending = pending;
+      },
       toggleDrawer: (open) => this.toggleDrawer(open),
       openDrawer: (tab) => this.openDrawer(tab),
       openGameShop: () => this.openGameShop(),
@@ -1313,15 +1339,18 @@ export class StudioHud {
       worker: this.worker,
       modals: this.modals,
       weatherForDay,
-      isAnyModalOpen: () => this.modals.isOpen() || this.crt.isOpen(),
-      isDialogueOpen: () => this.dialogue.isOpen(),
+      isAnyModalOpen: () => this.modals.isBusy() || this.crt.isOpen(),
+      isDialogueOpen: () => this.dialogue.isOpen() || this.storyTransitionPending,
       toggleDrawer: (open) => this.toggleDrawer(open),
-      syncFromBootstrap: (boot, reset) => this.syncFromBootstrap(boot, reset),
+      syncFromBootstrap: (boot, reset, skipStory) => this.syncFromBootstrap(boot, reset, skipStory),
       maybeTriggerStoryChapter: () => this.maybeTriggerStoryChapter(),
       checkCareerMilestones: (show) => this.checkCareerMilestones(show),
       openAwardsCeremony: (p, m) => this.openAwardsCeremony(p, m),
       openMidBuildSparkCard: (force) => this.openMidBuildSparkCard(force),
       openMorningGazette: () => this.openMorningGazette(),
+      onPostWakeExecuted: (info) => {
+        this.postWakeExecutions.push(info);
+      },
       toast: (msg) => this.toast(msg),
     };
   }

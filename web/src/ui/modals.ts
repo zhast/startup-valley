@@ -53,8 +53,11 @@ export class StudioModals {
   private readonly audio: StudioAudio;
   private timers: number[] = [];
   private cleanups: Array<() => void> = [];
+  private onDismissCallbacks: Array<() => void> = [];
   private eqRafId: number | null = null;
   private lastFocused: HTMLElement | null = null;
+  private asyncChainFocus: HTMLElement | null = null;
+  private pendingAsyncChains = 0;
   private isChaining = false;
   private afterAllClosed: Array<() => void> = [];
   private onPauseChange: (paused: boolean) => void;
@@ -73,11 +76,18 @@ export class StudioModals {
       audio: this.audio,
       isOpen: () => this.isOpen(),
       beginOpen: () => {
-        const preservedFocus = this.isOpen() ? this.lastFocused : null;
+        const preservedFocus = this.isOpen()
+          ? this.lastFocused
+          : this.pendingAsyncChains > 0
+          ? this.asyncChainFocus
+          : null;
         this.isChaining = true;
         this.close();
         this.isChaining = false;
-        if (preservedFocus && preservedFocus.isConnected) this.lastFocused = preservedFocus;
+        if (preservedFocus && preservedFocus.isConnected) {
+          this.lastFocused = preservedFocus;
+        }
+        this.asyncChainFocus = null;
         this.onPauseChange(true);
       },
       present: (label) => this.presentModal(label),
@@ -93,6 +103,8 @@ export class StudioModals {
         }
       },
       registerCleanup: (fn) => this.cleanups.push(fn),
+      registerOnDismiss: (fn) => this.onDismissCallbacks.push(fn),
+      beginAsyncChain: () => this.beginAsyncChain(),
       close: () => this.close(),
     };
   }
@@ -101,13 +113,63 @@ export class StudioModals {
     return this.overlay.classList.contains("open");
   }
 
-  /** Runs `fn` once the modal overlay truly returns to the closed world state (never firing mid-chain). */
+  /** True when a modal is currently visible OR an async modal transition (e.g. Gazette -> Shrine) is in flight. */
+  isBusy(): boolean {
+    return this.isOpen() || this.pendingAsyncChains > 0;
+  }
+
+  /**
+   * Holds focus restoration and `afterAllClosed` callbacks across an asynchronous
+   * modal-to-modal transition (such as Gazette -> travelToScene("shrine") -> Shrine modal).
+   * Returns an idempotent release handle to call in `.finally(...)`.
+   */
+  beginAsyncChain(): () => void {
+    const savedFocus = this.lastFocused ?? this.asyncChainFocus;
+    if (savedFocus && savedFocus.isConnected) {
+      this.asyncChainFocus = savedFocus;
+    }
+    this.pendingAsyncChains += 1;
+    if (this.isOpen()) {
+      this.isChaining = true;
+      this.close();
+      this.isChaining = false;
+    }
+    let released = false;
+    return () => {
+      if (released) return;
+      released = true;
+      this.pendingAsyncChains = Math.max(0, this.pendingAsyncChains - 1);
+      if (this.pendingAsyncChains === 0 && !this.isOpen()) {
+        const restore = this.asyncChainFocus;
+        this.asyncChainFocus = null;
+        if (restore && restore.isConnected) {
+          restore.focus({ preventScroll: true });
+        }
+        this.onPauseChange(false);
+        this.drainAfterAllClosed();
+      }
+    };
+  }
+
+  /** Runs `fn` once the modal overlay (and any async modal chain) truly returns to the closed world state. */
   scheduleAfterAllClosed(fn: () => void): void {
-    if (!this.isOpen()) {
+    if (!this.isOpen() && this.pendingAsyncChains === 0) {
       fn();
       return;
     }
     this.afterAllClosed.push(fn);
+  }
+
+  private drainAfterAllClosed(): void {
+    if (this.isOpen() || this.pendingAsyncChains > 0 || this.afterAllClosed.length === 0) return;
+    const callbacks = this.afterAllClosed.splice(0, this.afterAllClosed.length);
+    for (const cb of callbacks) {
+      try {
+        cb();
+      } catch {
+        /* ignore */
+      }
+    }
   }
 
   private applyDialogAttrs(explicitLabel?: string): HTMLElement | null {
@@ -145,24 +207,30 @@ export class StudioModals {
       window.cancelAnimationFrame(this.eqRafId);
       this.eqRafId = null;
     }
+    const dismissCbs = this.onDismissCallbacks.splice(0, this.onDismissCallbacks.length);
     const wasOpen = this.overlay.classList.contains("open");
     this.overlay.classList.remove("open");
     this.overlay.innerHTML = "";
     const restore = this.lastFocused;
     this.lastFocused = null;
     if (!this.isChaining) {
-      if (wasOpen && restore && restore.isConnected) {
-        restore.focus({ preventScroll: true });
-      }
-      this.onPauseChange(false);
-      if (wasOpen && this.afterAllClosed.length > 0) {
-        const callbacks = this.afterAllClosed.splice(0, this.afterAllClosed.length);
-        for (const cb of callbacks) {
+      if (wasOpen && dismissCbs.length > 0) {
+        for (const cb of dismissCbs) {
           try {
             cb();
           } catch {
             /* ignore */
           }
+        }
+      }
+      if (!this.isOpen() && this.pendingAsyncChains === 0) {
+        this.asyncChainFocus = null;
+        if (wasOpen && restore && restore.isConnected) {
+          restore.focus({ preventScroll: true });
+        }
+        this.onPauseChange(false);
+        if (wasOpen) {
+          this.drainAfterAllClosed();
         }
       }
     }

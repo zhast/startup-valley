@@ -99,6 +99,12 @@ const hudActionsUrl = compileModule("ui/hudActions.ts", "hudActions.mjs", {
   "./japaneseTheme": "./japaneseTheme.mjs",
   "./storyEngine": "./storyEngine.mjs",
 });
+const tabContextUrl = compileModule("ui/tabs/tabContext.ts", "tabContext.mjs");
+const dialogueFlowsUrl = compileModule("ui/dialogueFlows.ts", "dialogueFlows.mjs", {
+  "./japaneseTheme": "./japaneseTheme.mjs",
+  "./storyEngine": "./storyEngine.mjs",
+  "./tabs/tabContext": "./tabContext.mjs",
+});
 
 const isoNav = await import(isoNavUrl);
 const audioMod = await import(audioUrl);
@@ -111,6 +117,7 @@ const sceneDirector = await import(sceneDirectorUrl);
 const postcardMod = await import(postcardUrl);
 const scrapbookMod = await import(scrapbookUrl);
 const hudActionsMod = await import(hudActionsUrl);
+const dialogueFlowsMod = await import(dialogueFlowsUrl);
 
 // ============================================================================
 // 1. isoNav.ts — Polygon Containment, Clamping & Doorway-Safe Pathfinding
@@ -1523,6 +1530,7 @@ function createWakeTestHarness(opts = {}) {
     maybeTriggerStoryChapter() {
       calls.push({ op: "story" });
       if (opts.storyOpensDialogue) dialogueOpen = true;
+      return Boolean(opts.storyTriggered ?? opts.storyOpensDialogue);
     },
     openMidBuildSparkCard(force) {
       calls.push({ op: "spark", force });
@@ -1669,4 +1677,176 @@ test("postWake: Story chapter cutscene opening suppresses mid-build spark overla
   assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
   assert.equal(h.calls.filter((c) => c.op === "story").length, 1);
   assert.equal(h.calls.filter((c) => c.op === "spark").length, 0);
+});
+
+test("postWake: async Chapter 5 / off-scene story transition suppresses mid-build spark even before dialogue opens", () => {
+  // Dialogue stays false synchronously while async fade/travel runs, yet storyTriggered = true!
+  const h = createWakeTestHarness({ storyTriggered: true, storyOpensDialogue: false });
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 9,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 0,
+    liveLaunchTitle: null,
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [] }),
+  });
+
+  wake.wakeNormal();
+  h.flushDeferred();
+
+  assert.equal(wake.hasRunPostWakeChecks(), true);
+  assert.equal(h.calls.filter((c) => c.op === "story").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 0);
+});
+
+test("dialogueFlows: openMidBuildSparkFlow refuses to open or mark sparkCardShownIds during async story transition", () => {
+  const sparkCardShownIds = new Set();
+  let openedDialogue = false;
+  const flowHost = {
+    state: {
+      employees: [{ id: "mira" }],
+      journey: {
+        company: { cashCents: 50000 },
+        tycoon: {
+          developing: { id: "dev-ch5", topicId: "cooking", typeId: "course", devDays: 1, ready: false },
+        },
+      },
+    },
+    sparkCardShownIds,
+    isAnyModalOpen: () => false,
+    isStoryTransitionPending: () => true,
+    dialogue: {
+      isOpen: () => false,
+      open: () => {
+        openedDialogue = true;
+      },
+    },
+    toast: () => {},
+  };
+
+  const opened = dialogueFlowsMod.openMidBuildSparkFlow(flowHost, false);
+  assert.equal(opened, false);
+  assert.equal(openedDialogue, false);
+  assert.equal(sparkCardShownIds.has("dev-ch5"), false, "Must NOT mark spark shown when blocked by async story transition");
+});
+
+test("postWake: Gazette -> Visit Shrine async modal chain preserves pending Year-End Awards until Shrine closes", () => {
+  const h = createWakeTestHarness({
+    startModalOpen: true,
+    calendar: { year: 2, nextEvent: { id: "festival" } },
+  });
+  // Simulate beginAsyncChain holding modal busy across Gazette close -> async travel -> Shrine open -> Shrine close
+  let asyncChainActive = false;
+  const origIsAnyModalOpen = h.host.isAnyModalOpen;
+  h.host.isAnyModalOpen = () => origIsAnyModalOpen() || asyncChainActive;
+  const origSchedule = h.host.modals.scheduleAfterAllClosed;
+  const heldAfterClose = [];
+  h.host.modals.scheduleAfterAllClosed = (fn) => {
+    if (!h.host.isAnyModalOpen()) fn();
+    else heldAfterClose.push(fn);
+  };
+  const drainIfFree = () => {
+    if (!h.host.isAnyModalOpen()) {
+      for (const fn of heldAfterClose.splice(0, heldAfterClose.length)) fn();
+    }
+  };
+
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 29,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 0,
+    liveLaunchTitle: null,
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [1] }),
+  });
+
+  wake.wakeAndReadGazette();
+  // User clicks Visit Shrine -> Gazette closes visually while asyncChainActive holds travel!
+  asyncChainActive = true;
+  h.setModalOpen(false);
+  drainIfFree();
+  h.flushDeferred();
+  assert.equal(h.calls.filter((c) => c.op === "awards").length, 0, "Must NOT fire during async Shrine travel");
+
+  // Travel finishes, Shrine modal opens, async chain releases
+  h.setModalOpen(true);
+  asyncChainActive = false;
+  drainIfFree();
+  h.flushDeferred();
+  assert.equal(h.calls.filter((c) => c.op === "awards").length, 0, "Must NOT fire while Shrine modal is open");
+
+  // User closes Shrine modal -> pending Year-End Awards now fires cleanly once!
+  h.setModalOpen(false);
+  drainIfFree();
+  h.flushDeferred();
+  assert.equal(h.calls.filter((c) => c.op === "awards").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
+  // Extra close must never duplicate
+  drainIfFree();
+  h.flushDeferred();
+  assert.equal(h.calls.filter((c) => c.op === "awards").length, 1);
+  void origSchedule;
+});
+
+test("postWake: modal opening during 220ms wake delay re-queues pending mid-build spark without dropping it", () => {
+  const h = createWakeTestHarness({ startModalOpen: false });
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 6,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 0,
+    liveLaunchTitle: null,
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [] }),
+  });
+
+  wake.wakeNormal();
+  // Suppose a modal opens before the 220ms post-wake timer fires
+  h.setModalOpen(true);
+  h.flushDeferred();
+  assert.equal(wake.hasRunPostWakeChecks(), false, "Must re-queue instead of marking executed while modal is open");
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 0);
+
+  // Closing that modal re-schedules and executes the pending post-wake checks exactly once!
+  h.closeAllModals();
+  h.flushDeferred();
+  assert.equal(wake.hasRunPostWakeChecks(), true);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 1);
+});
+
+test("postWake: Day Ledger Escape dismiss runs required wake checks once and never duplicates", () => {
+  const h = createWakeTestHarness({ startModalOpen: false });
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 7,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 25000,
+    liveLaunchTitle: "Kamakura Cat Bakery",
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [] }),
+  });
+
+  // Simulate Day Ledger Escape dismiss invoking onDismiss -> wakeNormal()
+  let wakeHandled = false;
+  const onDismiss = () => {
+    if (wakeHandled) return;
+    wakeHandled = true;
+    wake.wakeNormal();
+  };
+  onDismiss();
+  // Even if triggered again, both wakeHandled and orchestrator idempotency guarantee exact-once!
+  onDismiss();
+  wake.wakeNormal();
+  h.flushDeferred();
+
+  assert.equal(wake.hasRunPostWakeChecks(), true);
+  assert.equal(h.calls.filter((c) => c.op === "salesBurst").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 1);
 });

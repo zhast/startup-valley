@@ -254,12 +254,22 @@ export function renderDayLedger(
   if (cashDelta > 0) host.audio.playCoin();
   else host.audio.playUiClick();
 
+  let wakeHandled = false;
+  host.registerOnDismiss(() => {
+    // Pressing Escape or otherwise dismissing the Day Ledger must still complete the required normal wake path!
+    if (wakeHandled) return;
+    wakeHandled = true;
+    onWakeUp?.();
+  });
+
   host.overlay.querySelector("#btn-ledger-wake")!.addEventListener("click", () => {
+    wakeHandled = true;
     host.audio.playUiClick();
     host.close();
     onWakeUp?.();
   });
   host.overlay.querySelector("#btn-ledger-gazette")?.addEventListener("click", () => {
+    wakeHandled = true;
     host.audio.playUiClick();
     // Chain directly into Morning Gazette so focus & after-close hooks stay intact without flickering pause
     onWakeAndReadGazette?.();

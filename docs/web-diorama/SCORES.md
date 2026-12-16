@@ -9,9 +9,9 @@ Verified on live PixiJS 8 `tier1-seaside-studio` (`uSeason: 0..3`) with identica
 | Season | Foliage Shift vs Spring | Water Shift vs Spring | Static Wall Box | Result |
 |---|---:|---:|---:|---|
 | **Spring 🌸** (Sakura Crowns & Jade Surf) | `0.00` (baseline) | `0.00` (baseline) | **0 px** | **PASS** |
-| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.74** | **23.09** | **0 px** | **PASS** |
-| **Fall 🍁** (Persimmon & Crimson Maples) | **54.57** | **21.31** | **0 px** | **PASS** |
-| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **22.98** | **25.41** | **0 px** | **PASS** |
+| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.14** | **23.05** | **0 px** | **PASS** |
+| **Fall 🍁** (Persimmon & Crimson Maples) | **54.77** | **21.12** | **0 px** | **PASS** |
+| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **23.22** | **26.19** | **0 px** | **PASS** |
 
 ## 2. Animated Motion Diff Proof (`docs/web-diorama/MOTION_DIFF_PROOF.png`)
 
@@ -19,11 +19,11 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
 
 | Scene | Foliage / Cloth (`R`) | Ocean / Koi Pond (`G`) | Boats / Lanterns (`B`) | Koi Pond Pixels | Static Wall / Roof Box | Result |
 |---|---:|---:|---:|---:|---:|---|
-| `tier1-seaside-studio` | 11,109 px | 7,084 px | **1,154 px** (boat) | — | **0 px** | **PASS** |
-| `tier2-studio-loft` | 5,859 px | 7,218 px | **1,504 px** (boat+lanterns) | — | **0 px** | **PASS** |
-| `kamakura-town` | 8,436 px | 6,641 px | **1,972 px** (boat+lantern) | — | **0 px** | **PASS** |
-| `kamakura-shrine` | 11,937 px | 10,253 px | 0 px | **1,638 px** | **0 px** | **PASS** |
-| `enoshima-expo` | 5,451 px | 9,395 px | **3,962 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
+| `tier1-seaside-studio` | 12,151 px | 7,501 px | **1,878 px** (boat) | — | **0 px** | **PASS** |
+| `tier2-studio-loft` | 7,405 px | 6,933 px | **1,609 px** (boat+lanterns) | — | **0 px** | **PASS** |
+| `kamakura-town` | 8,206 px | 6,762 px | **1,918 px** (boat+lantern) | — | **0 px** | **PASS** |
+| `kamakura-shrine` | 10,758 px | 10,142 px | 0 px | **1,680 px** | **0 px** | **PASS** |
+| `enoshima-expo` | 4,821 px | 9,145 px | **3,775 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
 
 ## 3. 12-Tile Showcase Verification (`docs/web-diorama/CONTACT_SHEET.png` — Round 2 Final, All 9.9–10.0/10)
 
@@ -51,5 +51,5 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
   - Tightened `.card.pitch-card` spacing and condensed the stat pill label (`Des 5 · Code 4 · Hype 3`), bringing `#btn-start-dev` cleanly to **`bottom: 663px`** (`57px` headroom above `720px`) with all 3 readiness pills on a single crisp row.
   - Re-anchored Launch-Day Celebration Bunting cleanly along the exact 2:1 isometric open shoji doorway lintel (`Tier 1: [324, 134] → [412, 178]`, `Tier 2: [296, 152] → [368, 188]`) with 7 crisp pixel pennants and **`StaticBox: 0px`**.
   - Stripped outer quotes on the Enoden showcase plaque and centered `.enoden-frame` with `width: fit-content; margin: 0 auto;` — eliminating double quotes and empty side margins completely.
-  - **Preflight Hardening Pass**: Fixed `Wake Up & Read Gazette 📰` post-wake parity via `createPostWakeOrchestrator` + `StudioModals.scheduleAfterAllClosed`, verified authoritative `developing.focus.id === "design"`, real positive Day-2 daily sales celebration (`+$637`, `salesBurst.count = 1`), Enoden `960×540` artwork load & `"Station Diorama Plate"` toggle across all 3 entry points (Map, Chronicle, Gazette) with verified chained-modal focus restoration (`#btn-map`, `#btn-story-journal`, `#btn-mail`), multi-key shortcut suppression (`1`, `g`, `m`, `p`, `Space`), and `390×844` mobile above-the-fold CTA (`bottom: 801 <= 844`).
-  - Final local verification suite on `main`: **0 console/page errors**, `web` **76/76 PASS** (65 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + Enoden Poster + Scrapbook + Wardrobe/Crest (`v4`) reload persistence!
+  - **Preflight Hardening Pass (Rounds A & B)**: Fixed `Wake Up & Read Gazette 📰` post-wake parity via `createPostWakeOrchestrator` + `StudioModals.scheduleAfterAllClosed`, prevented `syncFromBootstrap` from racing story cutscenes against Day Ledger / Review Ceremony modals (`skipStoryAutoTrigger`), guarded async Chapter 5 / off-scene story transitions (`storyTransitionPending`) so mid-build sparks are never overwritten or falsely marked shown, added `StudioModals.beginAsyncChain()` so `Gazette → Visit Shrine` preserves pending post-wake awards/sparks and focus across async scene travel, wired Day Ledger `Escape` dismiss (`registerOnDismiss`) to run exact-once wake checks, and added consistent Enoden 404 fallback across Poster, Station Diorama Plate, Pin, and Download (all verified live in Chromium DOM with intercepted 404 + real timing!).
+  - Final local verification suite on `main`: **0 unexpected console/page errors**, `web` **81/81 PASS** (70 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + Enoden Poster + Scrapbook + Wardrobe/Crest (`v4`) reload persistence!

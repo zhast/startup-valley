@@ -99,8 +99,9 @@ export function renderMorningGazette(
     btn.addEventListener("click", () => {
       const action = btn.dataset.action as GazetteActionId;
       host.audio.playUiClick();
-      // Modal-chaining targets (matcha, gift, field_notes) chain directly via beginOpen() preserving trigger focus!
-      if (action === "shrine" || action === "seasonal") {
+      // Modal-chaining targets (matcha, gift, field_notes, shrine) chain via beginOpen() / beginAsyncChain()
+      // so trigger focus and deferred post-wake hooks stay intact across transitions!
+      if (action === "seasonal") {
         host.close();
       }
       onJumpAction(action);

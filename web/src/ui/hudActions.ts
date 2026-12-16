@@ -16,12 +16,13 @@ export interface HudLifecycleHost {
   isAnyModalOpen: () => boolean;
   isDialogueOpen: () => boolean;
   toggleDrawer: (open: boolean) => void;
-  syncFromBootstrap: (boot: any, resetDayClock?: boolean) => Promise<void>;
-  maybeTriggerStoryChapter: () => void;
+  syncFromBootstrap: (boot: any, resetDayClock?: boolean, skipStoryAutoTrigger?: boolean) => Promise<void>;
+  maybeTriggerStoryChapter: () => boolean;
   checkCareerMilestones: (showToast?: boolean) => number;
   openAwardsCeremony: (product?: any, markYearSeen?: boolean) => boolean;
   openMidBuildSparkCard: (force?: boolean) => boolean;
   openMorningGazette: () => void;
+  onPostWakeExecuted?: (info: { day: number; outcome: "awards" | "story" | "spark" | "none" }) => void;
   toast: (msg: string) => void;
 }
 
@@ -30,7 +31,7 @@ export async function executeEarlyAccess(host: HudLifecycleHost, productId: stri
   try {
     await host.worker.earlyAccess();
     const boot = await host.worker.bootstrap();
-    await host.syncFromBootstrap(boot);
+    await host.syncFromBootstrap(boot, false, true);
     host.app.burstShipCelebration();
     host.toggleDrawer(false);
     const shipped =
@@ -61,7 +62,7 @@ export async function executeRelease(host: HudLifecycleHost, productId: string):
   try {
     await host.worker.releaseProject(productId);
     const boot = await host.worker.bootstrap();
-    await host.syncFromBootstrap(boot);
+    await host.syncFromBootstrap(boot, false, true);
     host.app.burstShipCelebration();
     host.toggleDrawer(false);
     const shipped =
@@ -104,9 +105,10 @@ export interface PostWakeOrchestratorInput {
     isDialogueOpen: () => boolean;
     checkCareerMilestones: (showToast?: boolean) => number;
     openAwardsCeremony: (product?: any, markYearSeen?: boolean) => boolean;
-    maybeTriggerStoryChapter: () => void;
+    maybeTriggerStoryChapter: () => boolean | void;
     openMidBuildSparkCard: (force?: boolean) => boolean;
     openMorningGazette: () => void;
+    onPostWakeExecuted?: (info: { day: number; outcome: "awards" | "story" | "spark" | "none" }) => void;
     toast: (msg: string) => void;
   };
   schedule?: (fn: () => void, delayMs: number) => void;
@@ -143,6 +145,14 @@ export function createPostWakeOrchestrator(input: PostWakeOrchestratorInput): {
 
   const executePostWakeChecksOnce = () => {
     if (postWakeExecuted) return;
+    // If another modal or async transition opened during the brief wake delay, re-queue instead of dropping checks!
+    if (host.isAnyModalOpen() || host.isDialogueOpen()) {
+      postWakeScheduled = false;
+      host.modals.scheduleAfterAllClosed(() => {
+        schedulePostWakeOnce();
+      });
+      return;
+    }
     postWakeExecuted = true;
     host.checkCareerMilestones(true);
     const curStory = readStory();
@@ -152,17 +162,24 @@ export function createPostWakeOrchestrator(input: PostWakeOrchestratorInput): {
       (nextDay % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
       (tycoon?.history ?? []).length > 0 &&
       !curStory.annualAwardYearsSeen.includes(curYear);
-    if (isYearEndAwards && !host.isAnyModalOpen() && !host.isDialogueOpen()) {
+    if (isYearEndAwards) {
       host.openAwardsCeremony(undefined, true);
+      host.onPostWakeExecuted?.({ day: nextDay, outcome: "awards" });
       return;
     }
-    host.maybeTriggerStoryChapter();
+    const storyTriggered = Boolean(host.maybeTriggerStoryChapter());
+    if (storyTriggered) {
+      host.onPostWakeExecuted?.({ day: nextDay, outcome: "story" });
+      return;
+    }
+    let sparkOpened = false;
     if (!host.isAnyModalOpen() && !host.isDialogueOpen()) {
       const activeDev = host.state?.journey?.tycoon?.developing;
       if (activeDev && !activeDev.ready && Number(activeDev.devDays ?? 0) >= 1) {
-        host.openMidBuildSparkCard(false);
+        sparkOpened = Boolean(host.openMidBuildSparkCard(false));
       }
     }
+    host.onPostWakeExecuted?.({ day: nextDay, outcome: sparkOpened ? "spark" : "none" });
   };
 
   const schedulePostWakeOnce = () => {
@@ -199,7 +216,7 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
 
     await host.worker.endDay(prevDay);
     const boot = await host.worker.bootstrap();
-    await host.syncFromBootstrap(boot, true);
+    await host.syncFromBootstrap(boot, true, true);
 
     const tycoon = boot?.journey?.tycoon ?? {};
     const company = boot?.journey?.company ?? {};

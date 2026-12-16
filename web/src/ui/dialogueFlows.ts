@@ -41,6 +41,8 @@ export interface DialogueFlowHost {
   sceneFadeEl: HTMLElement;
   sparkCardShownIds: Set<string>;
   isAnyModalOpen: () => boolean;
+  isStoryTransitionPending?: () => boolean;
+  onStoryTransitionState?: (pending: boolean) => void;
   toggleDrawer: (open: boolean) => void;
   openDrawer: (tab: "projects" | "team" | "upgrades" | "story") => void;
   openGameShop: () => void;
@@ -62,102 +64,107 @@ export async function playChapterCutsceneFlow(
   isReplay = false,
 ): Promise<void> {
   if (!host.state) return;
+  host.onStoryTransitionState?.(true);
   host.toggleDrawer(false);
-  const ctx = host.getStoryRuntimeContext();
-  const storyState = loadStoryState();
-  const scene = buildChapterScene(chapter, ctx, storyState.storyFlags);
+  try {
+    const ctx = host.getStoryRuntimeContext();
+    const storyState = loadStoryState();
+    const scene = buildChapterScene(chapter, ctx, storyState.storyFlags);
 
-  if (chapter === 5) {
-    host.sceneFadeEl.classList.add("active");
-    await new Promise((r) => window.setTimeout(r, 180));
-    await host.app.stageFestivalFinaleCast();
-    host.sceneFadeEl.classList.remove("active");
-    host.refreshChrome();
-  } else if (scene.stageScene && host.app.getScene() !== scene.stageScene) {
-    await host.travelToScene(scene.stageScene);
-  } else if (chapter === 3) {
-    host.app.setMood("dusk", true);
-    host.refreshChrome();
-  }
+    if (chapter === 5) {
+      host.sceneFadeEl.classList.add("active");
+      await new Promise((r) => window.setTimeout(r, 180));
+      await host.app.stageFestivalFinaleCast();
+      host.sceneFadeEl.classList.remove("active");
+      host.refreshChrome();
+    } else if (scene.stageScene && host.app.getScene() !== scene.stageScene) {
+      await host.travelToScene(scene.stageScene);
+    } else if (chapter === 3) {
+      host.app.setMood("dusk", true);
+      host.refreshChrome();
+    }
 
-  const onBeat = (beat: CutsceneBeat) => {
-    if (beat.emote) host.app.spawnEmoteAt(beat.speakerId, beat.emote);
-  };
+    const onBeat = (beat: CutsceneBeat) => {
+      if (beat.emote) host.app.spawnEmoteAt(beat.speakerId, beat.emote);
+    };
 
-  const actions = scene.choices
-    ? scene.choices.map((choice) => ({
-        label: choice.label,
-        variant: choice.variant ?? ("amber" as const),
-        onClick: () => {
-          recordStoryFlag(choice.flagKey, choice.flagValue, choice.label, choice.journalSummary, ctx.day);
-          markChapterSeen(chapter, Boolean(scene.unlocksKeepsake));
-          host.checkCareerMilestones(false);
-          host.app.audio.playCoin();
-          host.refreshChrome();
-          host.refreshMorningMail();
-          host.dialogue.open({
-            charId: choice.followUpBeats[0]?.speakerId ?? "founder",
-            text: choice.followUpBeats[0]?.text ?? "",
-            richBeats: choice.followUpBeats,
-            chapterBanner: scene.title,
-            hearts: 0,
-            getHearts: (id) => getFriendship(id).hearts,
-            onBeatStart: onBeat,
-            actions: [
-              {
-                label: isReplay ? "Close Replay" : "Onward! ▸",
-                variant: "primary",
-                onClick: () => {
-                  host.dialogue.close();
-                  host.toast(choice.toast);
-                  host.refreshChrome();
-                },
-              },
-            ],
-          });
-        },
-      }))
-    : [
-        {
-          label:
-            chapter === 1
-              ? "Open the Shoji! ☀"
-              : chapter === 3
-              ? "Dream of the Ocean Loft ✨"
-              : chapter === 5
-              ? "Keep Year 1 Scrapbook 📖"
-              : (chapter as number) === 7
-              ? "Unlock Pier Game Jam! 🕹"
-              : "Continue ▸",
-          variant: "primary" as const,
+    const actions = scene.choices
+      ? scene.choices.map((choice) => ({
+          label: choice.label,
+          variant: choice.variant ?? ("amber" as const),
           onClick: () => {
+            recordStoryFlag(choice.flagKey, choice.flagValue, choice.label, choice.journalSummary, ctx.day);
             markChapterSeen(chapter, Boolean(scene.unlocksKeepsake));
             host.checkCareerMilestones(false);
-            host.dialogue.close();
-            if (scene.unlocksKeepsake) {
-              host.app.audio.playBubble("ship");
-              host.app.burstFestivalCelebration();
-              host.toast(`🏆 Unlocked ${scene.unlocksKeepsake}! Endless play continues!`);
-            } else if (!isReplay) {
-              host.toast(`📖 ${scene.title} recorded in your Kamakura Studio Chronicle!`);
-            }
+            host.app.audio.playCoin();
             host.refreshChrome();
+            host.refreshMorningMail();
+            host.dialogue.open({
+              charId: choice.followUpBeats[0]?.speakerId ?? "founder",
+              text: choice.followUpBeats[0]?.text ?? "",
+              richBeats: choice.followUpBeats,
+              chapterBanner: scene.title,
+              hearts: 0,
+              getHearts: (id) => getFriendship(id).hearts,
+              onBeatStart: onBeat,
+              actions: [
+                {
+                  label: isReplay ? "Close Replay" : "Onward! ▸",
+                  variant: "primary",
+                  onClick: () => {
+                    host.dialogue.close();
+                    host.toast(choice.toast);
+                    host.refreshChrome();
+                  },
+                },
+              ],
+            });
           },
-        },
-      ];
+        }))
+      : [
+          {
+            label:
+              chapter === 1
+                ? "Open the Shoji! ☀"
+                : chapter === 3
+                ? "Dream of the Ocean Loft ✨"
+                : chapter === 5
+                ? "Keep Year 1 Scrapbook 📖"
+                : (chapter as number) === 7
+                ? "Unlock Pier Game Jam! 🕹"
+                : "Continue ▸",
+            variant: "primary" as const,
+            onClick: () => {
+              markChapterSeen(chapter, Boolean(scene.unlocksKeepsake));
+              host.checkCareerMilestones(false);
+              host.dialogue.close();
+              if (scene.unlocksKeepsake) {
+                host.app.audio.playBubble("ship");
+                host.app.burstFestivalCelebration();
+                host.toast(`🏆 Unlocked ${scene.unlocksKeepsake}! Endless play continues!`);
+              } else if (!isReplay) {
+                host.toast(`📖 ${scene.title} recorded in your Kamakura Studio Chronicle!`);
+              }
+              host.refreshChrome();
+            },
+          },
+        ];
 
-  host.toastEl.classList.remove("visible");
-  host.hudLayerEl.classList.add("dialogue-open");
-  host.dialogue.open({
-    charId: scene.beats[0]?.speakerId ?? "haru",
-    text: scene.beats[0]?.text ?? "",
-    richBeats: scene.beats,
-    chapterBanner: scene.title,
-    hearts: getFriendship(scene.beats[0]?.speakerId ?? "haru").hearts,
-    getHearts: (id) => getFriendship(id).hearts,
-    onBeatStart: onBeat,
-    actions,
-  });
+    host.toastEl.classList.remove("visible");
+    host.hudLayerEl.classList.add("dialogue-open");
+    host.dialogue.open({
+      charId: scene.beats[0]?.speakerId ?? "haru",
+      text: scene.beats[0]?.text ?? "",
+      richBeats: scene.beats,
+      chapterBanner: scene.title,
+      hearts: getFriendship(scene.beats[0]?.speakerId ?? "haru").hearts,
+      getHearts: (id) => getFriendship(id).hearts,
+      onBeatStart: onBeat,
+      actions,
+    });
+  } finally {
+    host.onStoryTransitionState?.(false);
+  }
 }
 
 export function replayHeartCutsceneFlow(
@@ -472,7 +479,13 @@ export function openMidBuildSparkFlow(host: DialogueFlowHost, force = false): bo
     if (force) host.toast("💡 Start a game build in Studio → Projects to spark Creative Direction cards!");
     return false;
   }
-  if (!force && (host.sparkCardShownIds.has(dev.id) || host.isAnyModalOpen() || host.dialogue.isOpen())) {
+  if (
+    !force &&
+    (host.sparkCardShownIds.has(dev.id) ||
+      host.isAnyModalOpen() ||
+      host.dialogue.isOpen() ||
+      Boolean(host.isStoryTransitionPending?.()))
+  ) {
     return false;
   }
   host.sparkCardShownIds.add(dev.id);

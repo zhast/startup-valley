@@ -31,6 +31,8 @@ export interface ModalHost {
   setEqRaf(id: number | null): void;
   clearEqRaf(): void;
   registerCleanup(fn: () => void): void;
+  registerOnDismiss(fn: () => void): void;
+  beginAsyncChain(): () => void;
   close(): void;
 }
 
