@@ -5,6 +5,7 @@ import { applyStudioBackup, parseAndValidateBackup, serializeStudioBackup } from
 import { RetroCrtModal } from "./crtDemo";
 import { PortraitDialogueBox } from "./dialogueBox";
 import { renderKamakuraPostcardDataUrl } from "./postcard";
+import { compressPostcardThumbnail, MAX_SCRAPBOOK_PHOTOS, pinScrapbookPhoto } from "./scrapbook";
 import {
   giveGiftFlow,
   openCharacterDialogueFlow,
@@ -223,6 +224,14 @@ export class StudioHud {
       });
     });
     this.root.querySelector("#btn-exit-photo")!.addEventListener("click", () => this.togglePhotoMode(false));
+    this.root.querySelector("#btn-photo-lighting")!.addEventListener("click", () => {
+      this.app.audio.playUiClick();
+      const idx = (MOOD_ORDER.indexOf(this.app.getMood()) + 1) % MOOD_ORDER.length;
+      const nextMood = MOOD_ORDER[idx];
+      this.app.setMood(nextMood, true);
+      this.moodBtn.textContent = MOOD_LABEL[nextMood];
+      this.updatePhotoModeBtns(this.app.getSeason(), this.app.getFestivalAtmosphere());
+    });
     this.root.querySelector("#btn-photo-season")!.addEventListener("click", () => {
       this.app.audio.playUiClick();
       const next = this.app.cycleSeasonPreview();
@@ -291,15 +300,20 @@ export class StudioHud {
     const top = history.reduce<any | null>((b, p) => (!b || (p.review?.score ?? 0) > (b.review?.score ?? 0) ? p : b), null);
     const canvas = this.app.captureLiveCanvas();
     const storyState = loadStoryState();
+    const activeSeason = this.app.getSeason();
+    const activeFest = this.app.getFestivalAtmosphere();
+    const activeYear = Number(tycoon?.calendar?.year ?? Math.max(1, Math.ceil(Number(clock.day ?? 1) / 28)));
+    const activeDay = Number(clock.day ?? 1);
+    const activeMotto = computeStudioMotto(storyState.storyFlags);
     const { dataUrl, meta } = await renderKamakuraPostcardDataUrl(canvas, {
       studioName: this.studioName,
-      season: this.app.getSeason(),
-      year: Number(tycoon?.calendar?.year ?? Math.max(1, Math.ceil(Number(clock.day ?? 1) / 28))),
-      day: Number(clock.day ?? 1),
+      season: activeSeason,
+      year: activeYear,
+      day: activeDay,
       scene: this.app.getScene(),
       tier: this.app.getTier(),
-      motto: computeStudioMotto(storyState.storyFlags),
-      festivalAtmosphere: this.app.getFestivalAtmosphere(),
+      motto: activeMotto,
+      festivalAtmosphere: activeFest,
       earnedSeasonalSeals: storyState.earnedSeasonalSeals,
       topGame: top
         ? {
@@ -311,7 +325,23 @@ export class StudioHud {
           }
         : null,
     });
-    this.modals.showPostcardPreview(dataUrl, meta);
+    this.modals.showPostcardPreview(dataUrl, meta, async () => {
+      const thumbDataUrl = await compressPostcardThumbnail(dataUrl);
+      const { photos } = pinScrapbookPhoto({
+        thumbDataUrl,
+        studioName: this.studioName,
+        season: activeSeason,
+        year: activeYear,
+        day: activeDay,
+        locationName: meta.locationName,
+        festivalAtmosphere: activeFest,
+        motto: activeMotto,
+        filename: meta.filename,
+        earnedSeals: storyState.earnedSeasonalSeals,
+      });
+      this.toast(`📌 Pinned "${meta.locationName}" to Kamakura Photo Scrapbook (${photos.length}/${MAX_SCRAPBOOK_PHOTOS})!`);
+      return { count: photos.length, max: MAX_SCRAPBOOK_PHOTOS };
+    });
     return { dataUrl, filename: meta.filename };
   }
 
@@ -607,6 +637,8 @@ export class StudioHud {
   }
 
   private updatePhotoModeBtns(season: SeasonId, fest: FestivalAtmosphereId): void {
+    const lBtn = this.root.querySelector<HTMLButtonElement>("#btn-photo-lighting");
+    if (lBtn) lBtn.textContent = MOOD_LABEL[this.app.getMood()] ?? "☀ Sunny";
     const sBtn = this.root.querySelector<HTMLButtonElement>("#btn-photo-season");
     const names: Record<SeasonId, string> = { spring: "🌸 Spring", summer: "☀ Summer", fall: "🍁 Fall", winter: "❄ Winter" };
     if (sBtn) sBtn.textContent = `${names[season]} · Season`;

@@ -207,8 +207,12 @@ export class StudioModals {
     renderStoryJournal(this.host, ctx, onReplayChapter, onReplayHeart, activeSeason, onPreviewSeason, onLaunchPierJam, activeFestival, onSelectFestival);
   }
 
-  showPostcardPreview(dataUrl: string, meta: { headerLine: string; subLine: string; filename: string }): void {
-    renderPostcardPreview(this.host, dataUrl, meta);
+  showPostcardPreview(
+    dataUrl: string,
+    meta: { headerLine: string; subLine: string; filename: string },
+    onPinToScrapbook?: () => Promise<{ count: number; max: number }>,
+  ): void {
+    renderPostcardPreview(this.host, dataUrl, meta, onPinToScrapbook);
   }
 
   showStudioGuide(opts?: { calmMotion?: boolean; onToggleCalmMotion?: () => boolean }): void {

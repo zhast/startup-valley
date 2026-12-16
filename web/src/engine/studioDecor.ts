@@ -106,8 +106,9 @@ export class StudioDecorLayer {
         const shellCol = hexToNum(shell.frame, 0xb82e36);
         const isGold = Number(spec.score ?? 0) >= 9;
 
-        // Crisp 12x15 framed mini pixel poster with subtle isometric drop shadow
-        g.rect(px + 1, py + 1, 12, 15).fill({ color: 0x261810, alpha: 0.35 });
+        // Crisp 12x15 framed mini pixel poster with warm 1px cedar drop shadow
+        g.rect(px + 1, py + 1, 12, 15).fill({ color: 0x3b2213, alpha: 0.48 });
+        g.rect(px + 2, py + 2, 11, 14).fill({ color: 0x26150b, alpha: 0.22 });
         g.rect(px, py, 12, 15).fill({ color: isGold ? 0xd9a132 : 0x4c2d1b });
         g.rect(px + 1, py + 1, 10, 13).fill({ color: 0xf7ecd4 });
         // Cartridge shell top accent header strip
@@ -120,6 +121,13 @@ export class StudioDecorLayer {
         g.rect(px + 4, py + 6, 4, 1).fill({ color: 0xfff8e6 });
         // Mini title rule line
         g.rect(px + 3, py + 12, 6, 1).fill({ color: 0x3b2517 });
+        // Gold-Seal 9-10 hit: crisp golden corner star pixel gleam!
+        if (isGold) {
+          g.rect(px + 9, py, 3, 3).fill({ color: 0xf7c948 });
+          g.rect(px + 10, py + 1, 1, 1).fill({ color: 0xfffef5 });
+          g.rect(px + 10, py - 1, 1, 1).fill({ color: 0xffe88c });
+          g.rect(px + 12, py + 1, 1, 1).fill({ color: 0xffe88c });
+        }
       });
       wallNode.addChild(g);
       this.addWallItem(wallNode, isT2 ? 64 : 108);

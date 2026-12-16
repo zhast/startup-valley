@@ -441,6 +441,7 @@ export function clearStudioLocalMeta(): void {
     window.localStorage.removeItem(HEARTS_STORAGE_KEY);
     window.localStorage.removeItem(MAIL_READ_KEY);
     window.localStorage.removeItem(HEART_EVENTS_KEY);
+    window.localStorage.removeItem("sv_kamakura_scrapbook_v1");
     clearStoryState();
   } catch {
     // ignore

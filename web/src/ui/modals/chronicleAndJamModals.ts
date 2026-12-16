@@ -2,6 +2,13 @@ import { JUKEBOX_TRACKS, type JukeboxTrackId } from "../../engine/audio";
 import type { FestivalAtmosphereId, SeasonId } from "../../engine/types";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "../boxArt";
 import {
+  loadScrapbookPhotos,
+  MAX_SCRAPBOOK_PHOTOS,
+  unpinScrapbookPhoto,
+  updateScrapbookCaption,
+  type ScrapbookPhoto,
+} from "../scrapbook";
+import {
   getFriendship,
   getUnlockedHeartScenes,
   staffName,
@@ -116,6 +123,23 @@ export function renderStoryJournal(
     })
     .join("");
 
+  const scrapbookPhotos = loadScrapbookPhotos();
+  const scrapbookHtml =
+    scrapbookPhotos.length === 0
+      ? `<div class="card-sub" style="margin-bottom:4px">Press <strong>P</strong> for Photo Mode, tap <strong>📷 Save Postcard</strong>, and pin up to ${MAX_SCRAPBOOK_PHOTOS} memories right into your Kamakura Scrapbook!</div>`
+      : `<div class="scrapbook-grid" id="scrapbook-gallery">${scrapbookPhotos
+          .map(
+            (p) => `
+            <button type="button" class="scrapbook-polaroid" data-photo-id="${escAttr(p.id)}" title="Open & edit caption">
+              <div class="scrapbook-thumb-wrap">
+                <img src="${p.thumbDataUrl}" alt="${escAttr(p.caption)}" />
+              </div>
+              <div class="scrapbook-caption">${escAttr(p.caption)}</div>
+              <div class="scrapbook-meta">${p.locationName} · Y${p.year} D${p.day}</div>
+            </button>`,
+          )
+          .join("")}</div>`;
+
   const sealsHeaderHtml =
     storyState.earnedSeasonalSeals.length > 0
       ? `<div class="chronicle-seals-row" aria-label="Seasonal Postmark Seals">${SEASON_ORDER.filter((s) =>
@@ -155,6 +179,9 @@ export function renderStoryJournal(
                  .join("")}</div>`
             : ""
         }
+
+        <div class="section-label">📷 Kamakura Photo Scrapbook (${scrapbookPhotos.length} / ${MAX_SCRAPBOOK_PHOTOS} Memories)</div>
+        ${scrapbookHtml}
 
         <div class="section-label">7-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / ${CHAPTER_CATALOG.length} Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes · 🏅 ${storyState.unlockedMilestones.length} / ${CAREER_MILESTONES.length} Milestones)</div>
         ${
@@ -225,6 +252,30 @@ export function renderStoryJournal(
   };
   host.overlay.querySelector("#btn-journal-close")!.addEventListener("click", closeModal);
   host.overlay.querySelector("#btn-journal-done")!.addEventListener("click", closeModal);
+
+  const reopenJournal = () =>
+    renderStoryJournal(
+      host,
+      ctx,
+      onReplayChapter,
+      onReplayHeart,
+      activeSeason,
+      onPreviewSeason,
+      onLaunchPierJam,
+      activeFestival,
+      onSelectFestival,
+    );
+
+  host.overlay.querySelectorAll<HTMLButtonElement>(".scrapbook-polaroid").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.photoId || "";
+      const photo = scrapbookPhotos.find((p) => p.id === id);
+      if (photo) {
+        host.audio.playUiClick();
+        renderScrapbookLightbox(host, photo, reopenJournal);
+      }
+    });
+  });
 
   host.overlay.querySelectorAll<HTMLButtonElement>(".btn-replay-chapter").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -627,4 +678,77 @@ export function renderJukebox(host: ModalHost, onTrackChange?: (label: string) =
   host.present("Ren's Coastal Jukebox");
   host.audio.playUiClick();
   renderInner();
+}
+
+function renderScrapbookLightbox(
+  host: ModalHost,
+  photo: ScrapbookPhoto,
+  onBackToChronicle: () => void,
+): void {
+  host.beginOpen();
+  const sealsHtml =
+    photo.earnedSeals.length > 0
+      ? `<div class="chronicle-seals-row">${photo.earnedSeals
+          .map((s) => {
+            const def = SEASONAL_SEALS[s];
+            return def
+              ? `<span class="chronicle-seal-pill" style="border-color:${def.inkColor};color:${def.inkColor}">${def.icon} ${def.name}</span>`
+              : "";
+          })
+          .join("")}</div>`
+      : "";
+
+  host.overlay.innerHTML = `
+    <div class="modal-card wide" id="scrapbook-lightbox-modal">
+      <div class="modal-header" style="background:linear-gradient(135deg,#3b2619 0%,#265150 100%)">
+        <div>
+          <h3>📷 Kamakura Scrapbook Memory</h3>
+          <div style="font-size:11.5px;opacity:0.9;margin-top:2px">${photo.locationName} · Year ${photo.year}, Day ${photo.day}</div>
+          ${sealsHtml}
+        </div>
+        <button class="drawer-close" id="btn-scrapbook-close" aria-label="Close">×</button>
+      </div>
+      <div class="modal-body">
+        <div class="postcard-preview-frame">
+          <img id="scrapbook-lightbox-img" src="${photo.thumbDataUrl}" alt="${escAttr(photo.caption)}" style="width:100%;display:block;height:auto" />
+        </div>
+        <div class="scrapbook-caption-editor">
+          <label for="scrapbook-caption-input">Memory Caption</label>
+          <div class="scrapbook-caption-row">
+            <input type="text" id="scrapbook-caption-input" maxlength="96" value="${escAttr(photo.caption)}" placeholder="Write a 1-line Kamakura memory…" />
+            <button type="button" class="action-btn compact amber" id="btn-scrapbook-save-caption">💾 Save Caption</button>
+          </div>
+        </div>
+        <div class="postcard-actions-row">
+          <button type="button" class="action-btn soft" id="btn-scrapbook-back">← Back to Chronicle</button>
+          <a class="action-btn amber" id="btn-scrapbook-download" href="${photo.thumbDataUrl}" download="${escAttr(photo.filename.replace(/\.png$/i, ".jpg"))}" style="text-align:center;text-decoration:none">⬇ Download</a>
+          <button type="button" class="action-btn soft" id="btn-scrapbook-unpin" style="color:#8a2626">🗑 Unpin</button>
+        </div>
+      </div>
+    </div>
+  `;
+  host.present("Kamakura Scrapbook Memory");
+
+  const input = host.overlay.querySelector<HTMLInputElement>("#scrapbook-caption-input")!;
+  host.overlay.querySelector("#btn-scrapbook-save-caption")!.addEventListener("click", () => {
+    const updated = updateScrapbookCaption(photo.id, input.value);
+    if (updated) {
+      photo.caption = updated.caption;
+      host.audio.playCoin();
+      onBackToChronicle();
+    }
+  });
+  host.overlay.querySelector("#btn-scrapbook-unpin")!.addEventListener("click", () => {
+    unpinScrapbookPhoto(photo.id);
+    host.audio.playUiClick();
+    onBackToChronicle();
+  });
+  host.overlay.querySelector("#btn-scrapbook-back")!.addEventListener("click", () => {
+    host.audio.playUiClick();
+    onBackToChronicle();
+  });
+  host.overlay.querySelector("#btn-scrapbook-close")!.addEventListener("click", () => {
+    host.audio.playUiClick();
+    host.close();
+  });
 }

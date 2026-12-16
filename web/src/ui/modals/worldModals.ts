@@ -535,6 +535,7 @@ export function renderPostcardPreview(
   host: ModalHost,
   dataUrl: string,
   meta: { headerLine: string; subLine: string; filename: string },
+  onPinToScrapbook?: () => Promise<{ count: number; max: number }>,
 ): void {
   host.beginOpen();
   host.overlay.innerHTML = `
@@ -550,7 +551,12 @@ export function renderPostcardPreview(
         <div class="postcard-preview-frame">
           <img id="postcard-preview-img" src="${dataUrl}" alt="${escAttr(meta.headerLine)}" />
         </div>
-        <div class="btn-grid-2">
+        <div class="postcard-actions-row">
+          ${
+            onPinToScrapbook
+              ? `<button type="button" class="action-btn" id="btn-postcard-pin">📌 Pin to Scrapbook</button>`
+              : ""
+          }
           <a class="action-btn amber" id="btn-postcard-download" href="${dataUrl}" download="${escAttr(meta.filename)}" style="text-align:center;text-decoration:none">⬇ Download Postcard (.png)</a>
           <button type="button" class="action-btn soft" id="btn-postcard-done">Back to Kamakura</button>
         </div>
@@ -559,6 +565,22 @@ export function renderPostcardPreview(
   `;
   host.present("Kamakura Seaside Postcard Preview");
   host.audio.playShutter();
+  const pinBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-postcard-pin");
+  if (pinBtn && onPinToScrapbook) {
+    pinBtn.addEventListener("click", async () => {
+      pinBtn.disabled = true;
+      pinBtn.textContent = "📌 Pinning…";
+      try {
+        const res = await onPinToScrapbook();
+        host.audio.playCoin();
+        pinBtn.textContent = `✓ Pinned (${res.count}/${res.max})`;
+        pinBtn.classList.add("soft");
+      } catch {
+        pinBtn.disabled = false;
+        pinBtn.textContent = "📌 Pin to Scrapbook";
+      }
+    });
+  }
   const closeFn = () => {
     host.audio.playUiClick();
     host.close();
