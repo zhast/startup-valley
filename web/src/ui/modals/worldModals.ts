@@ -353,10 +353,11 @@ export function renderShrineModal(
   favoredTopicNames: string[],
   onRingBell: () => void,
   onSaveWish: (wish: string) => void,
+  shrineOpts?: { dayOfSeason?: number | null; allFavoredLocked?: boolean },
 ): void {
   host.beginOpen();
 
-  const omikuji = drawDailyOmikuji(day, favoredTopicNames);
+  const omikuji = drawDailyOmikuji(day, favoredTopicNames, shrineOpts);
   const savedWish = getSavedEmaWish();
 
   host.overlay.innerHTML = `

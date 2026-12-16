@@ -4354,3 +4354,157 @@ test("review post-mortem: avoids false Trend-to-Review claim, guards cross-seaso
   });
   assert.match(briefCleanLag.lastLaunchLine, /Hype lagged \(6\/8\) — match Focus or crew to the genre's lead/);
 });
+
+test("seasonal opportunity: evaluateSeasonalLaunchWindow matches harness per-sales-day trend & release-day rival timing across rollovers", () => {
+  // Mid-Spring (Day 14, 3d build -> ships Spring 17, sales Spring 17..20): full 4/4 days + active rival
+  const mid = storyEngine.evaluateSeasonalLaunchWindow({
+    dayOfSeason: 14,
+    estDaysRemaining: 3,
+    isFavoredToday: true,
+    isRivalToday: false,
+  });
+  assert.equal(mid.trendWindow, "full");
+  assert.equal(mid.trendSalesDays, 4);
+  assert.equal(mid.launchDayOfSeason, 17);
+
+  // Partial overlap (Day 26, 2d build -> ships Spring 28): 1/4 sales day in Spring, 3/4 in Summer
+  const partial1 = storyEngine.evaluateSeasonalLaunchWindow({
+    dayOfSeason: 26,
+    estDaysRemaining: 2,
+    isFavoredToday: true,
+    isRivalToday: false,
+  });
+  assert.equal(partial1.trendWindow, "partial");
+  assert.equal(partial1.trendSalesDays, 1);
+
+  // Partial overlap (Day 24, 3d build -> ships Spring 27): 2/4 sales days (Spring 27 & 28)
+  const partial2 = storyEngine.evaluateSeasonalLaunchWindow({
+    dayOfSeason: 24,
+    estDaysRemaining: 3,
+    isFavoredToday: true,
+    isRivalToday: false,
+  });
+  assert.equal(partial2.trendWindow, "partial");
+  assert.equal(partial2.trendSalesDays, 2);
+
+  // Across-rollover missed (Day 27, 3d build -> ships Summer 2): 0/4 Spring trend days AND Spring rival clears!
+  const missedTrend = storyEngine.evaluateSeasonalLaunchWindow({
+    dayOfSeason: 27,
+    estDaysRemaining: 3,
+    isFavoredToday: true,
+    isRivalToday: false,
+  });
+  assert.equal(missedTrend.trendWindow, "missed");
+  assert.equal(missedTrend.trendSalesDays, 0);
+
+  const clearedRival = storyEngine.evaluateSeasonalLaunchWindow({
+    dayOfSeason: 27,
+    estDaysRemaining: 3,
+    isFavoredToday: false,
+    isRivalToday: true,
+  });
+  assert.equal(clearedRival.rivalWindow, "clears");
+
+  // Day 28 ready build (0d remaining) ships today -> 1/4 Spring trend day & active Spring rival
+  const shipDay28 = storyEngine.evaluateSeasonalLaunchWindow({
+    dayOfSeason: 28,
+    estDaysRemaining: 0,
+    isFavoredToday: true,
+    isRivalToday: true,
+  });
+  assert.equal(shipDay28.trendWindow, "partial");
+  assert.equal(shipDay28.trendSalesDays, 1);
+  assert.equal(shipDay28.rivalWindow, "active");
+});
+
+test("seasonal opportunity: Pitch, Active Build, Season Planner & Shrine Whisper stop promising trends/rivals across rollover", () => {
+  // Pitch readiness & brief on Spring 27 for 3d Spring-favored Coastal Surfing
+  const rMissed = storyEngine.computeTeamCraftReadiness({
+    staff: [{ id: "founder", hired: true, design: 2, tech: 2, hype: 2 }],
+    isFavored: true,
+    trendWindow: "missed",
+    trendSalesDays: 0,
+  });
+  assert.equal(rMissed.synergyLabel, "⏳ Trend Ends Pre-Ship");
+  assert.equal(rMissed.synergyTone, "amber");
+
+  const bMissed = storyEngine.buildPitchTradeoffBrief({
+    selectedTopicId: "fitness",
+    selectedTopicName: "Coastal Surfing",
+    selectedTypeName: "Cozy RPG",
+    typeWeights: { devDays: 3, priceCents: 4900, design: 3, tech: 1, hype: 2 },
+    estDays: 3,
+    teamDesign: 5,
+    teamTech: 4,
+    teamHype: 3,
+    discoveredFit: null,
+    isRumored: false,
+    isFavored: true,
+    isRivalTopic: false,
+    trendWindow: "missed",
+    trendSalesDays: 0,
+    rivalWindow: "none",
+    seasonName: "Spring",
+    selectedSize: "catalog",
+    selectedAudience: "everyone",
+    selectedPrice: 100,
+    selectedFocus: "balanced",
+    hasPriorOnTopic: false,
+  });
+  assert.match(bMissed.tradeoffLine, /Spring's \+20% Coastal Surfing trend ends before this 3d build ships \(0\/4 sales days\)/);
+
+  // Pitch brief on Spring 27 for 3d Spring-rival Ramen & Café (ships Summer 2 -> no Spring clash!)
+  const bClears = storyEngine.buildPitchTradeoffBrief({
+    selectedTopicId: "cooking",
+    selectedTopicName: "Ramen & Café",
+    selectedTypeName: "Cozy RPG",
+    typeWeights: { devDays: 3, priceCents: 4900, design: 3, tech: 1, hype: 2 },
+    estDays: 3,
+    teamDesign: 5,
+    teamTech: 4,
+    teamHype: 3,
+    discoveredFit: null,
+    isRumored: false,
+    isFavored: false,
+    isRivalTopic: true,
+    trendWindow: "none",
+    trendSalesDays: 0,
+    rivalWindow: "clears",
+    seasonName: "Spring",
+    selectedSize: "catalog",
+    selectedAudience: "everyone",
+    selectedPrice: 100,
+    selectedFocus: "balanced",
+    hasPriorOnTopic: false,
+  });
+  assert.match(bClears.tradeoffLine, /Spring's Ramen & Café rival rotates before this 3d build ships/);
+  assert.doesNotMatch(bClears.tradeoffLine, /Kitsune Softworks clashes/);
+
+  // Active Build Direction on Spring 27 with 0/3d Spring-favored build -> amber Ends Pre-Ship tag (not green +20%!)
+  const dirMissed = storyEngine.buildActiveBuildDirection({
+    dev: { topicId: "fitness", devDays: 0, devDaysRequired: 3, ready: false, pricePercent: 100, priceCents: 4900 },
+    typeWeights: { design: 3, tech: 1, hype: 2, priceCents: 4900 },
+    favoredTopicIds: ["fitness"],
+    rivalTopicId: "cooking",
+    dayOfSeason: 27,
+  });
+  const trendTag = dirMissed.tags.find((t) => t.id === "trend");
+  assert.equal(trendTag?.label, "⏳ Trend Ends Pre-Ship");
+  assert.equal(trendTag?.tone, "amber");
+
+  // Season Planner on Spring 27 with active 0/3d Spring-favored build (ships Summer 2 -> NOT riding Spring +20%!)
+  const plannerMissed = storyEngine.buildSeasonPlanner({
+    calendar: { season: "spring", seasonName: "Spring", dayOfSeason: 27, year: 1, favoredTopics: [{ id: "fitness", name: "Fitness" }] },
+    developing: { ready: false, devDays: 0, devDaysRequired: 3, topicId: "fitness" },
+    cashCents: 40000,
+  });
+  assert.equal(plannerMissed.hintTone, "amber");
+  assert.match(plannerMissed.strategicHint, /Summer arrives in 2d.*0\/4 Spring trend days/);
+  assert.doesNotMatch(plannerMissed.strategicHint, /rides this season's \+20% Trend/);
+
+  // Shrine Whisper on Day 27 notes rollover, and on Summer 1 when all favored are locked notes Research Lab
+  const shrine27 = japaneseTheme.drawDailyOmikuji(27, ["Coastal Surfing", "Shrine Romance"], { dayOfSeason: 27 });
+  assert.match(shrine27.hint, /Season flips in 2d — check build time/);
+  const shrineLocked = japaneseTheme.drawDailyOmikuji(29, ["Street Skate", "Sumo & Tactics"], { dayOfSeason: 1, allFavoredLocked: true });
+  assert.match(shrineLocked.hint, /Unlock in Board → Research Lab/);
+});

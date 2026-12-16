@@ -32,6 +32,7 @@ import {
   buildMorningMail,
   clearStudioLocalMeta,
   displayProductName,
+  extractFavoredTopicIds,
   extractFavoredTopicNames,
   generateCozyGameTitle,
   getFriendship,
@@ -922,13 +923,25 @@ export class StudioHud {
     });
 
     const latest = historyList[historyList.length - 1];
+    const lockedTopicIds = new Set(
+      (tycoon?.topics ?? []).filter((t: any) => t.unlocked === false).map((t: any) => String(t.id)),
+    );
+    const favIds = extractFavoredTopicIds(tycoon?.calendar);
+    const gazetteTopics =
+      favIds.length > 0
+        ? favIds.map((id) => `${topicName(id)}${lockedTopicIds.has(id) ? " (🔒 R&D)" : ""}`)
+        : extractFavoredTopicNames(tycoon?.calendar);
+    const dayOfSeason = Math.floor(Number(tycoon?.calendar?.dayOfSeason ?? 0) || 0);
+    if (gazetteTopics.length > 0 && dayOfSeason >= 26 && dayOfSeason <= 28) {
+      gazetteTopics.push(dayOfSeason === 28 ? "⏳ Last day!" : `⏳ Flips in ${29 - dayOfSeason}d`);
+    }
     const data = buildMorningGazetteData({
       studioName: this.studioName,
       day,
       season,
       seasonLabel: tycoon?.calendar?.label ?? `Spring ${day} · Year 1`,
       weather,
-      trendingTopics: extractFavoredTopicNames(tycoon?.calendar),
+      trendingTopics: gazetteTopics,
       rivalTopicName: tycoon?.rival?.topicId ? topicName(tycoon.rival.topicId) : null,
       nextEvent: tycoon?.calendar?.nextEvent
         ? { name: String(tycoon.calendar.nextEvent.name || "Kamakura Festival"), daysUntil: Number(tycoon.calendar.nextEvent.daysUntil ?? 9) }
@@ -1507,6 +1520,11 @@ export class StudioHud {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const day = Number(this.state?.clock?.day ?? 1);
     const favoredNames = extractFavoredTopicNames(tycoon?.calendar);
+    const favIds = extractFavoredTopicIds(tycoon?.calendar);
+    const lockedTopicIds = new Set(
+      (tycoon?.topics ?? []).filter((t: any) => t.unlocked === false).map((t: any) => String(t.id)),
+    );
+    const allFavoredLocked = favIds.length > 0 && favIds.every((id) => lockedTopicIds.has(id));
     this.modals.showShrineModal(
       day,
       favoredNames,
@@ -1515,6 +1533,10 @@ export class StudioHud {
         this.toast("🔔 The cedar shrine bell resonates softly over Kamakura Bay!");
       },
       (wish) => this.toast(`🪵 Hung your ema launch wish: "${wish}"`),
+      {
+        dayOfSeason: Number(tycoon?.calendar?.dayOfSeason ?? 0) || null,
+        allFavoredLocked,
+      },
     );
   }
 

@@ -215,6 +215,8 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
   let hintTone: "great" | "amber" | "danger" | "good" = "good";
   const paydayWhen = paydayDaysLeft === 0 ? "today" : `in ${paydayDaysLeft}d`;
 
+  const launchPastSeason = launchDaysLeft !== null && flipInDays !== null && launchDaysLeft >= flipInDays;
+
   if (paydayCents > 0 && paydayDaysLeft <= 4 && cashCents < paydayCents) {
     const shortfallDollars = Math.max(1, Math.ceil((paydayCents - cashCents) / 100));
     const shortfallTag = `$${shortfallDollars.toLocaleString()} short`;
@@ -232,14 +234,24 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
   } else if (launchDaysLeft === 0) {
     strategicHint = "Your cartridge is ready to ship! Release today to capture current seasonal trends.";
     hintTone = "great";
-  } else if (devClashesRival) {
+  } else if (devClashesRival && !launchPastSeason) {
     strategicHint = "Kitsune Softworks is targeting this theme (-10%) — polish bugs to 0 or run a Press Demo to outshine them!";
     hintTone = "amber";
-  } else if (devMatchesTrend && launchDaysLeft !== null && launchDaysLeft <= 6) {
-    strategicHint = `Active build rides this season's +20% Trend — squash bugs before launching in ${launchDaysLeft}d for a Gold Foil hit!`;
-    hintTone = "great";
+  } else if (devMatchesTrend && launchDaysLeft !== null && launchDaysLeft <= 6 && !launchPastSeason) {
+    if (flipInDays !== null && launchDaysLeft + 3 >= flipInDays) {
+      const coveredDays = Math.max(1, Math.min(3, flipInDays - launchDaysLeft));
+      strategicHint = `Active build catches ${coveredDays}/4 sales days of this season's +20% Trend before ${nextSeasonName} — ship promptly!`;
+      hintTone = "amber";
+    } else {
+      strategicHint = `Active build rides this season's +20% Trend (+20% sales copies) — squash bugs before launching in ${launchDaysLeft}d!`;
+      hintTone = "great";
+    }
   } else if (flipInDays !== null) {
-    strategicHint = `${nextSeasonName} arrives in ${flipInDays}d with fresh +20% seasonal trends — time your next pitch to match!`;
+    if (devMatchesTrend && launchPastSeason) {
+      strategicHint = `${nextSeasonName} arrives in ${flipInDays}d with fresh +20% trends — this build ships after the flip (0/4 ${SEASON_META[startSeason].name} trend days).`;
+    } else {
+      strategicHint = `${nextSeasonName} arrives in ${flipInDays}d with fresh +20% seasonal trends — time your next pitch to match!`;
+    }
     hintTone = "amber";
   } else if (paydayCents > 0 && paydayDaysLeft <= 6) {
     strategicHint = `Season Payday (${fmtDollars(paydayCents)}) lands ${paydayWhen} · Next event: ${nextEvName ?? "Festival"} in ${nextEvDays ?? "?"}d.`;

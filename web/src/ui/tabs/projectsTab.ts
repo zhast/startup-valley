@@ -29,6 +29,7 @@ import {
   computePitchDisclosureDefaults,
   computeTeamCraftReadiness,
   computeTeamMemberMood,
+  evaluateSeasonalLaunchWindow,
   getRumoredCombos,
   hasMatchaInspiredToday,
   loadStoryState,
@@ -88,6 +89,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       favoredTopicIds: extractFavoredTopicIds(tycoon.calendar),
       rivalTopicId: tycoon.rival?.topicId ?? null,
       shippedHistory: tycoon.history ?? [],
+      dayOfSeason: Number(tycoon.calendar?.dayOfSeason ?? 0) || null,
     });
 
     const card = document.createElement("div");
@@ -587,6 +589,13 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     });
     pitch.selectedEngine = pitchDisclosure.recommendedEngineId;
 
+    const pitchWindow = evaluateSeasonalLaunchWindow({
+      dayOfSeason: Number(tycoon.calendar?.dayOfSeason ?? 0) || null,
+      estDaysRemaining: estDays,
+      isFavoredToday: isFavored,
+      isRivalToday: isRivalTopic,
+    });
+
     const readiness = computeTeamCraftReadiness({
       staff: hiredStaff,
       upgrades: tycoon.upgrades ?? [],
@@ -597,6 +606,9 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       isRumored,
       isFavored,
       isRivalTopic,
+      trendWindow: pitchWindow.trendWindow,
+      trendSalesDays: pitchWindow.trendSalesDays,
+      rivalWindow: pitchWindow.rivalWindow,
     });
     const upgradeParts: string[] = [];
     if (readiness.upgradeBonusDesign > 0) upgradeParts.push(`+${readiness.upgradeBonusDesign} Des`);
@@ -680,6 +692,10 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         isRumored,
         isFavored,
         isRivalTopic,
+        trendWindow: pitchWindow.trendWindow,
+        trendSalesDays: pitchWindow.trendSalesDays,
+        rivalWindow: pitchWindow.rivalWindow,
+        seasonName: String(tycoon.calendar?.seasonName ?? "") || null,
         selectedSize: pitch.selectedSize,
         selectedAudience: pitch.selectedAudience,
         selectedPrice: Number(pitch.selectedPrice ?? 100),
@@ -802,7 +818,17 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           <div class="pitch-rhythm-strip">
             <span>⏱ ${estDays}d · $${pitchBrief.unitPriceDollars}</span>
             <span>${pitchBrief.genreLeadLabel}</span>
-            <span>${isFavored ? "🔥 +20% Trend" : isRivalTopic ? "⚠ −10% Rival" : `👥 ${teamCount} Dev${teamCount === 1 ? "" : "s"}`}</span>
+            <span>${
+              pitchWindow.trendWindow === "full"
+                ? "🔥 +20% Trend"
+                : pitchWindow.trendWindow === "partial"
+                ? `🔥 +20% (${pitchWindow.trendSalesDays}/4d)`
+                : pitchWindow.trendWindow === "missed"
+                ? "⏳ Ends Before Ship"
+                : pitchWindow.rivalWindow === "active"
+                ? "⚠ −10% Rival"
+                : `👥 ${teamCount} Dev${teamCount === 1 ? "" : "s"}`
+            }</span>
           </div>
         </div>
       </div>

@@ -4002,6 +4002,42 @@ try {
   }
   console.log("REVIEW_CRAFT_DIAGNOSIS_AND_ROLLOVER_PASS:", JSON.stringify({ rolloverShelfCheck, reopenedReviewCheck, reviewEscClosed }));
 
+  // =========================================================================
+  // 5o. SEASONAL OPPORTUNITY LOCKED-TREND CUES (SUMMER 1 BOARD + GAZETTE + SHRINE)
+  // =========================================================================
+  // On Day 29 (Summer 1), verify Board & Gazette explicitly mark locked Summer
+  // trending themes so players know to unlock them in Research Lab instead of hunting Pitch!
+  if (!(await page.locator("#studio-drawer.open").count())) {
+    await page.click("#btn-studio");
+    await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
+  }
+  await page.click('.drawer-tab[data-tab="story"]');
+  await page.waitForTimeout(150);
+  const summerBoardLockCheck = await page.evaluate(() => {
+    const tyc = window.__SV_DIORAMA__.hud.state?.journey?.tycoon;
+    const lockedIds = new Set((tyc?.topics || []).filter((t) => t.unlocked === false).map((t) => String(t.id)));
+    const favIds = (tyc?.calendar?.favoredTopics || []).map((t) => String(t.id || t));
+    const hasLockedFav = favIds.some((id) => lockedIds.has(id));
+    const trendLine = document.querySelector("#season-timeline-card .card-sub")?.textContent?.replace(/\s+/g, " ").trim() || "";
+    return { season: tyc?.calendar?.season, favIds, hasLockedFav, trendLine };
+  });
+  if (summerBoardLockCheck.hasLockedFav && !summerBoardLockCheck.trendLine.includes("🔒 Research")) {
+    throw new Error(`Expected Board trend line to flag locked Summer trend with 🔒 Research: ${JSON.stringify(summerBoardLockCheck)}`);
+  }
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(120);
+  await page.click("#btn-mail");
+  await page.waitForSelector("#morning-gazette-modal", { timeout: 5000 });
+  const summerGazetteLockCheck = await page.evaluate(() => ({
+    trendBar: document.querySelector(".gazette-trend-bar")?.textContent?.replace(/\s+/g, " ").trim() || "",
+  }));
+  if (summerBoardLockCheck.hasLockedFav && !summerGazetteLockCheck.trendBar.includes("🔒 R&D")) {
+    throw new Error(`Expected Gazette trend bar to flag locked Summer trend with 🔒 R&D: ${JSON.stringify(summerGazetteLockCheck)}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(140);
+  console.log("SEASONAL_LAUNCH_WINDOW_AND_LOCKED_TRENDS_PASS:", JSON.stringify({ summerBoardLockCheck, summerGazetteLockCheck }));
+
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
   const pyOut = execFileSync(

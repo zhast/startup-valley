@@ -296,8 +296,9 @@ export class StudioModals {
     favoredTopicNames: string[],
     onRingBell: () => void,
     onSaveWish: (wish: string) => void,
+    shrineOpts?: { dayOfSeason?: number | null; allFavoredLocked?: boolean },
   ): void {
-    renderShrineModal(this.host, day, favoredTopicNames, onRingBell, onSaveWish);
+    renderShrineModal(this.host, day, favoredTopicNames, onRingBell, onSaveWish, shrineOpts);
   }
 
   showExpoBooth(

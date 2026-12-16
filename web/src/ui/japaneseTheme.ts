@@ -1274,7 +1274,11 @@ export function saveEmaWish(wish: string): string {
   return clean;
 }
 
-export function drawDailyOmikuji(day: number, favoredTopics: FavoredTopicEntry[]): { rank: string; omen: string; hint: string } {
+export function drawDailyOmikuji(
+  day: number,
+  favoredTopics: FavoredTopicEntry[],
+  opts?: { dayOfSeason?: number | null; allFavoredLocked?: boolean },
+): { rank: string; omen: string; hint: string } {
   const slips = [
     { rank: "大吉 · Great Blessing", omen: "A calm turquoise tide carries your studio's craftsmanship far beyond Enoshima." },
     { rank: "中吉 · Warm Blessing", omen: "Patient polish and zero bugs will turn curious passersby into lifelong fans." },
@@ -1283,8 +1287,16 @@ export function drawDailyOmikuji(day: number, favoredTopics: FavoredTopicEntry[]
   ];
   const pick = slips[day % slips.length];
   const names = extractFavoredTopicNames({ favoredTopics });
+  const dayOfSeason = Math.floor(Number(opts?.dayOfSeason ?? 0) || 0);
+  const rolloverSuffix =
+    dayOfSeason >= 26 && dayOfSeason <= 28
+      ? dayOfSeason === 28
+        ? " (Last day of season — fresh trends tomorrow!)"
+        : ` (Season flips in ${29 - dayOfSeason}d — check build time!)`
+      : "";
+  const lockedSuffix = opts?.allFavoredLocked ? " (Unlock in Board → Research Lab!)" : "";
   const hint = names.length > 0
-    ? `Shrine Whisper: Players are craving ${names.join(" & ")} themes (+20% sales) this season!`
+    ? `Shrine Whisper: Players are craving ${names.join(" & ")} themes (+20% sales) this season!${rolloverSuffix}${lockedSuffix}`
     : "Shrine Whisper: Watch the Board for seasonal festivals and rival releases!";
   return { ...pick, hint };
 }

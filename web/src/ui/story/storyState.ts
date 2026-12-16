@@ -1427,6 +1427,71 @@ export function buildTeamPayrollSummary(input: {
   };
 }
 
+export interface SeasonalLaunchWindow {
+  dayOfSeason: number;
+  daysLeftInSeason: number;
+  seasonFlipsInDays: number;
+  launchDayOfSeason: number;
+  trendWindow: "full" | "partial" | "missed" | "none";
+  trendSalesDays: number;
+  rivalWindow: "active" | "clears" | "none";
+}
+
+/**
+ * Pure presentation helper mirroring `harness/src/tycoon.ts`:
+ * - Seasonal +20% trend (`applySale:3785`) evaluates per individual sales day (4-day window).
+ * - Rival -10% cut (`finishRelease:3242`) locks on release day.
+ */
+export function evaluateSeasonalLaunchWindow(input: {
+  dayOfSeason?: number | null;
+  estDaysRemaining: number;
+  isFavoredToday: boolean;
+  isRivalToday: boolean;
+  seasonLengthDays?: number;
+}): SeasonalLaunchWindow {
+  const seasonLen = Math.max(1, Math.floor(Number(input.seasonLengthDays ?? 28) || 28));
+  const rawDay = Math.floor(Number(input.dayOfSeason ?? 0) || 0);
+  const hasCalendar = rawDay >= 1;
+  const dayOfSeason = hasCalendar ? Math.min(seasonLen, rawDay) : 1;
+  const daysLeftInSeason = Math.max(0, seasonLen - dayOfSeason);
+  const seasonFlipsInDays = daysLeftInSeason + 1;
+  const estRem = Math.max(0, Math.floor(Number(input.estDaysRemaining ?? 0) || 0));
+  const launchDayOfSeason = dayOfSeason + estRem;
+
+  let trendWindow: SeasonalLaunchWindow["trendWindow"] = "none";
+  let trendSalesDays = 0;
+  if (input.isFavoredToday) {
+    if (!hasCalendar) {
+      trendWindow = "full";
+      trendSalesDays = 4;
+    } else if (launchDayOfSeason > seasonLen) {
+      trendWindow = "missed";
+      trendSalesDays = 0;
+    } else if (launchDayOfSeason + 3 > seasonLen) {
+      trendWindow = "partial";
+      trendSalesDays = Math.max(1, Math.min(3, seasonLen - launchDayOfSeason + 1));
+    } else {
+      trendWindow = "full";
+      trendSalesDays = 4;
+    }
+  }
+
+  let rivalWindow: SeasonalLaunchWindow["rivalWindow"] = "none";
+  if (input.isRivalToday) {
+    rivalWindow = hasCalendar && launchDayOfSeason > seasonLen ? "clears" : "active";
+  }
+
+  return {
+    dayOfSeason,
+    daysLeftInSeason,
+    seasonFlipsInDays,
+    launchDayOfSeason,
+    trendWindow,
+    trendSalesDays,
+    rivalWindow,
+  };
+}
+
 export function computeTeamCraftReadiness(input: {
   staff: Array<{
     id?: string;
@@ -1446,6 +1511,9 @@ export function computeTeamCraftReadiness(input: {
   isRumored?: boolean;
   isFavored?: boolean;
   isRivalTopic?: boolean;
+  trendWindow?: SeasonalLaunchWindow["trendWindow"];
+  trendSalesDays?: number;
+  rivalWindow?: SeasonalLaunchWindow["rivalWindow"];
 }): TeamCraftReadiness {
   const active = (input.staff ?? []).filter((s) => s.hired !== false);
   const effectiveStaff = active.map((s) => computeEffectiveStaffCraft(s));
@@ -1467,15 +1535,27 @@ export function computeTeamCraftReadiness(input: {
   const inspiredCount = Math.max(0, Math.min(teamCount, Math.floor(Number(input.inspiredCount ?? 0))));
   const engineLabel = input.engineId ? "Kuma2D (+1★)" : "Hand-Rolled";
 
+  const effTrendWindow: SeasonalLaunchWindow["trendWindow"] =
+    input.trendWindow ?? (input.isFavored ? "full" : "none");
+  const effRivalWindow: SeasonalLaunchWindow["rivalWindow"] =
+    input.rivalWindow ?? (input.isRivalTopic ? "active" : "none");
+
   let synergyLabel = "🌿 Fresh Combo";
   let synergyTone: TeamCraftReadiness["synergyTone"] = "good";
-  if (input.isFavored && input.discoveredFit === "great") {
+  if (effTrendWindow === "missed") {
+    synergyLabel = "⏳ Trend Ends Pre-Ship";
+    synergyTone = "amber";
+  } else if (effTrendWindow === "partial") {
+    const days = Math.max(1, Math.min(3, Number(input.trendSalesDays ?? 1)));
+    synergyLabel = input.discoveredFit === "great" ? `★ Great + 🔥 ${days}/4d` : `🔥 +20% (${days}/4d)`;
+    synergyTone = "amber";
+  } else if (effTrendWindow === "full" && input.discoveredFit === "great") {
     synergyLabel = "★ Great + 🔥 +20%";
     synergyTone = "great";
-  } else if (input.isFavored) {
+  } else if (effTrendWindow === "full") {
     synergyLabel = "🔥 Trend +20%";
     synergyTone = "great";
-  } else if (input.isRivalTopic) {
+  } else if (effRivalWindow === "active") {
     synergyLabel = "⚠ Rival −10%";
     synergyTone = "danger";
   } else if (input.discoveredFit === "great") {
@@ -1977,6 +2057,10 @@ export interface PitchTradeoffBriefInput {
   isRumored: boolean;
   isFavored: boolean;
   isRivalTopic: boolean;
+  trendWindow?: SeasonalLaunchWindow["trendWindow"];
+  trendSalesDays?: number;
+  rivalWindow?: SeasonalLaunchWindow["rivalWindow"];
+  seasonName?: string | null;
   selectedSize: string;
   selectedAudience: string;
   selectedPrice: number;
@@ -2089,15 +2173,33 @@ export function buildPitchTradeoffBrief(input: PitchTradeoffBriefInput): PitchTr
     if (tradeoffTone === "neutral") tradeoffTone = matchesLead ? "good" : "neutral";
   }
 
+  const effTrendWindow: SeasonalLaunchWindow["trendWindow"] =
+    input.trendWindow ?? (input.isFavored ? "full" : "none");
+  const effRivalWindow: SeasonalLaunchWindow["rivalWindow"] =
+    input.rivalWindow ?? (input.isRivalTopic ? "active" : "none");
+  const sName = String(input.seasonName || "This season").trim();
+
   let tradeoffLine: string;
   if (leverNotes.length > 0) {
     tradeoffLine = `${leverNotes.slice(0, 3).join(" · ")}.`;
-  } else if (input.isRivalTopic) {
+  } else if (effTrendWindow === "missed") {
+    tradeoffLine = `${sName}'s +20% ${input.selectedTopicName} trend ends before this ${input.estDays}d build ships (0/4 sales days) — pick freely for craft/fit, or wait for next season.`;
+    tradeoffTone = "amber";
+  } else if (effRivalWindow === "clears") {
+    tradeoffLine = `${sName}'s ${input.selectedTopicName} rival rotates before this ${input.estDays}d build ships — no ${sName} −10% clash · ${genreLeadLabel} ${priceTag}.`;
+    tradeoffTone = "neutral";
+  } else if (effRivalWindow === "active") {
     tradeoffLine = `Kitsune Softworks clashes on ${input.selectedTopicName} (−10% copies), though ${genreLeadLabel} ${priceTag} ships in ${input.estDays}d.`;
     tradeoffTone = "warn";
   } else if (input.discoveredFit === "great") {
     const scoreTxt = input.priorComboScore ? ` (★${input.priorComboScore}/10 last)` : "";
-    tradeoffLine = `Proven ★ Great pair${scoreTxt}${input.isFavored ? " + 🔥 +20% trend" : ""} · ${priceTag} ${genreLeadLabel}, ${input.estDays}d build.`;
+    const trendTxt =
+      effTrendWindow === "full"
+        ? " + 🔥 +20% trend"
+        : effTrendWindow === "partial"
+        ? ` + 🔥 +20% (${Math.max(1, Number(input.trendSalesDays ?? 1))}/4d)`
+        : "";
+    tradeoffLine = `Proven ★ Great pair${scoreTxt}${trendTxt} · ${priceTag} ${genreLeadLabel}, ${input.estDays}d build.`;
     tradeoffTone = "good";
   } else if (input.discoveredFit === "okay" || input.discoveredFit === "bad") {
     const scoreTxt = input.priorComboScore ? ` (★${input.priorComboScore}/10)` : "";
@@ -2107,7 +2209,11 @@ export function buildPitchTradeoffBrief(input: PitchTradeoffBriefInput): PitchTr
     const scoreTxt = input.priorComboScore ? ` (★${input.priorComboScore}/10)` : "";
     tradeoffLine = `Dependable ○ Good pair${scoreTxt} · ${priceTag} ${genreLeadLabel} (${input.estDays}d), or test an untried Genre to hunt ★ Great.`;
     tradeoffTone = "neutral";
-  } else if (input.isFavored) {
+  } else if (effTrendWindow === "partial") {
+    const days = Math.max(1, Math.min(3, Number(input.trendSalesDays ?? 1)));
+    tradeoffLine = `🔥 +20% demand covers ${days}/4 launch sales days before ${sName} ends · ${priceTag} ${genreLeadLabel} (${input.estDays}d).`;
+    tradeoffTone = "amber";
+  } else if (effTrendWindow === "full") {
     tradeoffLine =
       input.estDays <= 2
         ? `🔥 +20% season demand & quick ${input.estDays}d turn, trading a smaller ${priceTag} ticket (${genreLeadLabel}).`
@@ -2179,6 +2285,8 @@ export function buildActiveBuildDirection(input: {
   favoredTopicIds?: string[] | null;
   rivalTopicId?: string | null;
   shippedHistory?: any[] | null;
+  dayOfSeason?: number | null;
+  seasonLengthDays?: number;
 }): ActiveBuildDirectionSummary {
   const dev = input.dev ?? {};
   const wD = Number(input.typeWeights?.design ?? 2);
@@ -2222,9 +2330,24 @@ export function buildActiveBuildDirection(input: {
 
   const topicId = String(dev.topicId ?? "");
   const favored = input.favoredTopicIds ?? [];
-  if (topicId && favored.includes(topicId)) {
+  const slipPending = Boolean(typeof dev.slip === "object" && dev.slip ? dev.slip.pending : dev.slip === true);
+  const remDevDays = dev.ready
+    ? 0
+    : Math.max(0, Number(dev.devDaysRequired ?? 0) - Number(dev.devDays ?? 0)) + (slipPending ? 1 : 0);
+  const win = evaluateSeasonalLaunchWindow({
+    dayOfSeason: input.dayOfSeason,
+    estDaysRemaining: remDevDays,
+    isFavoredToday: Boolean(topicId && favored.includes(topicId)),
+    isRivalToday: Boolean(topicId && input.rivalTopicId && input.rivalTopicId === topicId),
+    seasonLengthDays: input.seasonLengthDays,
+  });
+  if (win.trendWindow === "full") {
     tags.push({ id: "trend", label: "🔥 +20% Trend", tone: "great" });
-  } else if (topicId && input.rivalTopicId && input.rivalTopicId === topicId) {
+  } else if (win.trendWindow === "partial") {
+    tags.push({ id: "trend", label: `🔥 +20% (${win.trendSalesDays}/4d)`, tone: "amber" });
+  } else if (win.trendWindow === "missed") {
+    tags.push({ id: "trend", label: "⏳ Trend Ends Pre-Ship", tone: "amber" });
+  } else if (win.rivalWindow === "active") {
     tags.push({ id: "rival", label: "⚠ −10% Rival", tone: "warn" });
   }
 

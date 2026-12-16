@@ -3,6 +3,7 @@ import type { SeasonId } from "../../engine/types";
 import {
   contractClientName,
   eventDisplay,
+  extractFavoredTopicIds,
   extractFavoredTopicNames,
   getUnlockedKeepsakes,
   rivalName,
@@ -35,7 +36,16 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   // 1. Season Calendar, 7-Day Planner, Trends & Inline Rival Watch (Primary Board Card)
   const cal = tycoon.calendar;
   if (cal) {
-    const favNames = extractFavoredTopicNames(cal).join(", ");
+    const lockedTopicIds = new Set(
+      (tycoon.topics ?? []).filter((t: any) => t.unlocked === false).map((t: any) => String(t.id)),
+    );
+    const favIds = extractFavoredTopicIds(cal);
+    const favNames =
+      favIds.length > 0
+        ? favIds
+            .map((id) => `${topicName(id)}${lockedTopicIds.has(id) ? " (🔒 Research)" : ""}`)
+            .join(", ")
+        : extractFavoredTopicNames(cal).join(", ");
     const nextEv = cal.nextEvent ? eventDisplay(cal.nextEvent) : null;
     const planner = buildSeasonPlanner({
       calendar: cal,
