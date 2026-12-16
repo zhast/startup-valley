@@ -2,41 +2,29 @@
 
 ## 1. Architecture Boundaries (Strictly Preserved)
 - **Single source of offline tycoon truth**: All simulation rules, SQLite persistence (OPFS WASM), reviews, sales curves, seasons, contracts, rivals, upgrades, research, payroll, pace/raises/profit-share, and flash sales stay inside `harness/` and `web/src/worker.ts` + `web/src/bridge.ts`. Zero changes to `harness/` or `game/`.
-- **Complete Frontend Modularization (`web/src/ui/` & `web/src/engine/`)**:
-  - `web/src/ui/hud.ts`: Decomposed from 3,025 lines down to focused UI tabs (`tabs/projectsTab.ts`, `tabs/teamTab.ts`, `tabs/studioTab.ts`, `tabs/boardTab.ts`, `tabs/tabContext.ts`), `backupCodec.ts`, `dialogueFlows.ts`, `hudChrome.ts`, `hudActions.ts`, and `postcard.ts`.
-  - `web/src/ui/modals.ts`: Decomposed from **2,120 lines → 243 lines (`-88.5%`)** into 5 cohesive submodules under `web/src/ui/modals/` (`modalShell.ts`, `ceremonyModals.ts`, `worldModals.ts`, `hallOfFameModal.ts`, `chronicleAndJamModals.ts`).
-  - `web/src/engine/dioramaApp.ts`: Decomposed from **1,537 lines → 933 lines (`-39.3%`)** by extracting `sceneDirector.ts` (ambient banter, visitor scheduling, festival cast staging, walk-off portals, work-bubble selection), `worldWidgets.ts` (Field Notes, Creative Sparks, Desk Bugs, Portal Prompts), `dioramaCamera.ts`, and `studioDecor.ts`.
-  - Fast Node unit test suite (`web/test/kamakura-systems.test.mjs`, **20 unit tests**, zero new npm packages) wired into `cd web && npm test` alongside the 11 OPFS WASM SQLite tests (**31/31 total**).
-- **Zero runtime AI/network**: All NB3 artwork is bundled statically in `web/public/`; pixel Box-Art (`web/src/ui/boxArt.ts`), 3-mechanic playable 16-bit CRT scenes (`web/src/ui/crtDemo.ts`), Studio Decor (`web/src/engine/studioDecor.ts`), Kamakura Postcard compositor (`web/src/ui/postcard.ts`), Director Takeda's crimson wax-seal crest SVG, living-world 4-season shaders, festival sky atmospheres, and Ren's 6-track procedural Web Audio jukebox (`web/src/engine/audio.ts`) run 100% offline.
+- **Complete Frontend & CSS Modularization (`web/src/ui/` & `web/src/engine/`)**:
+  - `web/src/ui/hud.css`: Decomposed from **3,066 lines → 6 lines (`-99.8%`)** into 5 focused native-Vite CSS partials under `web/src/ui/styles/` (`base-hud.css`, `drawer-tabs.css`, `modals-dialogue.css`, `crt-jukebox-postcard.css`, `responsive.css`).
+  - `web/src/ui/storyEngine.ts`: Decomposed from **1,878 lines → 5 lines (`-99.7%`, `< 120` target)** barrel re-exporting 4 clean submodules under `web/src/ui/story/` (`kamakuraWorldData.ts`, `storyState.ts`, `storyChapters.ts`, `seasonalChallenges.ts`).
+  - `web/src/ui/modals.ts`: Decomposed from **2,120 lines → 248 lines (`-88.3%`)** into 5 submodules under `web/src/ui/modals/`.
+  - `web/src/engine/dioramaApp.ts`: Decomposed from **1,537 lines → 936 lines (`-39.1%`)** via `sceneDirector.ts`, `worldWidgets.ts`, `dioramaCamera.ts`, and `studioDecor.ts`.
+  - Fast Node unit test suite (`web/test/kamakura-systems.test.mjs`, **30 unit tests**, zero new npm packages) wired into `cd web && npm test` alongside the 11 OPFS WASM SQLite tests (**41/41 total**).
+- **Zero runtime AI/network**: All NB3 artwork is bundled statically in `web/public/`; pixel Box-Art, 3-mechanic 16-bit CRT scenes, Studio Decor, Kamakura Postcard & Scrapbook thumbnails, Director Takeda's crest SVG, living-world 4-season shaders, festival sky atmospheres, and Ren's 6-track procedural Web Audio jukebox run 100% offline.
 
-## 2. Pixel-Quantized Living World, 4-Season Shader & 4 Festival Skies (`livingWorldFilter.ts` + `ambientEffects.ts`)
-- **640×360 RGB Animation Masks (`anim_mask.png`) for ALL 5 dioramas**:
-  - **Red (`R`)**: Gradient-weighted foliage & cloth sway with trunks/rods 0px anchored.
-  - **Green (`G`)**: Organic dual-frequency phase-jittered ocean shimmer (zero horizontal banding!), shoreline foam crawl (`248`), and Bamboo Hill Shrine two-basin koi pond (`162`).
-  - **Blue (`B`)**: ALL 4 coastal wooden rowboats (`tier1`, `tier2`, `town`, `expo`) gently bobbing 1px vertically on the tide + hanging paper lanterns swinging 1px horizontally.
-- **GPU 4-Season World Transformations (`uSeason: 0..3`)**: Strictly gated inside organic foliage (`m.r > 0.02`, hue-filtered) and water (`m.g > 0.02`) masks while preserving `StaticBox: 0px` bit-exact static architecture across Spring, Summer, Fall, and Winter.
-- **4 Signature Festival Sky Atmospheres (`ambientEffects.ts`)**: Selectable inside Photo Mode (`P`) & Chronicle (and triggered on calendar festival/expo days): **🌸 Sakura Night Breeze**, **🎆 Enoshima Summer Fireworks** (pixel starbursts + warm halos + bay water reflections), **🌕 Autumn Tsukimi Moon** (luminous moon + shimmering water column), and **❄ Winter Snow Lanterns** (crystalline snow + amber lantern blooms). All respect Calm Motion Mode (`sv_kamakura_calm_motion_v1` + `prefers-reduced-motion`).
+## 2. Seasonal Kamakura Challenges & Dynamic Postmark Seals (`seasonalChallenges.ts` + `backupCodec.ts` v3)
+- **12 Unique Seasonal Studio Challenges (3 per season)** evaluated automatically from authoritative `harness` state + local social/exploration progress (`Spring Debut Craft`, `Coastal Neighbor Warmth`, `Shonan Explorer`, `Trinitron High-Roller`, `Festival Hype`, `Tidepool Alchemist`, `Autumn Critic Darling`, `Cozy Cedar Studio`, `Lantern Friendship`, `Winter Studio Craft`, `Year-End Legend`, `Kamakura Naturalist`).
+- Completing all 3 challenges in a season permanently unlocks that season's **Seasonal Postmark Seal** (`🌸 SAKURA`, `☀ SHONAN`, `🍁 MOMIJI`, `❄ YUKI`) with a fanfare toast, displayed on the **Board Tab Seasonal Seals Ribbon**, stamped in the **Kamakura Studio Chronicle** header, and inked dynamically beside the circular wave cancel postmark on exported **Kamakura Postcards** (`postcard.ts`).
+- `backupCodec.ts` upgraded to **`kamakura-studio-backup-v3`** (preserving seasonal seals & scrapbook photos) while remaining 100% backwards-compatible with `v1` and `v2` backup files.
 
-## 3. Earnable In-World Studio Decor & Dynamic Shipped-Game Wall Posters (`studioDecor.ts` + `studioTab.ts`)
-- **6 Pixel-Native `640×360` Studio Decor Items** rendered across both `tier1-seaside-studio` and `tier2-studio-loft` with split depth layering (`wallLayer` at `zIndex: 120` + `propLayer` at `zIndex: 235`) and `StaticBox: 0px` preserved:
-  1. **Wall of Fame Mini Posters** (ship Game #1) — dynamically renders up to 3 framed pixel posters on the cedar studio wall matching the Theme palette & Cartridge Shell accent of your top shipped & Pier Jam games.
-  2. **Indoor Paper Lantern Garland** (Ch. 2 or 2+ Keepsakes) — gently swaying warm amber paper lanterns strung along the timber beam.
-  3. **Sakura & Sea-Glass Desk Bonsai** (3+ Field Notes) — crisp ceramic-potted pixel bonsai on the studio counter.
-  4. **Enoden Tram & Mini Trophy** (Ch. 6 or 1+ Award) — green-and-cream Enoden tram collectible beside a golden trophy.
-  5. **Kitsune Friendly Rival Pennant** (Ch. 2/7 or 1+ Pier Game Jam) — crimson-and-gold pennant mounted by the corkboard.
-  6. **Hearth Tea Lantern for Mikan** (Niboshi Treats or Standing Desk) — warm glowing shoji floor lantern beside Mikan's cushion.
-- Unlocked & placed state persists in `storyEngine.ts` and `backupCodec.ts` v2 JSON backups, toggled live inside `studioTab.ts` (`Decor: X / 6 Placed`).
+## 3. In-Game Kamakura Photo Scrapbook Album & Photo Mode Lighting Toggle (`scrapbook.ts` + `hudChrome.ts`)
+- **Photo Mode (`P`) Pill Bar**: Includes 1-click **`☀/🌙 Lighting`** (`Morning / Sunny / Golden / Dusk`), **`Season`**, **`Festival Sky`**, **`📷 Save Postcard`**, and **`Exit`**.
+- **Offline Scrapbook Album (`sv_kamakura_scrapbook_v1`)**: `#postcard-preview-modal` offers **`📌 Pin to Scrapbook`**, compressing postcards into compact `480×307` JPEG thumbnails (capped cleanly at 6 memories with quota-safe persistence).
+- **Studio Chronicle 2×3 Polaroid Gallery**: Players click any pinned Polaroid to open the Memory Lightbox, edit its 1-line memory caption, download it, or unpin it; cleared cleanly on `Start New Studio`.
+- **Gold-Star Wall Posters (`studioDecor.ts`)**: Wall of Fame mini posters feature warm 1px cedar drop shadows plus a crisp golden corner star pixel on `9–10` Gold-Seal cartridges.
 
-## 4. 3 Distinct 16-Bit CRT Genre Mechanics & Studio Arcade Leaderboard (`crtDemo.ts` + `hallOfFameModal.ts`)
-- Dispatches genuine genre-tailored 1-button (`Space` / Click / Tap) playable loops across all 10 Theme worlds on the `160×100` nearest-neighbor retro CRT:
-  - **ACTION** (`Cozy RPG` / `Metroidvania`): Platformer jump & double-spark dash with Combo Streak multiplier (`×2`–`×4`) and pixel hit-stop flash.
-  - **PUZZLE** (`Pixel Puzzle` / `Tactics RPG`): 5-column gliding rune & timing-lock drop into glowing target columns for chain clears & harmonic arpeggios.
-  - **COZY RHYTHM** (`Life Sim` / `Visual Novel`): Matcha cups, musical notes, and hearts drifting across a rhythm catch ring with `PERFECT!` streak feedback.
-- Per-cartridge Arcade `HI-SCORE` records persist in `storyEngine.ts` + JSON backup and power the **🕹 Shonan Trinitron Arcade High Scores** strip inside Hall of Fame with one-click `"▶ Beat Score"` launches.
+## 4. Live Team Mood Synergy Cues & 4-Stop Studio Showcase Tour (`teamTab.ts` + `sceneDirector.ts`)
+- **Live Team Mood Synergy (`computeTeamMemberMood`)**: Pure presentation layer reading real `harness` + social state (`☕ Needs Tea` during crunch or `>= 2` bugs → `✨ Inspired` after a Loved gift, Tea Picnic, `8+` hit, or `4♥` → `⚡ In the Zone` during clean builds → `🌿 Cozy`), displayed on each staff card in `teamTab.ts` with actionable tips and floating studio emotes.
+- **4-Stop Interactive Studio Tour (`buildStudioTourStops` + `dioramaCamera.ts`)**: Launched via **`🎬 Tour`** inside `studioTab.ts` or the **`T`** keyboard shortcut in the Studio scene; glides smoothly across **Dev Desks**, **Wall of Fame & Corkboard**, **Mikan & Tea Counter**, and **Seaside Veranda & Bay** with personalized captions referencing your top shipped game and placed decor, automatically shifting `#studio-tour-bar` clear of open drawers and returning camera control cleanly on completion or `Esc`.
 
-## 5. Photo Mode Kamakura Pixel Postcard Exporter (`postcard.ts` + `modals.ts`)
-- Photo Mode (`P`) offers compact `[Season]`, `[Festival Sky]`, `[📷 Save Postcard]`, and `[Exit]` controls.
-- `renderKamakuraPostcardDataUrl` composites the live PixiJS WebGL canvas (`preserveDrawingBuffer: true`, upscaled 2× nearest-neighbor to `1280×720`) onto a warm-parchment `1344×860` postcard frame with Studio Name, Season/Year/Day, earned Studio Motto, Kamakura wave postmark seal, and a perforated corner Pixel Box-Art postage stamp of your flagship cartridge — previewed in an accessible `#postcard-preview-modal` (`role="dialog"`, `aria-modal="true"`) with offline PNG download.
-
-## 6. Year 2 Story Arc, Ren's Jukebox, Career Analytics & Honest Awards
-- **7-Chapter Kamakura Story Arc (`storyEngine.ts`)**: Year 1 (Ch. 1–5 + 10-character Enoshima Lantern Finale) + Year 2 **Ch. 6 (*The Enoden Coastal Crossover*)** + **Ch. 7 (*The Shonan All-Night Indie Game Jam*)** with playable **48-Hour Pier Game Jam**, **Custom Cartridge Designer**, **12/12 Career Milestones**, **Ren's 6-Track Coastal Jukebox** with animated 8-bar pixel EQ, **Studio Career Analytics `<canvas>`** chart, **Honest Golden Cartridge Awards Brackets**, and full ARIA modal accessibility.
+## 5. Living World, Year 2 Story Arc, 3-Mode CRT & Accessibility
+- **640×360 RGB Animation Masks & 4-Season GPU Shader (`livingWorldFilter.ts`)**: All 5 scenes & all 4 seasons preserve bit-exact `StaticBox: 0px` static architecture while animating foliage/cloth (`R`), dual-frequency ocean & koi pond (`G`), and all 4 coastal boats + hanging lanterns (`B`), plus 4 Festival Sky Atmospheres and Calm Motion Mode.
+- **7-Chapter Story Arc, 3-Mode Playable CRT & Honest Awards**: Year 1 (Ch. 1–5 + 10-character Finale) + Year 2 (Ch. 6–7 + 48-Hour Pier Game Jam + Custom Cartridge Designer + 12/12 Milestones), `ACTION` / `PUZZLE` / `COZY RHYTHM` CRT loops + Arcade High-Score Leaderboard, Ren's 6-Track Coastal Jukebox, Career Analytics `<canvas>`, Honest Golden Cartridge Awards, and full ARIA dialog accessibility.

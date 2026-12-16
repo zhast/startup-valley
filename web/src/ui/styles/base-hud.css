@@ -488,6 +488,11 @@ html, body {
   display: flex;
 }
 
+.hud-layer.drawer-open .studio-tour-bar {
+  left: calc((100vw - 404px) / 2);
+  max-width: min(580px, calc(100vw - 436px));
+}
+
 .studio-tour-copy {
   display: flex;
   flex-direction: column;

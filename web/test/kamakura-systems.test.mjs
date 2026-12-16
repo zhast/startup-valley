@@ -88,6 +88,7 @@ const postcardUrl = compileModule("ui/postcard.ts", "postcard.mjs", {
   "./boxArt": "./boxArt.mjs",
   "./storyEngine": "./storyEngine.mjs",
 });
+const scrapbookUrl = compileModule("ui/scrapbook.ts", "scrapbook.mjs");
 
 const isoNav = await import(isoNavUrl);
 const audioMod = await import(audioUrl);
@@ -97,6 +98,7 @@ const japaneseTheme = await import(japaneseThemeUrl);
 await import(boxArtUrl);
 const sceneDirector = await import(sceneDirectorUrl);
 const postcardMod = await import(postcardUrl);
+const scrapbookMod = await import(scrapbookUrl);
 
 // ============================================================================
 // 1. isoNav.ts — Polygon Containment, Clamping & Doorway-Safe Pathfinding
@@ -602,4 +604,282 @@ test("postcard: formatPostcardStampMeta formats Studio, Location, Festival Sky t
   assert.match(meta.subLine, /SUMMER · YEAR 2 · DAY 14 · HANABI FIREWORKS/);
   assert.equal(meta.postmarkLine, "KAMAKURA BAY · Y2");
   assert.equal(meta.filename, "shonan-lantern-studio-y2-d14-postcard.png");
+});
+
+// ============================================================================
+// 11. seasonalChallenges, backupCodec v3, scrapbook, teamMood & Studio Tour
+// ============================================================================
+test("seasonalChallenges: getChallengesForSeason returns 3 unique challenges per season (12 total)", () => {
+  assert.equal(storyEngine.SEASONAL_CHALLENGES.length, 12);
+  for (const s of storyEngine.SEASON_ORDER) {
+    assert.equal(storyEngine.getChallengesForSeason(s).length, 3);
+    assert.ok(storyEngine.SEASONAL_SEALS[s]?.postmarkWord);
+  }
+});
+
+test("seasonalChallenges: evaluates Spring challenges & unlocks Spring Postmark Seal cleanly", () => {
+  memStorage.clear();
+  storyEngine.recordFieldNoteDiscovery("fn_studio_boat");
+  storyEngine.recordFieldNoteDiscovery("fn_shrine_koi");
+  storyEngine.claimRegionalGift("uji_matcha", 1);
+  const giftRes = storyEngine.giveRegionalGift("uji_matcha", "mira");
+  assert.equal(giftRes.loved, true);
+
+  const rep = storyEngine.evaluateSeasonalChallenges({
+    season: "spring",
+    shippedCount: 1,
+    hasZeroBugShip: true,
+    discoveredCombos: 1,
+    bestScore: 7,
+    townDayTaken: false,
+    expoBooked: false,
+    officeLevel: 1,
+    engineOwned: false,
+    heartKeepsakes: 0,
+    placedDecorCount: 1,
+  });
+  assert.equal(rep.completedCount, 3);
+  assert.equal(rep.sealEarned, true);
+  assert.equal(rep.newlyEarnedSeal, "spring");
+  assert.ok(rep.earnedSeals.includes("spring"));
+});
+
+test("seasonalChallenges: preserves earned seals across seasons and unlocks Summer/Fall/Winter", () => {
+  memStorage.clear();
+  storyEngine.recordCrtHighScore("g1", 55);
+  const sum = storyEngine.evaluateSeasonalChallenges({
+    season: "summer",
+    shippedCount: 1,
+    hasZeroBugShip: false,
+    discoveredCombos: 4,
+    bestScore: 9,
+    townDayTaken: true,
+    expoBooked: false,
+    officeLevel: 2,
+    engineOwned: true,
+    heartKeepsakes: 2,
+    placedDecorCount: 3,
+  });
+  assert.equal(sum.sealEarned, true);
+  assert.ok(sum.earnedSeals.includes("summer"));
+  assert.ok(sum.earnedSeals.includes("fall"));
+});
+
+test("backupCodec: v3 round-trip preserves seasonal seals & scrapbook, and stays v1/v2 backwards-compatible", () => {
+  memStorage.clear();
+  storyEngine.recordFieldNoteDiscovery("fn_studio_boat");
+  storyEngine.recordFieldNoteDiscovery("fn_shrine_koi");
+  storyEngine.claimRegionalGift("uji_matcha", 1);
+  storyEngine.giveRegionalGift("uji_matcha", "mira");
+  storyEngine.evaluateSeasonalChallenges({
+    season: "spring",
+    shippedCount: 1,
+    hasZeroBugShip: true,
+    discoveredCombos: 2,
+    bestScore: 8,
+    townDayTaken: false,
+    expoBooked: false,
+    officeLevel: 1,
+    engineOwned: false,
+    heartKeepsakes: 0,
+    placedDecorCount: 2,
+  });
+  scrapbookMod.pinScrapbookPhoto({
+    thumbDataUrl: "data:image/jpeg;base64,/9j/4AAQ",
+    caption: "Spring sakura over Kamakura",
+    studioName: "Lantern Bay Works",
+    season: "spring",
+    year: 1,
+    day: 4,
+    locationName: "Kamakura Seaside Studio",
+    motto: "Handmade pixel worlds.",
+    filename: "lantern-y1-d4.png",
+    earnedSeals: ["spring"],
+  }, memStorage);
+
+  const rawV3 = backupCodec.serializeStudioBackup(
+    { studioName: "Lantern Bay Works", state: { clock: { day: 4 }, journey: { company: { cashCents: 25000, reputation: 12 }, tycoon: { history: [{}] } } }, officeLevel: 1 },
+    memStorage,
+  );
+  const parsedV3 = backupCodec.parseAndValidateBackup(rawV3);
+  assert.equal(parsedV3.schema, backupCodec.BACKUP_SCHEMA_V3);
+  assert.equal(parsedV3.localMeta.scrapbook?.length, 1);
+
+  const target = new MemoryStorage();
+  backupCodec.applyStudioBackup(parsedV3, target);
+  assert.equal(scrapbookMod.loadScrapbookPhotos(target).length, 1);
+
+  // Backwards-compatibility check: v1 and v2 payloads without scrapbook must still parse & apply!
+  for (const oldSchema of [backupCodec.BACKUP_SCHEMA_V1, backupCodec.BACKUP_SCHEMA_V2]) {
+    const legacy = JSON.stringify({
+      schema: oldSchema,
+      exportedAt: "2026-01-01T00:00:00.000Z",
+      studioName: "Legacy Kamakura",
+      studioSummary: { day: 3, cashCents: 10000, fans: 4, shippedGames: 1, officeLevel: 1 },
+      localMeta: { storyState: { seenChapters: [1] }, hearts: null, heartEvents: null, gameTitles: null, emaWish: "Ship great games!" },
+    });
+    const ok = backupCodec.parseAndValidateBackup(legacy);
+    assert.equal(ok.schema, oldSchema);
+    assert.equal(ok.studioName, "Legacy Kamakura");
+  }
+});
+
+test("scrapbook: pin, edit caption, unpin, and cap cleanly at MAX_SCRAPBOOK_PHOTOS (6)", () => {
+  memStorage.clear();
+  let lastId = "";
+  for (let i = 1; i <= 8; i++) {
+    const { photo } = scrapbookMod.pinScrapbookPhoto({
+      thumbDataUrl: `data:image/jpeg;base64,thumb${i}`,
+      caption: `Memory #${i}`,
+      studioName: "Shonan Studio",
+      season: "summer",
+      year: 1,
+      day: i,
+      locationName: "Enoshima Lantern Pier",
+      festivalAtmosphere: "summer_fireworks",
+      motto: "Pixel tide.",
+      filename: `shot-${i}.png`,
+    }, memStorage);
+    lastId = photo.id;
+  }
+  const all = scrapbookMod.loadScrapbookPhotos(memStorage);
+  assert.equal(all.length, scrapbookMod.MAX_SCRAPBOOK_PHOTOS);
+  assert.equal(all[0].caption, "Memory #8");
+
+  const edited = scrapbookMod.updateScrapbookCaption(lastId, "Hanabi night with the whole team!", memStorage);
+  assert.equal(edited?.caption, "Hanabi night with the whole team!");
+  assert.equal(scrapbookMod.loadScrapbookPhotos(memStorage)[0].caption, "Hanabi night with the whole team!");
+
+  const afterUnpin = scrapbookMod.unpinScrapbookPhoto(lastId, memStorage);
+  assert.equal(afterUnpin.length, 5);
+});
+
+test("scrapbook: gracefully handles localStorage quota errors without throwing", () => {
+  const tightStorage = {
+    val: null,
+    getItem() { return this.val; },
+    setItem(_k, v) {
+      if (v.length > 350) throw new Error("QuotaExceededError");
+      this.val = v;
+    },
+    removeItem() { this.val = null; },
+  };
+  const saved = scrapbookMod.saveScrapbookPhotos(
+    [
+      {
+        id: "p1",
+        thumbDataUrl: "data:image/jpeg;base64," + "A".repeat(400),
+        caption: "Huge",
+        studioName: "S",
+        season: "spring",
+        year: 1,
+        day: 1,
+        locationName: "Studio",
+        festivalAtmosphere: "none",
+        motto: "",
+        filename: "p.png",
+        earnedSeals: [],
+        createdAt: "2026-01-01T00:00:00.000Z",
+      },
+    ],
+    tightStorage,
+  );
+  assert.equal(saved, true);
+  assert.equal(scrapbookMod.loadScrapbookPhotos(tightStorage).length, 0);
+});
+
+test("teamMood: computeTeamMemberMood prioritizes Needs Tea -> Inspired -> In the Zone -> Cozy", () => {
+  const tea = storyEngine.computeTeamMemberMood({
+    charId: "theo",
+    isDeveloping: true,
+    bugsCount: 3,
+    crunchActive: false,
+    townDayTaken: true,
+    recentHitScore: 9,
+    lovedGiftReceived: true,
+    hearts: 4,
+  });
+  assert.equal(tea.id, "needs_tea");
+
+  const inspired = storyEngine.computeTeamMemberMood({
+    charId: "mira",
+    isDeveloping: true,
+    bugsCount: 0,
+    crunchActive: false,
+    townDayTaken: false,
+    recentHitScore: 6,
+    lovedGiftReceived: true,
+    hearts: 2,
+  });
+  assert.equal(inspired.id, "inspired");
+
+  const zone = storyEngine.computeTeamMemberMood({
+    charId: "creative",
+    isDeveloping: true,
+    bugsCount: 1,
+    crunchActive: false,
+    townDayTaken: false,
+    recentHitScore: 6,
+    lovedGiftReceived: false,
+    hearts: 1,
+  });
+  assert.equal(zone.id, "in_zone");
+
+  const cozy = storyEngine.computeTeamMemberMood({
+    charId: "mira",
+    isDeveloping: false,
+    bugsCount: 0,
+    crunchActive: false,
+    townDayTaken: false,
+    recentHitScore: 6,
+    lovedGiftReceived: false,
+    hearts: 1,
+  });
+  assert.equal(cozy.id, "cozy");
+});
+
+test("sceneDirector: buildStudioTourStops returns 4 stops for Tier 1 & Tier 2 referencing decor & top game", () => {
+  const t1 = sceneDirector.buildStudioTourStops(1, {
+    studioName: "Shonan Lantern Studio",
+    topGameTitle: "Mikan Wave Dash DX",
+    topGameScore: 9,
+    placedDecorIds: ["wall_posters", "lantern_garland", "desk_bonsai", "mikan_lantern"],
+    niboshiOwned: true,
+  });
+  assert.equal(t1.length, 4);
+  assert.match(t1[1].caption, /Mikan Wave Dash DX/);
+  assert.match(t1[1].caption, /Gold Seal/);
+  assert.match(t1[2].caption, /Sakura Desk Bonsai/);
+
+  const t2 = sceneDirector.buildStudioTourStops(2, {
+    studioName: "Shonan Lantern Studio",
+    placedDecorIds: [],
+  });
+  assert.equal(t2.length, 4);
+  assert.notEqual(t2[1].x, t1[1].x);
+});
+
+test("storyEngine: barrel re-exports chapters, world data, state, and seasonal challenges cleanly", () => {
+  assert.equal(storyEngine.CHAPTER_CATALOG.length, 7);
+  assert.equal(storyEngine.KAMAKURA_FIELD_NOTES.length, 12);
+  assert.equal(storyEngine.REGIONAL_GIFTS.length, 5);
+  assert.equal(storyEngine.STUDIO_DECOR_CATALOG.length, 6);
+  assert.equal(typeof storyEngine.evaluateSeasonalChallenges, "function");
+  assert.equal(typeof storyEngine.computeTeamMemberMood, "function");
+});
+
+test("postcard: formatPostcardStampMeta handles all 4 locations & Winter Snow Lanterns", () => {
+  const town = postcardMod.formatPostcardStampMeta({
+    studioName: "Kamakura Works",
+    season: "winter",
+    year: 3,
+    day: 21,
+    scene: "town",
+    tier: 1,
+    motto: "Cozy snow.",
+    festivalAtmosphere: "winter_lanterns",
+  });
+  assert.match(town.headerLine, /KAMAKURA COASTAL LANE/);
+  assert.match(town.subLine, /WINTER · YEAR 3 · DAY 21 · SNOW LANTERNS/);
+  assert.equal(town.locationName, "Kamakura Coastal Lane");
 });

@@ -316,6 +316,21 @@ try {
     }
   }
 
+  // Squash any remaining bugs cleanly so Game #1 ships with 0 bugs (earning Spring Debut Craft!)
+  const fixBtn = page.locator("button", { hasText: /Squash Bugs/i });
+  if ((await fixBtn.count()) > 0 && !(await fixBtn.first().isDisabled())) {
+    await fixBtn.first().click();
+    await page.waitForTimeout(180);
+    await page.click("#btn-end-day");
+    await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+    await page.click("#btn-ledger-wake");
+    await page.waitForTimeout(240);
+    if (await page.locator("#portrait-dialogue.open").count()) {
+      await page.locator(".dialogue-actions button").first().click();
+      await page.waitForTimeout(180);
+    }
+  }
+
   await page.click("#btn-ship-release");
   await page.waitForSelector("#review-ceremony-modal", { timeout: 8000 });
   await page.waitForTimeout(1900);
@@ -758,11 +773,40 @@ try {
   console.log("STUDIO_DECOR_6_OF_6_PASS:", decorBadgeTxt);
 
   // =========================================================================
-  // 5f. 4 SEASONAL FESTIVAL SKIES + PHOTO MODE KAMAKURA POSTCARD EXPORTER!
+  // 5e-2. SEASONAL KAMAKURA CHALLENGES & DYNAMIC POSTMARK SEALS (Board Tab)!
+  // =========================================================================
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="story"]');
+  await page.waitForSelector("#seasonal-challenge-card", { timeout: 5000 });
+  await page.waitForTimeout(180);
+  const seasonalCheck = await page.evaluate(() => {
+    const card = document.getElementById("seasonal-challenge-card");
+    const doneRows = card ? card.querySelectorAll(".seasonal-challenge-row.done").length : 0;
+    const earnedSeals = card ? [...card.querySelectorAll(".seasonal-seal-chip.earned")].map((el) => el.textContent?.trim()) : [];
+    return { doneRows, earnedSeals, text: card?.textContent || "" };
+  });
+  if (seasonalCheck.doneRows < 3 || !seasonalCheck.earnedSeals.some((s) => s?.includes("SAKURA"))) {
+    throw new Error(`Expected Spring Seasonal Seal (3/3 challenges) on Board tab, got: ${JSON.stringify(seasonalCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "26_seasonal_challenges_and_seals.png") });
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(160);
+  console.log("SEASONAL_CHALLENGES_AND_SEALS_PASS:", JSON.stringify({ doneRows: seasonalCheck.doneRows, earnedSeals: seasonalCheck.earnedSeals }));
+
+  // =========================================================================
+  // 5f. 4 SEASONAL FESTIVAL SKIES + PHOTO MODE LIGHTING + POSTCARD & SCRAPBOOK!
   // =========================================================================
   await page.keyboard.press("p");
   await page.waitForTimeout(180);
-  // Cycle Festival Sky -> Sakura Night -> Summer Hanabi Fireworks (captured mid-burst!)
+  // Test 1-click Photo Mode Lighting toggle (#btn-photo-lighting)!
+  const lightBefore = await page.locator("#btn-photo-lighting").textContent();
+  await page.click("#btn-photo-lighting");
+  await page.waitForTimeout(120);
+  const lightAfter = await page.locator("#btn-photo-lighting").textContent();
+  if (!lightBefore || !lightAfter || lightBefore === lightAfter) {
+    throw new Error(`Photo Mode 1-click Lighting toggle did not cycle: before=${lightBefore}, after=${lightAfter}`);
+  }
+  // Cycle Festival Sky -> Sakura Night -> Summer Hanabi Fireworks (captured mid-burst at Dusk!)
   await page.click("#btn-photo-festival");
   await page.waitForTimeout(140);
   await page.click("#btn-photo-festival");
@@ -792,6 +836,13 @@ try {
   ) {
     throw new Error(`Kamakura Postcard Exporter check failed: ${JSON.stringify(postcardCheck)}`);
   }
+  // Pin this Dusk Hanabi Fireworks Postcard (with Spring Seasonal Seal!) into Kamakura Photo Scrapbook!
+  await page.click("#btn-postcard-pin");
+  await page.waitForTimeout(260);
+  const pinLabel = await page.locator("#btn-postcard-pin").textContent();
+  if (!pinLabel || !pinLabel.includes("Pinned")) {
+    throw new Error(`Expected postcard pin confirmation, got: ${pinLabel}`);
+  }
   await page.screenshot({ path: resolve(OUT_DIR, "25_festival_sky_and_postcard.png") });
   await page.click("#btn-postcard-done");
   await page.waitForTimeout(140);
@@ -799,7 +850,81 @@ try {
   await page.keyboard.press("p");
   await page.evaluate(() => window.__SV_DIORAMA__.app.setFestivalAtmosphere("none"));
   await page.waitForTimeout(160);
-  console.log("FESTIVAL_SKY_AND_POSTCARD_PASS:", JSON.stringify(postcardCheck));
+  console.log("FESTIVAL_SKY_AND_POSTCARD_PASS:", JSON.stringify({ ...postcardCheck, lightBefore, lightAfter, pinLabel }));
+
+  // =========================================================================
+  // 5f-2. KAMAKURA PHOTO SCRAPBOOK ALBUM & CAPTION EDITING (in Chronicle)!
+  // =========================================================================
+  await page.click("#btn-story-journal");
+  await page.waitForSelector("#scrapbook-gallery .scrapbook-polaroid", { timeout: 5000 });
+  await page.locator("#scrapbook-gallery .scrapbook-polaroid").first().click();
+  await page.waitForSelector("#scrapbook-lightbox-modal", { timeout: 5000 });
+  await page.fill("#scrapbook-caption-input", "Hanabi fireworks over Shonan Lantern Studio!");
+  await page.click("#btn-scrapbook-save-caption");
+  await page.waitForSelector("#scrapbook-gallery .scrapbook-polaroid", { timeout: 5000 });
+  await page.waitForTimeout(180);
+  const scrapbookCaption = await page.locator("#scrapbook-gallery .scrapbook-caption").first().textContent();
+  const chronicleSeals = await page.locator(".chronicle-seal-pill").count();
+  if (!scrapbookCaption?.includes("Hanabi fireworks") || chronicleSeals < 1) {
+    throw new Error(`Scrapbook caption or Chronicle seals check failed: caption=${scrapbookCaption}, seals=${chronicleSeals}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "27_scrapbook_photo_album.png") });
+  await page.click("#btn-journal-done");
+  await page.waitForTimeout(160);
+  console.log("SCRAPBOOK_ALBUM_PASS:", JSON.stringify({ scrapbookCaption, chronicleSeals }));
+
+  // =========================================================================
+  // 5f-3. TEAM MOOD SYNERGY BADGES & 4-STOP INTERACTIVE STUDIO TOUR!
+  // =========================================================================
+  await page.evaluate(() => {
+    window.__SV_DIORAMA__.app.setMood("golden", true);
+    window.__SV_DIORAMA__.hud.emitTeamMoodEmotes();
+  });
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="upgrades"]');
+  await page.waitForSelector("#btn-studio-tour", { timeout: 5000 });
+  await page.click("#btn-studio-tour");
+  await page.waitForSelector("#studio-tour-bar.visible", { timeout: 5000 });
+  // Advance to Stop 2 (Wall of Fame & Corkboard with gold-star mini posters!)
+  await page.click("#btn-tour-next");
+  await page.waitForTimeout(480);
+  const tourTitle = await page.locator("#studio-tour-title").textContent();
+  const tourCaption = await page.locator("#studio-tour-caption").textContent();
+  if (!tourTitle?.includes("2/4") || !tourCaption?.includes("Wall of Fame")) {
+    throw new Error(`Studio Tour Stop 2 check failed: title=${tourTitle}, caption=${tourCaption}`);
+  }
+  // Open Team tab briefly while tour bar stays active so BOTH live Mood Synergy chips AND Tour bar are verified & captured!
+  await page.click("#btn-studio");
+  await page.click('.drawer-tab[data-tab="team"]');
+  await page.waitForSelector(".mood-synergy-chip", { timeout: 5000 });
+  await page.waitForTimeout(260);
+  const moodChips = await page.evaluate(() =>
+    [...document.querySelectorAll(".mood-synergy-chip")].map((el) => ({
+      char: el.getAttribute("data-mood-char"),
+      text: el.textContent?.trim(),
+    })),
+  );
+  if (!moodChips.some((m) => m.text?.includes("Inspired"))) {
+    throw new Error(`Expected ✨ Inspired mood synergy badge in Team tab, got: ${JSON.stringify(moodChips)}`);
+  }
+  const tourOverlap = await page.evaluate(() => {
+    const bar = document.getElementById("studio-tour-bar")?.getBoundingClientRect();
+    const drawer = document.getElementById("studio-drawer")?.getBoundingClientRect();
+    if (!bar || !drawer) return { ok: false, barRight: 0, drawerLeft: 0 };
+    return { ok: bar.right <= drawer.left - 8, barRight: Math.round(bar.right), drawerLeft: Math.round(drawer.left) };
+  });
+  if (!tourOverlap.ok) {
+    throw new Error(`Studio Tour bar overlapped open Studio Drawer: ${JSON.stringify(tourOverlap)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "28_team_mood_and_studio_tour.png") });
+  // Verify Esc cleanly stops Studio Tour and restores camera zoom
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(160);
+  const tourEnded = await page.evaluate(() => !window.__SV_DIORAMA__.app.isCameraTourActive());
+  if (!tourEnded) throw new Error("Esc did not stop Studio Tour cleanly!");
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(160);
+  console.log("TEAM_MOOD_AND_STUDIO_TOUR_PASS:", JSON.stringify({ tourTitle, moodChips }));
 
   // =========================================================================
   // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
@@ -881,9 +1006,15 @@ try {
     const exported = hud.exportStudioBackupJson();
     const parsed = JSON.parse(exported);
     hud.importStudioBackupJson(exported);
-    return parsed.schema === "kamakura-studio-backup-v1" && parsed.localMeta?.storyState?.discoveredFieldNotes?.includes("fn_shrine_koi");
+    return (
+      parsed.schema === "kamakura-studio-backup-v3" &&
+      parsed.localMeta?.storyState?.discoveredFieldNotes?.includes("fn_shrine_koi") &&
+      parsed.localMeta?.storyState?.earnedSeasonalSeals?.includes("spring") &&
+      Array.isArray(parsed.localMeta?.scrapbook) &&
+      parsed.localMeta.scrapbook.length >= 1
+    );
   });
-  if (!backupOk) throw new Error("Studio JSON Backup export/import round-trip failed!");
+  if (!backupOk) throw new Error("Studio JSON Backup v3 export/import round-trip failed!");
   console.log("BACKUP_EXPORT_IMPORT_PASS");
 
   // =========================================================================
@@ -916,6 +1047,7 @@ try {
   await assertZeroHudOverlap(page, "390x844");
   await page.click("#btn-studio");
   await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
+  await page.click('.drawer-tab[data-tab="projects"]');
   await page.evaluate(() => {
     const db = document.getElementById("drawer-body");
     if (db) db.scrollTop = 0;
@@ -1050,14 +1182,23 @@ try {
   }
   const reloadedMeta = await page.evaluate(() => {
     const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    const sb = JSON.parse(localStorage.getItem("sv_kamakura_scrapbook_v1") || "[]");
     return {
       jams: (st.jamCartridges || []).length,
       decor: (st.unlockedDecor || []).length,
       crtScores: Object.keys(st.crtHighScores || {}).length,
+      seals: (st.earnedSeasonalSeals || []).length,
+      scrapbook: Array.isArray(sb) ? sb.length : 0,
     };
   });
-  if (reloadedMeta.jams < 1 || reloadedMeta.decor < 6 || reloadedMeta.crtScores < 2) {
-    throw new Error(`Expected Jam Carts, 6 Studio Decor & Arcade High Scores to persist across reload: ${JSON.stringify(reloadedMeta)}`);
+  if (
+    reloadedMeta.jams < 1 ||
+    reloadedMeta.decor < 6 ||
+    reloadedMeta.crtScores < 2 ||
+    reloadedMeta.seals < 1 ||
+    reloadedMeta.scrapbook < 1
+  ) {
+    throw new Error(`Expected Jam Carts, 6 Decor, Arcade Scores, Seasonal Seals & Scrapbook to persist across reload: ${JSON.stringify(reloadedMeta)}`);
   }
   await page.click("#btn-journal-done");
 
@@ -1091,7 +1232,7 @@ try {
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V9_PASS: 0 errors, Studio Decor & Wall Posters, 3 CRT Genre Modes & Arcade Leaderboard, 4 Festival Skies & Postcard Exporter, Custom Carts, Pier Jam, Ren's Jukebox, Career Analytics, Calm Motion & ARIA, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V10_PASS: 0 errors, Seasonal Challenges & Postmark Seals, Photo Scrapbook & Lighting Toggle, Team Mood Synergy & 4-Stop Studio Tour, Decor & Posters, 3 CRT Modes, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });
