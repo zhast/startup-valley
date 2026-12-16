@@ -6,7 +6,7 @@ import {
   staffPortrait,
   staffRole,
 } from "../japaneseTheme";
-import { computeTeamMemberMood, hasMatchaInspiredToday, loadStoryState } from "../storyEngine";
+import { computeTeamMemberMood, deriveAuthoritativeBaseSalaryCents, hasMatchaInspiredToday, loadStoryState } from "../storyEngine";
 import { fmtMoney, type DrawerTabContext } from "./tabContext";
 
 export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx: DrawerTabContext): void {
@@ -82,9 +82,9 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
       tb.className = "action-btn soft compact";
       tb.textContent = `+${lbl} (${fmtMoney(offer.costCents)})`;
       tb.disabled = !offer.enabled;
-      tb.title = sanitizeText(offer.reason || `Train ${lbl}`);
+      tb.title = sanitizeText(offer.reason || `Permanent +1 ${lbl}, $0/season (uses today's dev shift).`);
       tb.addEventListener("click", () =>
-        void ctx.runAction(() => ctx.worker.train(s.id, stat), `${staffName(s.id)} trained +1 ${lbl}!`),
+        void ctx.runAction(() => ctx.worker.train(s.id, stat), `${staffName(s.id)} trained +1 ${lbl}! ($0/season; rejoins dev work tomorrow)`),
       );
       row.appendChild(tb);
     }
@@ -127,6 +127,15 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
       }
     }
     card.appendChild(row);
+    const anyTrainOffered = Boolean(s.training?.design || s.training?.tech || s.training?.hype);
+    if (anyTrainOffered) {
+      const trainNote = document.createElement("div");
+      trainNote.className = "staff-mood-tip";
+      trainNote.textContent = s.trainedToday
+        ? "📚 In training today — skips today's dev shift and rejoins tomorrow."
+        : "Training adds +1 permanently ($0/season), using today's dev shift.";
+      card.appendChild(trainNote);
+    }
     body.appendChild(card);
   }
 
@@ -138,6 +147,16 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
     body.appendChild(recHdr);
 
     for (const c of recruits) {
+      const staffInfo = staffList.find((st: any) => st.id === c.id) ?? null;
+      const baseSalary = deriveAuthoritativeBaseSalaryCents(staffInfo);
+      const statChipsHtml = staffInfo
+        ? `<div class="stat-chips" style="margin-top:4px">
+            <span class="stat-chip">Des ${staffInfo.design}</span>
+            <span class="stat-chip">Code ${staffInfo.tech}</span>
+            <span class="stat-chip">Hype ${staffInfo.hype}</span>
+            ${baseSalary !== null && baseSalary > 0 ? `<span class="stat-chip">+${fmtMoney(baseSalary)}/season</span>` : ""}
+          </div>`
+        : "";
       const card = document.createElement("div");
       card.className = "card";
       card.innerHTML = `
@@ -149,6 +168,7 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
               <span class="badge amber">${c.costCents ? fmtMoney(c.costCents) : "Co-Founder"}</span>
             </div>
             <div class="card-sub">${staffRole(c.id, sanitizeText(c.role || ""))}</div>
+            ${statChipsHtml}
           </div>
         </div>
       `;

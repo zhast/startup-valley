@@ -170,7 +170,7 @@ export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCo
         <span class="badge ${u.owned ? "great" : "amber"}">${u.owned ? "Installed ✓" : fmtMoney(u.priceCents)}</span>
       </div>
       <div class="card-sub">${view.blurb}</div>
-      <div class="stat-chips"><span class="stat-chip">${view.effect}</span></div>
+      <div class="stat-chips"><span class="stat-chip">${view.effect}</span><span class="stat-chip">$0/season</span></div>
     `;
     if (!u.owned) {
       const btn = document.createElement("button");

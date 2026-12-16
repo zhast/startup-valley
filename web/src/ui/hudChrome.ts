@@ -283,8 +283,8 @@ export function renderHudTopBar(opts: {
     goal = `Commission waiting: ${topicName(acceptedContract.topicId, acceptedContract.topicName)} ${typeName(acceptedContract.typeId, acceptedContract.typeName)} (+${fmtMoney(acceptedContract.bonusCents)}) — click to start!`;
     goalAction = "projects";
   } else if (ownedUpgrades === 0 && (tycoon?.upgrades ?? []).some((u: any) => u.affordable)) {
-    goal = "Click Adopt Mikan at the bar (or Studio → Studio)!";
-    goalAction = "upgrades";
+    goal = "Pitch Game #2 — or invest (Team / Mikan)!";
+    goalAction = "projects";
   } else if (app.getTier() === 1) {
     goal = `${chapProg.shortGoal} (${history.length} shipped)`;
     goalAction = "story";

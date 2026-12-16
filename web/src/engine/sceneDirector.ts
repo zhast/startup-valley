@@ -625,7 +625,7 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
       return { stationId: "dev-desks", label: "Commission", intent: "pitch", tone: "amber" };
     }
     if (input.ownedUpgrades === 0 && input.hasAffordableUpgrade) {
-      return { stationId: "coffee-bar", label: "Adopt Mikan", intent: "upgrades", tone: "amber" };
+      return { stationId: "coffee-bar", label: "Adopt Mikan?", intent: "upgrades", tone: "amber", optional: true };
     }
     if (input.shippedCount > 0) {
       return { stationId: "dev-desks", label: "Pitch Next Game", intent: "pitch", tone: "teal" };

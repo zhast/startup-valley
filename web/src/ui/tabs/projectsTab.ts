@@ -588,6 +588,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
 
     const readiness = computeTeamCraftReadiness({
       staff: hiredStaff,
+      upgrades: tycoon.upgrades ?? [],
+      officeLevel: Number(tycoon.office?.level ?? 1),
       inspiredCount,
       engineId: pitch.selectedEngine || null,
       discoveredFit,
@@ -595,6 +597,13 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       isFavored,
       isRivalTopic,
     });
+    const upgradeParts: string[] = [];
+    if (readiness.upgradeBonusDesign > 0) upgradeParts.push(`+${readiness.upgradeBonusDesign} Des`);
+    if (readiness.upgradeBonusTech > 0) upgradeParts.push(`+${readiness.upgradeBonusTech} Code`);
+    if (readiness.upgradeBonusHype > 0) upgradeParts.push(`+${readiness.upgradeBonusHype} Hype`);
+    const statPillTitle = upgradeParts.length > 0
+      ? `Daily build craft (includes ${upgradeParts.join(", ")} from studio upgrades)`
+      : "Daily build craft from active studio team";
     const teamCount = readiness.teamCount;
 
     const latestShipped = shippedHistory[0] ?? null;
@@ -771,7 +780,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         <div class="pitch-chip-grid" id="pitch-type-chips">${typeChipsHtml}</div>
       </div>
       <div class="team-readiness-strip" id="team-readiness-strip">
-        <span class="readiness-pill stat">Des <strong>${readiness.totalDesign}</strong> · Code <strong>${readiness.totalTech}</strong> · Hype <strong>${readiness.totalHype}</strong></span>
+        <span class="readiness-pill stat" title="${statPillTitle}">Des <strong>${readiness.totalDesign}</strong> · Code <strong>${readiness.totalTech}</strong> · Hype <strong>${readiness.totalHype}</strong></span>
+        ${readiness.trainingTodayCount > 0 ? `<span class="readiness-pill tone-amber" title="Teammates trained today sit out today's dev tick and rejoin tomorrow.">📚 ${readiness.trainingTodayCount} Training</span>` : ""}
         ${readiness.inspiredCount > 0 ? `<span class="readiness-pill inspired">✨ ${readiness.inspiredCount} Inspired</span>` : ""}
         <span class="readiness-pill engine">${readiness.engineLabel}</span>
         <span class="readiness-pill tone-${readiness.synergyTone}">${readiness.synergyLabel}</span>

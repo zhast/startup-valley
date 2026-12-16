@@ -1182,6 +1182,10 @@ export interface TeamCraftReadiness {
   totalDesign: number;
   totalTech: number;
   totalHype: number;
+  upgradeBonusDesign: number;
+  upgradeBonusTech: number;
+  upgradeBonusHype: number;
+  trainingTodayCount: number;
   teamCount: number;
   inspiredCount: number;
   engineLabel: string;
@@ -1189,8 +1193,25 @@ export interface TeamCraftReadiness {
   synergyTone: "great" | "amber" | "danger" | "good";
 }
 
+/**
+ * Derives a staff member's authoritative base seasonal salary from harness
+ * `raise.salaryCents` (1.5x) and `profitShare.salaryCents` (0.5x) without
+ * hardcoding any balance numbers in the frontend.
+ */
+export function deriveAuthoritativeBaseSalaryCents(staffMember: any): number | null {
+  if (!staffMember || staffMember.id === "founder") return 0;
+  const raised = Number(staffMember.raise?.salaryCents);
+  const shared = Number(staffMember.profitShare?.salaryCents);
+  if (Number.isFinite(raised) && Number.isFinite(shared) && raised > 0 && raised >= shared) {
+    return Math.max(0, raised - shared);
+  }
+  return null;
+}
+
 export function computeTeamCraftReadiness(input: {
-  staff: Array<{ id?: string; hired?: boolean; design?: number; tech?: number; hype?: number }>;
+  staff: Array<{ id?: string; hired?: boolean; design?: number; tech?: number; hype?: number; trainedToday?: boolean }>;
+  upgrades?: Array<{ id?: string; owned?: boolean; kind?: string }>;
+  officeLevel?: number;
   inspiredCount?: number;
   engineId?: string | null;
   discoveredFit?: string | null;
@@ -1199,10 +1220,19 @@ export function computeTeamCraftReadiness(input: {
   isRivalTopic?: boolean;
 }): TeamCraftReadiness {
   const active = (input.staff ?? []).filter((s) => s.hired !== false);
-  const totalDesign = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.design ?? 0)), 0) : 2;
-  const totalTech = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.tech ?? 0)), 0) : 2;
-  const totalHype = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.hype ?? 0)), 0) : 2;
+  const baseDesign = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.design ?? 0)), 0) : 2;
+  const baseTech = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.tech ?? 0)), 0) : 2;
+  const baseHype = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.hype ?? 0)), 0) : 2;
   const teamCount = Math.max(1, active.length);
+  const ownedUpgrades = (input.upgrades ?? []).filter((u) => u && u.owned);
+  const officeBonus = Number(input.officeLevel ?? 1) >= 2 && teamCount > 0 ? 1 : 0;
+  const upgradeBonusDesign = ownedUpgrades.filter((u) => u.kind === "design" || u.id === "standing_desk").length * teamCount + officeBonus;
+  const upgradeBonusTech = ownedUpgrades.filter((u) => u.kind === "tech" || u.id === "second_monitor").length * teamCount + officeBonus;
+  const upgradeBonusHype = ownedUpgrades.filter((u) => u.kind === "hype" || u.id === "ring_light").length * teamCount;
+  const totalDesign = baseDesign + upgradeBonusDesign;
+  const totalTech = baseTech + upgradeBonusTech;
+  const totalHype = baseHype + upgradeBonusHype;
+  const trainingTodayCount = active.filter((s) => Boolean(s.trainedToday)).length;
   const inspiredCount = Math.max(0, Math.min(teamCount, Math.floor(Number(input.inspiredCount ?? 0))));
   const engineLabel = input.engineId ? "Kuma2D (+1★)" : "Hand-Rolled";
 
@@ -1238,6 +1268,10 @@ export function computeTeamCraftReadiness(input: {
     totalDesign,
     totalTech,
     totalHype,
+    upgradeBonusDesign,
+    upgradeBonusTech,
+    upgradeBonusHype,
+    trainingTodayCount,
     teamCount,
     inspiredCount,
     engineLabel,

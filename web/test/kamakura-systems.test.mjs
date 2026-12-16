@@ -3161,7 +3161,7 @@ test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, ret
     { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" },
   );
 
-  // Returning player idle studio: Adopt Mikan when affordable -> Pitch Next Game
+  // Returning player idle studio: Adopt Mikan? as optional invitation when affordable -> Pitch Next Game
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({
       ...base,
@@ -3171,7 +3171,7 @@ test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, ret
       ownedUpgrades: 0,
       hasAffordableUpgrade: true,
     }),
-    { stationId: "coffee-bar", label: "Adopt Mikan", intent: "upgrades", tone: "amber" },
+    { stationId: "coffee-bar", label: "Adopt Mikan?", intent: "upgrades", tone: "amber", optional: true },
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({
@@ -3892,4 +3892,51 @@ test("launch ticker navigation: resolveLaunchTickerTargetId matches active relea
   assert.equal(storyEngine.resolveLaunchTickerTargetId("p1", [p1Expired]), null);
   assert.equal(storyEngine.resolveLaunchTickerTargetId(null, [p1Expired]), null);
   assert.equal(storyEngine.resolveLaunchTickerTargetId(null, []), null);
+});
+
+test("post-launch investments: computeTeamCraftReadiness includes studio upgrades, office tier & training today, and deriveAuthoritativeBaseSalaryCents matches harness", () => {
+  const twoDevs = [
+    { id: "founder", hired: true, design: 2, tech: 2, hype: 2, trainedToday: false },
+    { id: "mira", hired: true, design: 3, tech: 2, hype: 1, trainedToday: false },
+  ];
+  const control = storyEngine.computeTeamCraftReadiness({ staff: twoDevs, upgrades: [], officeLevel: 1 });
+  assert.equal(control.totalDesign, 5);
+  assert.equal(control.totalTech, 4);
+  assert.equal(control.totalHype, 3);
+  assert.equal(control.trainingTodayCount, 0);
+
+  // Adopting Mikan (standing_desk: +1 Design per teammate per dev day) raises 2-dev Design from 5 -> 7
+  const withMikan = storyEngine.computeTeamCraftReadiness({
+    staff: twoDevs,
+    upgrades: [{ id: "standing_desk", kind: "design", owned: true }],
+    officeLevel: 1,
+  });
+  assert.equal(withMikan.totalDesign, 7);
+  assert.equal(withMikan.upgradeBonusDesign, 2);
+  assert.equal(withMikan.totalTech, 4);
+
+  // Tier 2 Ocean Loft adds +1 Design and +1 Code flat team bonus
+  const withLoft = storyEngine.computeTeamCraftReadiness({
+    staff: twoDevs,
+    upgrades: [{ id: "standing_desk", kind: "design", owned: true }, { id: "second_monitor", kind: "tech", owned: true }],
+    officeLevel: 2,
+  });
+  assert.equal(withLoft.totalDesign, 8);
+  assert.equal(withLoft.totalTech, 7);
+
+  // Training today flags trainingTodayCount so Pitch warns before ending a dev day
+  const trainedMina = storyEngine.computeTeamCraftReadiness({
+    staff: [twoDevs[0], { ...twoDevs[1], tech: 3, trainedToday: true }],
+    upgrades: [],
+    officeLevel: 1,
+  });
+  assert.equal(trainedMina.totalTech, 5);
+  assert.equal(trainedMina.trainingTodayCount, 1);
+
+  // Authoritative seasonal salary derivation (1.5x raise - 0.5x profitShare) without hardcoding
+  assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "founder" }), 0);
+  assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "mira", raise: { salaryCents: 12000 }, profitShare: { salaryCents: 4000 } }), 8000);
+  assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "theo", raise: { salaryCents: 15000 }, profitShare: { salaryCents: 5000 } }), 10000);
+  assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "creative", raise: { salaryCents: 18000 }, profitShare: { salaryCents: 6000 } }), 12000);
+  assert.equal(storyEngine.deriveAuthoritativeBaseSalaryCents({ id: "theo" }), null);
 });

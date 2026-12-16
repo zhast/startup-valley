@@ -1036,13 +1036,50 @@ try {
   }
   console.log("WALK_OFF_PORTAL_PASS:", portalLabel);
 
-  // Buy standing_desk upgrade for Mikan
+  // Verify Post-Launch Investment Tradeoffs: Mikan beacon is optional (not mandatory),
+  // Team tab surfaces Theo's real stats & +$100/season salary + Training dev-shift tradeoff,
+  // Studio tab shows $0/season, and buying standing_desk immediately updates Pitch Readiness Des 5 -> 7!
+  const preMikanSignal = await page.evaluate(() => ({
+    cue: window.__SV_DIORAMA__.app.getActiveWorldCue(),
+    goalText: document.getElementById("hud-goal-text")?.textContent?.trim() || "",
+    goalAction: document.getElementById("hud-goal-btn")?.dataset?.goalAction || "",
+  }));
   if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
   await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
+  await page.click('.drawer-tab[data-tab="team"]');
+  await page.waitForTimeout(160);
+  const teamTradeoffCheck = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll("#drawer-body .card")].map((c) => c.textContent?.replace(/\s+/g, " ").trim() || "");
+    const theoCard = cards.find((t) => t.includes("Recruit Theo")) || "";
+    const minaCard = cards.find((t) => t.includes("Mina") && t.includes("Lead Game Designer")) || "";
+    return { theoCard, minaCard };
+  });
   await page.click('.drawer-tab[data-tab="upgrades"]');
   await page.waitForTimeout(180);
+  const mikanZeroPayroll = await page.evaluate(() => {
+    const btn = document.querySelector('button[data-upgrade-id="standing_desk"]');
+    return Boolean(btn?.closest(".card")?.textContent?.includes("$0/season"));
+  });
   await page.locator('button[data-upgrade-id="standing_desk"]').click();
   await page.waitForTimeout(240);
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(160);
+  const postMikanReadiness = await page.evaluate(() => document.getElementById("team-readiness-strip")?.textContent?.replace(/\s+/g, " ").trim() || "");
+  if (
+    !preMikanSignal.cue?.optional ||
+    preMikanSignal.cue?.label !== "Adopt Mikan?" ||
+    preMikanSignal.goalAction !== "projects" ||
+    !teamTradeoffCheck.theoCard.includes("Des 1") ||
+    !teamTradeoffCheck.theoCard.includes("Code 2") ||
+    !teamTradeoffCheck.theoCard.includes("Hype 3") ||
+    !teamTradeoffCheck.theoCard.includes("+$100/season") ||
+    !teamTradeoffCheck.minaCard.includes("using today's dev shift") ||
+    !mikanZeroPayroll ||
+    !postMikanReadiness.includes("Des 7")
+  ) {
+    throw new Error(`Post-launch investment tradeoff check failed: ${JSON.stringify({ preMikanSignal, teamTradeoffCheck, mikanZeroPayroll, postMikanReadiness })}`);
+  }
+  console.log("POST_LAUNCH_INVESTMENTS_TRADEOFF_PASS:", JSON.stringify({ cue: preMikanSignal.cue, goalText: preMikanSignal.goalText, postMikanReadiness }));
   await page.click("#btn-drawer-close");
 
   // =========================================================================
