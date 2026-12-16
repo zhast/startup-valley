@@ -245,10 +245,10 @@ export function renderHudTopBar(opts: {
     goal = `New story scene waiting (Ch. ${pendingCh}) — celebrate or click 📖 Ch. ${pendingCh}!`;
     goalAction = "story_pending";
   } else if (hiredIds.length === 0) {
-    goal = "Recruit Mina in Studio → Team to kick off your seaside workshop!";
+    goal = "Click Recruit Mina at the desk (or Studio → Team) to kick off!";
     goalAction = "team";
   } else if (!dev && history.length === 0) {
-    goal = "Pitch & start Game #1 in Studio → Projects!";
+    goal = "Click Pitch Game #1 at the desk (or Studio → Projects)!";
     goalAction = "projects";
   } else if (dev?.ready) {
     goal = bugsRem > 0
@@ -262,7 +262,7 @@ export function renderHudTopBar(opts: {
     goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — explore or Work & End Day!`;
     goalAction = "projects";
   } else if (ownedUpgrades === 0 && (tycoon?.upgrades ?? []).some((u: any) => u.affordable)) {
-    goal = "Studio Upgrade ready! Adopt Mikan the studio cat in Studio → Studio!";
+    goal = "Click Adopt Mikan at the bar (or Studio → Studio)!";
     goalAction = "upgrades";
   } else if (app.getTier() === 1) {
     goal = `${chapProg.shortGoal} (${history.length} shipped)`;
@@ -392,6 +392,7 @@ export function bindHudKeyboardShortcuts(opts: {
   openGuide: () => void;
   togglePhotoMode: (on?: boolean) => void;
   startStudioTour?: () => void;
+  interactWorld?: () => void;
   closeTopmost: () => void;
 }): void {
   window.addEventListener("keydown", (e) => {
@@ -430,6 +431,7 @@ export function bindHudKeyboardShortcuts(opts: {
     else if (k === "j") opts.openStoryJournal();
     else if (k === "g") opts.openGazette?.();
     else if (k === "t") opts.startStudioTour?.();
+    else if (k === "e" && !opts.isDrawerOpen() && !opts.isPhotoMode()) opts.interactWorld?.();
     else if (e.key === "?") opts.openGuide();
     else if (k === "p") opts.togglePhotoMode(!opts.isPhotoMode());
   });

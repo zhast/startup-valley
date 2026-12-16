@@ -1,8 +1,19 @@
 import { Assets, Container, Graphics, Rectangle, Sprite, Text, TextStyle, Texture } from "pixi.js";
 import { LivingWorldFilter } from "./livingWorldFilter";
+import type { WorldNextActionCue, WorldNextActionTone } from "./sceneDirector";
 import type { DioramaManifest, StationSpec, UpgradeSpec } from "./types";
 
 const ANIMATED_OCCLUDER_RE = /(bamboo|maple|pine|tree|foliage|coffee|stall|banner|noren|lantern)/i;
+
+export interface StationPinHandle {
+  station: StationSpec;
+  pin: Container;
+  setBeacon(cue: WorldNextActionCue | null): void;
+  setBeaconBobOffset(dy: number): void;
+  setViewportXBounds(minX: number, maxX: number): void;
+  setProximityVisible(visible: boolean): void;
+  hasBeacon(): boolean;
+}
 
 export interface LoadedDiorama {
   manifest: DioramaManifest;
@@ -12,8 +23,19 @@ export interface LoadedDiorama {
   occluderSprites: Sprite[];
   upgradeSprites: Map<string, Sprite>;
   stationPins: Container;
+  stationHandles: Map<string, StationPinHandle>;
   catHitbox: Container | null;
 }
+
+const BEACON_PALETTES: Record<
+  WorldNextActionTone,
+  { fill: number; stroke: number; text: number; dot: number }
+> = {
+  amber:  { fill: 0xfff5db, stroke: 0xc97b1e, text: 0x2b180b, dot: 0xe89928 },
+  great:  { fill: 0xe3f7e7, stroke: 0x2a7d43, text: 0x154422, dot: 0x38a156 },
+  danger: { fill: 0xffebe6, stroke: 0xb8372c, text: 0x6e1713, dot: 0xd94538 },
+  teal:   { fill: 0xeaf7f5, stroke: 0x2a6964, text: 0x173e3b, dot: 0x358c85 },
+};
 
 const ICON_COLORS: Record<StationSpec["icon"], number> = {
   code:   0x3b7a75,
@@ -154,9 +176,11 @@ export async function loadDiorama(
     });
   }
 
-  // Crisp minimal Cayden-style 12x11 floating pixel icons over interactive stations with hover tooltips
+  // Crisp minimal floating pixel icons over interactive stations with clamped hover/proximity labels
+  // and a diegetic single-station Next-Action Beacon for Stardew-style world-first discovery.
   const stationPins = new Container();
   stationPins.zIndex = 910;
+  const stationHandles = new Map<string, StationPinHandle>();
   for (const st of manifest.stations) {
     const pin = new Container();
     pin.x = Math.round(st.x);
@@ -180,35 +204,189 @@ export async function loadDiorama(
       glyph.circle(0, -6, 2.5).fill({ color: col });
     }
 
+    const clampShiftX = (width: number): number => {
+      const half = width / 2;
+      const minX = 8 + half;
+      const maxX = manifest.width - 8 - half;
+      const clampedCenter = Math.max(minX, Math.min(maxX, pin.x));
+      return Math.round(clampedCenter - pin.x);
+    };
+
     const tip = new Container();
     const tipTxt = new Text({ text: st.label, style: TOOLTIP_STYLE });
     tipTxt.resolution = 2;
     const tw = Math.ceil(tipTxt.width) + 8;
+    const tipShift = clampShiftX(tw);
     const tipBg = new Graphics();
-    tipBg.roundRect(-tw / 2, -24, tw, 11, 2).fill({ color: 0x2b1c12, alpha: 0.94 }).stroke({ color: 0xe6a94c, width: 1 });
-    tipTxt.x = Math.round(-tipTxt.width / 2);
-    tipTxt.y = -23;
+    tipBg
+      .roundRect(tipShift - tw / 2, -25, tw, 11, 2)
+      .fill({ color: 0x2b1c12, alpha: 0.94 })
+      .stroke({ color: 0xe6a94c, width: 1 });
+    tipTxt.x = Math.round(tipShift - tipTxt.width / 2);
+    tipTxt.y = -24;
     tip.addChild(tipBg, tipTxt);
     tip.visible = false;
 
-    pin.addChild(bg, glyph, tip);
+    // Walk-up proximity label ("Station [E]") shown when Founder stands nearby (great for keyboard & touch)
+    const proxTip = new Container();
+    const proxTxt = new Text({ text: `${st.label} [E]`, style: TOOLTIP_STYLE });
+    proxTxt.resolution = 2;
+    const pw = Math.ceil(proxTxt.width) + 8;
+    const proxShift = clampShiftX(pw);
+    const proxBg = new Graphics();
+    proxBg
+      .roundRect(proxShift - pw / 2, -25, pw, 11, 2)
+      .fill({ color: 0x264b48, alpha: 0.95 })
+      .stroke({ color: 0xf0c26b, width: 1 });
+    proxTxt.x = Math.round(proxShift - proxTxt.width / 2);
+    proxTxt.y = -24;
+    proxTip.addChild(proxBg, proxTxt);
+    proxTip.visible = false;
+
+    // Diegetic single-station Next-Action Beacon pill (clickable for effortless touch & mouse play!)
+    const beaconLayer = new Container();
+    beaconLayer.visible = false;
+    beaconLayer.eventMode = "static";
+    beaconLayer.cursor = "pointer";
+    beaconLayer.on("pointerdown", (ev) => {
+      ev.stopPropagation();
+      onStationClick(st);
+    });
+
+    let hovered = false;
+    let proximityOn = false;
+    let activeCue: WorldNextActionCue | null = null;
+    let activeBeaconWidth = 0;
+    let activeBeaconBaseShift = 0;
+    let viewMinX = 8;
+    let viewMaxX = manifest.width - 8;
+    const beaconBaseY = -14;
+
+    const applyBeaconViewportShift = (): void => {
+      if (!activeCue || activeBeaconWidth <= 0) {
+        beaconLayer.x = 0;
+        return;
+      }
+      // Only shift into the visible portrait crop when this station is near/inside the viewport
+      const onScreen = pin.x >= viewMinX - 14 && pin.x <= viewMaxX + 14;
+      const boundMin = onScreen ? Math.max(8, viewMinX + 5) : 8;
+      const boundMax = onScreen ? Math.min(manifest.width - 8, viewMaxX - 5) : manifest.width - 8;
+      const half = activeBeaconWidth / 2;
+      const targetCenter =
+        boundMax - boundMin >= activeBeaconWidth
+          ? Math.max(boundMin + half, Math.min(boundMax - half, pin.x))
+          : (boundMin + boundMax) / 2;
+      const desiredShift = Math.round(targetCenter - pin.x);
+      beaconLayer.x = desiredShift - activeBeaconBaseShift;
+    };
+
+    const syncLabelVisibility = (): void => {
+      const hasBeacon = activeCue !== null;
+      beaconLayer.visible = hasBeacon;
+      if (hasBeacon) {
+        tip.visible = false;
+        proxTip.visible = false;
+      } else {
+        tip.visible = hovered;
+        proxTip.visible = !hovered && proximityOn;
+      }
+    };
+
+    const setBeacon = (cue: WorldNextActionCue | null): void => {
+      if (
+        activeCue?.label === cue?.label &&
+        activeCue?.tone === cue?.tone &&
+        activeCue?.intent === cue?.intent
+      ) {
+        syncLabelVisibility();
+        return;
+      }
+      activeCue = cue ? { ...cue } : null;
+      activeBeaconWidth = 0;
+      activeBeaconBaseShift = 0;
+      beaconLayer.removeChildren().forEach((c) => c.destroy({ children: true }));
+      beaconLayer.x = 0;
+      beaconLayer.y = beaconBaseY;
+
+      if (activeCue) {
+        const pal = BEACON_PALETTES[activeCue.tone];
+        const bTxt = new Text({
+          text: activeCue.label,
+          style: new TextStyle({
+            fontFamily: '"Courier New", monospace',
+            fontSize: 7,
+            fontWeight: "bold",
+            fill: pal.text,
+          }),
+        });
+        bTxt.resolution = 2;
+        const bw = Math.ceil(bTxt.width) + 14;
+        const bh = 12;
+        const shift = clampShiftX(bw);
+        activeBeaconWidth = bw;
+        activeBeaconBaseShift = shift;
+        const boxLeft = Math.round(shift - bw / 2);
+        const boxTop = -bh;
+
+        const bBg = new Graphics();
+        bBg
+          .roundRect(boxLeft, boxTop, bw, bh, 3)
+          .fill({ color: pal.fill, alpha: 0.97 })
+          .stroke({ color: pal.stroke, width: 1 });
+        // Crisp 3x3 pixel gem dot on the left of the beacon label
+        bBg.rect(boxLeft + 4, boxTop + 4, 3, 3).fill({ color: pal.dot });
+
+        bTxt.x = boxLeft + 9;
+        bTxt.y = boxTop + 2;
+        beaconLayer.addChild(bBg, bTxt);
+        beaconLayer.hitArea = new Rectangle(boxLeft - 4, boxTop - 4, bw + 8, bh + 10);
+        applyBeaconViewportShift();
+      }
+
+      syncLabelVisibility();
+    };
+
+    pin.addChild(bg, glyph, tip, proxTip, beaconLayer);
     pin.eventMode = "static";
     pin.cursor = "pointer";
     pin.hitArea = new Rectangle(-14, -18, 28, 26);
     pin.on("pointerover", () => {
-      pin.scale.set(1.14);
-      tip.visible = true;
+      hovered = true;
+      pin.scale.set(1.12);
+      syncLabelVisibility();
     });
     pin.on("pointerout", () => {
+      hovered = false;
       pin.scale.set(1.0);
-      tip.visible = false;
+      syncLabelVisibility();
     });
     pin.on("pointerdown", (ev) => {
       ev.stopPropagation();
       onStationClick(st);
     });
     stationPins.addChild(pin);
+
+    stationHandles.set(st.id, {
+      station: st,
+      pin,
+      setBeacon,
+      setBeaconBobOffset: (dy: number) => {
+        if (activeCue) beaconLayer.y = beaconBaseY + Math.round(dy);
+      },
+      setViewportXBounds: (minX: number, maxX: number) => {
+        if (Math.abs(viewMinX - minX) < 1 && Math.abs(viewMaxX - maxX) < 1) return;
+        viewMinX = minX;
+        viewMaxX = maxX;
+        applyBeaconViewportShift();
+      },
+      setProximityVisible: (visible: boolean) => {
+        if (proximityOn === visible) return;
+        proximityOn = visible;
+        syncLabelVisibility();
+      },
+      hasBeacon: () => activeCue !== null,
+    });
   }
 
-  return { manifest, baseSprite, maskSprite, livingFilter, occluderSprites, upgradeSprites, stationPins, catHitbox };
+  return { manifest, baseSprite, maskSprite, livingFilter, occluderSprites, upgradeSprites, stationPins, stationHandles, catHitbox };
 }

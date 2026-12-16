@@ -479,9 +479,11 @@ html, body {
 
 .hud-toast {
   position: absolute;
-  bottom: 18px;
+  bottom: 86px;
   left: 50%;
   transform: translateX(-50%);
+  max-width: min(460px, calc(100vw - 36px));
+  text-align: center;
   padding: 7px 14px;
   border-radius: 8px;
   background: rgba(34, 24, 18, 0.92);

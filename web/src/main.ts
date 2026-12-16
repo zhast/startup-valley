@@ -21,7 +21,15 @@ async function boot(): Promise<void> {
   let hud!: StudioHud;
 
   const app = new DioramaApp({
-    onStationClick: (st) => {
+    onStationClick: (st, activeIntent) => {
+      if (st.id === "dev-desks" && activeIntent === "recruit") {
+        hud.openDrawer("team");
+        return;
+      }
+      if ((st.id === "seaside-deck" || st.id === "coffee-bar") && activeIntent === "matcha") {
+        hud.openMatchaRitual();
+        return;
+      }
       switch (st.action) {
         case "projects":
         case "team":

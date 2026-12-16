@@ -530,7 +530,7 @@ export function renderStudioGuide(
     ["1 – 4", "Open Projects, Team, Studio, or Board tab"],
     ["Z", "Toggle 1× Overview / 1.5× Cozy Close-Up"],
     ["P", "Photo Mode (clean hud-free postcard shot)"],
-    ["E", "Use glowing walk-off scene exit portal"],
+    ["E", "Interact with nearby station or walk-off exit portal"],
     ["?", "Open this Studio Guide & Controls card"],
   ];
 

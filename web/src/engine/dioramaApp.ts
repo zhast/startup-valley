@@ -13,6 +13,7 @@ import {
   FESTIVAL_CELEBRATION_EMOTES,
   FESTIVAL_FINALE_FOUNDER_POS,
   FESTIVAL_FINALE_GUESTS,
+  findNearestStation,
   moodForMinute,
   phaseForMinute,
   selectAfternoonVisitor,
@@ -20,6 +21,8 @@ import {
   WorldBanterController,
   type BanterActorLike,
   type DayPhase,
+  type WorldNextActionCue,
+  type WorldNextActionIntent,
 } from "./sceneDirector";
 import { StudioDecorLayer, type StudioPosterSpec } from "./studioDecor";
 import { TycoonBubbles, type BubbleKind } from "./tycoonBubbles";
@@ -40,7 +43,7 @@ export const VIRTUAL_H = 360;
 export { moodForMinute, phaseForMinute, type DayPhase };
 
 export interface DioramaCallbacks {
-  onStationClick: (station: StationSpec) => void;
+  onStationClick: (station: StationSpec, activeIntent?: WorldNextActionIntent | null) => void;
   onCharacterClick: (charId: string) => void;
   onUpgradeClick?: (upgrade: UpgradeSpec) => void;
   onClockTick?: (minuteOfDay: number, mood: LightingMood, phase: DayPhase) => void;
@@ -60,6 +63,7 @@ export class DioramaApp {
   private readonly ambient = new AmbientEffects();
   private readonly decor = new StudioDecorLayer();
   private readonly bubbles = new TycoonBubbles();
+  private readonly stationUiLayer = new Container();
   private readonly widgets: WorldWidgetsController;
   private readonly barkLayer = new Container();
   private lastDecorIds: StudioDecorId[] = [];
@@ -106,6 +110,8 @@ export class DioramaApp {
   private windGust = 0.25;
   private calmMotion = false;
   private charactersPaused = false;
+  private activeWorldCue: WorldNextActionCue | null = null;
+  private nearbyStationId: string | null = null;
   private readonly banter = new WorldBanterController();
 
   private callbacks: DioramaCallbacks;
@@ -155,6 +161,7 @@ export class DioramaApp {
       this.ambient.waterLayer,
       this.ambient.fxLayer,
       this.bubbles.layer,
+      this.stationUiLayer,
       this.widgets.layer,
       this.barkLayer,
       this.ambient.moodOverlay,
@@ -162,13 +169,12 @@ export class DioramaApp {
     this.cameraRoot.sortableChildren = false;
     this.app.stage.addChild(this.cameraRoot);
 
-    // Keyboard WASD + Z zoom toggle + E walk-off portal interact
+    // Keyboard WASD + Z zoom toggle (E world/portal interact is gated in HUD shortcuts)
     window.addEventListener("keydown", (e) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement) return;
       const k = e.key.toLowerCase();
       this.keys.add(k);
       if (k === "z") this.toggleZoom();
-      if (k === "e") this.widgets.tryTriggerActivePortalKey(this.modalPaused);
     });
     window.addEventListener("keyup", (e) => {
       this.keys.delete(e.key.toLowerCase());
@@ -215,6 +221,11 @@ export class DioramaApp {
       this.ambient.getSeason(),
       this.calmMotion ? 0.28 : 1.0,
     );
+    if (this.calmMotion && this.loaded) {
+      for (const handle of this.loaded.stationHandles.values()) {
+        handle.setBeaconBobOffset(0);
+      }
+    }
   }
 
   async loadTier(tier: 1 | 2): Promise<DioramaManifest> {
@@ -246,6 +257,7 @@ export class DioramaApp {
     this.camera.resetPan();
 
     this.worldLayer.removeChildren();
+    this.stationUiLayer.removeChildren();
     this.barkLayer.removeChildren();
     this.widgets.resetForScene();
     this.banter.resetForScene();
@@ -253,13 +265,15 @@ export class DioramaApp {
     this.npcs.clear();
     this.festivalGuests.clear();
     this.visitor = null;
+    this.nearbyStationId = null;
     this.bubbles.clear();
 
     const loaded = await loadDiorama(
       slug,
       (st) => {
         this.audio.playUiClick();
-        this.callbacks.onStationClick(st);
+        const activeIntent = this.activeWorldCue?.stationId === st.id ? this.activeWorldCue.intent : null;
+        this.callbacks.onStationClick(st, activeIntent);
       },
       (up) => {
         this.callbacks.onUpgradeClick?.(up);
@@ -297,7 +311,7 @@ export class DioramaApp {
       this.decor.propLayer.zIndex = 235;
       this.worldLayer.addChild(this.decor.wallLayer, this.decor.propLayer);
     }
-    this.worldLayer.addChild(loaded.stationPins);
+    this.stationUiLayer.addChild(loaded.stationPins);
 
     this.ambient.setTramBellCallback(() => this.audio.playTramBell());
     this.ambient.configure(
@@ -341,7 +355,62 @@ export class DioramaApp {
       this.ambient.setNiboshiTreatsOwned(this.niboshiOwned);
     }
     this.refreshFieldNotes(getDiscoveredFieldNotes());
+    this.applyActiveWorldCue();
     return loaded.manifest;
+  }
+
+  private getVisibleWorldXBounds(): [number, number] {
+    const rect = this.app.canvas?.getBoundingClientRect?.();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return [0, VIRTUAL_W];
+    const scale = Math.max(rect.width / VIRTUAL_W, rect.height / VIRTUAL_H);
+    const cropX = Math.max(0, (VIRTUAL_W * scale - rect.width) / (2 * scale));
+    const camScale = Math.max(0.01, this.cameraRoot.scale.x || 1);
+    const minX = (cropX - this.cameraRoot.x) / camScale;
+    const maxX = (VIRTUAL_W - cropX - this.cameraRoot.x) / camScale;
+    return [minX, maxX];
+  }
+
+  private applyActiveWorldCue(): void {
+    if (!this.loaded) return;
+    const [minX, maxX] = this.getVisibleWorldXBounds();
+    for (const [id, handle] of this.loaded.stationHandles) {
+      const match = this.activeWorldCue && this.activeWorldCue.stationId === id ? this.activeWorldCue : null;
+      handle.setBeacon(match);
+      handle.setViewportXBounds(minX, maxX);
+      if (!match || this.calmMotion || this.charactersPaused) {
+        handle.setBeaconBobOffset(0);
+      }
+    }
+  }
+
+  setWorldNextActionCue(cue: WorldNextActionCue | null): void {
+    this.activeWorldCue = cue ? { ...cue } : null;
+    this.applyActiveWorldCue();
+  }
+
+  getActiveWorldCue(): WorldNextActionCue | null {
+    return this.activeWorldCue ? { ...this.activeWorldCue } : null;
+  }
+
+  getNearbyStationId(): string | null {
+    return this.nearbyStationId;
+  }
+
+  interactNearestStation(): boolean {
+    if (!this.loaded || this.modalPaused || !this.nearbyStationId) return false;
+    const handle = this.loaded.stationHandles.get(this.nearbyStationId);
+    if (!handle) return false;
+    this.audio.playUiClick();
+    const activeIntent = this.activeWorldCue?.stationId === handle.station.id ? this.activeWorldCue.intent : null;
+    this.callbacks.onStationClick(handle.station, activeIntent);
+    return true;
+  }
+
+  /** Triggered by `[E]` in the open world: activates walk-off portal first, otherwise nearest station. */
+  interactWorldKey(): boolean {
+    if (this.modalPaused) return false;
+    if (this.widgets.tryTriggerActivePortalKey(this.modalPaused)) return true;
+    return this.interactNearestStation();
   }
 
   setNiboshiTreatsOwned(owned: boolean): void {
@@ -599,6 +668,8 @@ export class DioramaApp {
     this.lastDecorIds = [];
     this.lastDecorPosters = [];
     this.lastLaunchDayActive = false;
+    this.activeWorldCue = null;
+    this.nearbyStationId = null;
     this.setProjectActive(false, 0, "even", null);
     this.setOwnedUpgradeIds([]);
     this.refreshFieldNotes(new Set());
@@ -1032,6 +1103,23 @@ export class DioramaApp {
 
     this.ambient.update(dt, this.windGust);
     if (this.currentScene === "studio") this.decor.update(this.worldAnimTime, this.ambient.getMood(), this.calmMotion);
+
+    // Update Stardew-style walk-up station proximity label & subtle integer-pixel beacon bob
+    const nearStation =
+      !this.modalPaused && !this.charactersPaused
+        ? findNearestStation(this.founder.x, this.founder.y, this.loaded.manifest.stations, 58)
+        : null;
+    this.nearbyStationId = nearStation?.id ?? null;
+    const bobDy = this.calmMotion || this.charactersPaused ? 0 : Math.round(Math.sin(this.worldAnimTime * 3.0));
+    const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
+    for (const [id, handle] of this.loaded.stationHandles) {
+      handle.setProximityVisible(id === this.nearbyStationId);
+      if (handle.hasBeacon()) {
+        handle.setViewportXBounds(viewMinX, viewMaxX);
+        handle.setBeaconBobOffset(bobDy);
+      }
+    }
+
     this.bubbles.update(dt);
     this.camera.update(this.cameraRoot, this.founder.x, this.founder.y, dt);
   }

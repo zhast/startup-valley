@@ -3067,3 +3067,154 @@ test("backupCodec: v1-v5 migration over populated Studio B clears omitted/null s
   assert.doesNotThrow(() => backupCodec.applyStudioBackup(p1, minimalStorage));
   assert.equal(JSON.parse(minimalStorage.getItem("sv_kamakura_hearts_v1") || "{}").haru, 2);
 });
+
+// ============================================================================
+// Diegetic World Next-Action Beacon & Walk-Up Station Proximity (Stardew feel)
+// ============================================================================
+test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, returning, and away scenes with at most one beacon", () => {
+  const base = {
+    scene: "studio",
+    tier: 1,
+    day: 1,
+    hiredCount: 0,
+    shippedCount: 0,
+    isDeveloping: false,
+    isReady: false,
+    bugsCount: 0,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    ownedUpgrades: 0,
+    hasAffordableUpgrade: false,
+    matchaDoneToday: false,
+    giftTokensRemaining: 1,
+    devCapsulePulledToday: false,
+  };
+
+  // First-time Day 1: Recruit Mina -> Pitch Game #1 -> Calm build
+  assert.deepEqual(sceneDirector.computeWorldNextActionCue(base), {
+    stationId: "dev-desks",
+    label: "Recruit Mina",
+    intent: "recruit",
+    tone: "amber",
+  });
+  assert.deepEqual(sceneDirector.computeWorldNextActionCue({ ...base, hiredCount: 1 }), {
+    stationId: "dev-desks",
+    label: "Pitch Game #1",
+    intent: "pitch",
+    tone: "amber",
+  });
+  assert.equal(
+    sceneDirector.computeWorldNextActionCue({ ...base, hiredCount: 1, isDeveloping: true }),
+    null,
+    "Day 1 mid-build stays calm without nagging",
+  );
+
+  // Day 2 active build: suppressed while desk Idea! spark is pending, then invites Matcha Whisk
+  assert.equal(
+    sceneDirector.computeWorldNextActionCue({ ...base, day: 2, hiredCount: 1, isDeveloping: true, hasPendingSpark: true }),
+    null,
+    "Must not double-beacon when desk spark widget is already pending",
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, day: 2, hiredCount: 1, isDeveloping: true, hasPendingSpark: false }),
+    { stationId: "seaside-deck", label: "Whisk Matcha", intent: "matcha", tone: "teal" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, tier: 2, day: 2, hiredCount: 1, isDeveloping: true }),
+    { stationId: "coffee-bar", label: "Whisk Matcha", intent: "matcha", tone: "teal" },
+  );
+  assert.equal(
+    sceneDirector.computeWorldNextActionCue({ ...base, day: 2, hiredCount: 1, isDeveloping: true, matchaDoneToday: true }),
+    null,
+  );
+
+  // Bugs & Ready-to-Ship priority
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, day: 3, hiredCount: 1, isDeveloping: true, bugsCount: 1, isReady: true }),
+    { stationId: "dev-desks", label: "1 Bug Left", intent: "bugs", tone: "danger" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, day: 3, hiredCount: 1, isDeveloping: true, bugsCount: 3 }),
+    { stationId: "dev-desks", label: "3 Bugs", intent: "bugs", tone: "danger" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, day: 3, hiredCount: 1, isDeveloping: true, bugsCount: 1, bugsFixing: true, isReady: true }),
+    { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, day: 4, hiredCount: 1, isDeveloping: true, bugsCount: 0, isReady: true }),
+    { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" },
+  );
+
+  // Returning player idle studio: Adopt Mikan when affordable -> Pitch Next Game
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({
+      ...base,
+      day: 6,
+      hiredCount: 1,
+      shippedCount: 1,
+      ownedUpgrades: 0,
+      hasAffordableUpgrade: true,
+    }),
+    { stationId: "coffee-bar", label: "Adopt Mikan", intent: "upgrades", tone: "amber" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({
+      ...base,
+      day: 8,
+      hiredCount: 2,
+      shippedCount: 2,
+      ownedUpgrades: 1,
+      hasAffordableUpgrade: true,
+    }),
+    { stationId: "dev-desks", label: "Pitch Next Game", intent: "pitch", tone: "teal" },
+  );
+
+  // Away scenes: town, shrine, expo
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, scene: "town", giftTokensRemaining: 1 }),
+    { stationId: "town-shop", label: "Free Gift!", intent: "shop", tone: "amber" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, scene: "town", giftTokensRemaining: 0, devCapsulePulledToday: false }),
+    { stationId: "town-shop", label: "Dev Capsule", intent: "shop", tone: "teal" },
+  );
+  assert.equal(
+    sceneDirector.computeWorldNextActionCue({ ...base, scene: "town", giftTokensRemaining: 0, devCapsulePulledToday: true }),
+    null,
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, scene: "shrine" }),
+    { stationId: "shrine-omikuji", label: "Draw Omikuji", intent: "shrine", tone: "teal" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, scene: "expo", shippedCount: 0 }),
+    { stationId: "expo-stage", label: "Live Encore", intent: "encore", tone: "teal" },
+  );
+  assert.deepEqual(
+    sceneDirector.computeWorldNextActionCue({ ...base, scene: "expo", shippedCount: 2 }),
+    { stationId: "expo-booth", label: "Play CRT", intent: "expo", tone: "amber" },
+  );
+});
+
+test("sceneDirector: findNearestStation stays quiet at studio spawns and triggers on walk-up proximity", () => {
+  const tier1Stations = [
+    { id: "dev-desks", label: "Dev Desks", x: 392, y: 144, icon: "code", action: "projects" },
+    { id: "corkboard", label: "Milestone Board", x: 562, y: 134, icon: "plan", action: "story" },
+    { id: "coffee-bar", label: "Coffee & Gear", x: 510, y: 186, icon: "coffee", action: "upgrades" },
+    { id: "seaside-deck", label: "Veranda Tea Table", x: 274, y: 228, icon: "deck", action: "team" },
+  ];
+  // Tier 1 spawn (388, 236) stays clear of accidental proximity popups
+  assert.equal(sceneDirector.findNearestStation(388, 236, tier1Stations, 58), null);
+  // Walking near dev-desks or seaside-deck surfaces the closest station
+  assert.equal(sceneDirector.findNearestStation(400, 184, tier1Stations, 58)?.id, "dev-desks");
+  assert.equal(sceneDirector.findNearestStation(292, 224, tier1Stations, 58)?.id, "seaside-deck");
+
+  const tier2Stations = [
+    { id: "dev-desks", label: "Loft Dev Desks", x: 362, y: 108, icon: "code", action: "projects" },
+    { id: "collab-table", label: "Studio Table", x: 402, y: 168, icon: "plan", action: "team" },
+  ];
+  // Tier 2 spawn (356, 212) stays clear
+  assert.equal(sceneDirector.findNearestStation(356, 212, tier2Stations, 58), null);
+  assert.equal(sceneDirector.findNearestStation(392, 180, tier2Stations, 58)?.id, "collab-table");
+});

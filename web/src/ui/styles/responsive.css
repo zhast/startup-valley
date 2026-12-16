@@ -127,9 +127,25 @@
 
   .launch-ticker {
     right: 6px;
-    bottom: 62px;
+    bottom: 64px;
     max-width: calc(100vw - 12px);
     padding: 5px 8px;
+  }
+
+  .active-build-pill {
+    right: 6px;
+    bottom: 64px;
+    max-width: calc(100vw - 12px);
+    padding: 5px 8px;
+    gap: 7px;
+  }
+
+  .active-build-pill.above-ticker {
+    bottom: 130px;
+  }
+
+  .build-pill-title {
+    max-width: 132px;
   }
 
   .ticker-fan-quote {
@@ -137,7 +153,7 @@
   }
 
   .hud-toast {
-    bottom: 128px;
+    bottom: 138px;
     max-width: calc(100vw - 18px);
     font-size: 11px;
     padding: 6px 10px;

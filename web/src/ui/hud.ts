@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DayPhase, DioramaApp } from "../engine/dioramaApp";
+import { computeWorldNextActionCue } from "../engine/sceneDirector";
 import { buildStudioTourStops, type StudioTourStop } from "../engine/sceneDirector";
 import type { FestivalAtmosphereId, LightingMood, SceneId, SeasonId, WeatherKind } from "../engine/types";
 import { applyStudioBackup, parseAndValidateBackup, serializeStudioBackup } from "./backupCodec";
@@ -178,6 +179,7 @@ export class StudioHud {
     this.modals = new StudioModals(this.dom.hudLayerEl, this.app.audio, (paused) => {
       if (paused) this.toggleToolsPopover(false);
       this.app.setModalPaused(paused);
+      if (!paused) this.syncWorldCue();
     });
     this.crt = new RetroCrtModal(this.dom.hudLayerEl, this.app.audio, (paused) => {
       if (paused) this.toggleToolsPopover(false);
@@ -403,6 +405,9 @@ export class StudioHud {
       openGuide: () => this.openStudioGuide(),
       togglePhotoMode: (on) => this.togglePhotoMode(Boolean(on)),
       startStudioTour: () => this.startStudioTour(),
+      interactWorld: () => {
+        this.app.interactWorldKey();
+      },
       closeTopmost: () => {
         const target = resolveEscapeDismissTarget({
           crtOpen: this.crt.isOpen(),
@@ -580,6 +585,43 @@ export class StudioHud {
         this.openMidBuildSparkCard(false);
       },
     );
+    this.syncWorldCue();
+  }
+
+  private syncWorldCue(): void {
+    if (!this.state) {
+      this.app.setWorldNextActionCue(null);
+      return;
+    }
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const day = Number(this.state?.clock?.day ?? 1);
+    const hiredIds: string[] = (this.state?.employees ?? []).map((e: any) => String(e.id));
+    const dev = tycoon?.developing ?? null;
+    const bugsObj = typeof dev?.bugs === "object" && dev?.bugs ? dev.bugs : null;
+    const bugsCount = bugsObj ? Number(bugsObj.count ?? 0) : 0;
+    const bugsFixing = Boolean(bugsObj?.fixing);
+    const upgrades: any[] = tycoon?.upgrades ?? [];
+    const ownedUpgrades = upgrades.filter((u) => u.owned).length;
+    const hasAffordableUpgrade = upgrades.some((u) => !u.owned && u.affordable);
+    const story = loadStoryState();
+    const cue = computeWorldNextActionCue({
+      scene: this.app.getScene(),
+      tier: this.app.getTier(),
+      day,
+      hiredCount: hiredIds.length,
+      shippedCount: (tycoon?.history ?? []).length,
+      isDeveloping: Boolean(dev),
+      isReady: Boolean(dev?.ready),
+      bugsCount,
+      bugsFixing,
+      hasPendingSpark: this.hasPendingSparkForActiveBuild(),
+      ownedUpgrades,
+      hasAffordableUpgrade,
+      matchaDoneToday: hasMatchaInspiredToday(day),
+      giftTokensRemaining: Number(story.giftTokensRemaining ?? 0),
+      devCapsulePulledToday: Number(story.lastCapsuleDay ?? 0) === day,
+    });
+    this.app.setWorldNextActionCue(cue);
   }
 
   private renderTopBarNow(clock: any, overrideHired?: string[]): void {
@@ -708,6 +750,7 @@ export class StudioHud {
     syncDailyGiftToken(Number(clock.day ?? 1));
     this.checkCareerMilestones(false);
     this.syncStudioDecor();
+    this.syncWorldCue();
     if (this.drawerOpen) this.renderDrawer();
 
     const isFreshStudio =
@@ -1677,6 +1720,7 @@ export class StudioHud {
       (grade) => {
         this.app.hostTeaBreakVisual();
         this.emitTeamMoodEmotes();
+        this.syncWorldCue();
         if (this.drawerOpen) this.renderDrawer();
         this.toast(`🍵 ${grade.gradeTitle} Studio team is ✨ Inspired today!`);
       },

@@ -1,6 +1,6 @@
 import type { BubbleKind } from "./tycoonBubbles";
 import { WORLD_BANTER_EXCHANGES, type FieldNoteSpec, KAMAKURA_FIELD_NOTES } from "../ui/storyEngine";
-import type { LightingMood, SceneId } from "./types";
+import type { LightingMood, SceneId, StationSpec } from "./types";
 
 export type DayPhase = "morning" | "lunch" | "afternoon" | "evening";
 
@@ -511,4 +511,140 @@ export function computeStaggeredBubblePos(
     y: Math.round(Math.max(18, Math.min(344, y + dy))),
     slot,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Diegetic World Next-Action Beacon & Walk-Up Station Proximity (Stardew-feel)
+// ---------------------------------------------------------------------------
+export type WorldNextActionIntent =
+  | "recruit"
+  | "pitch"
+  | "bugs"
+  | "ship"
+  | "matcha"
+  | "upgrades"
+  | "shop"
+  | "shrine"
+  | "expo"
+  | "encore";
+
+export type WorldNextActionTone = "amber" | "great" | "danger" | "teal";
+
+export interface WorldNextActionCue {
+  stationId: string;
+  label: string;
+  intent: WorldNextActionIntent;
+  tone: WorldNextActionTone;
+}
+
+export interface WorldNextActionInput {
+  scene: SceneId;
+  tier: 1 | 2;
+  day: number;
+  hiredCount: number;
+  shippedCount: number;
+  isDeveloping: boolean;
+  isReady: boolean;
+  bugsCount: number;
+  bugsFixing: boolean;
+  hasPendingSpark: boolean;
+  ownedUpgrades: number;
+  hasAffordableUpgrade: boolean;
+  matchaDoneToday: boolean;
+  giftTokensRemaining: number;
+  devCapsulePulledToday: boolean;
+}
+
+/**
+ * Selects AT MOST ONE diegetic in-world station beacon for the current scene so players
+ * discover and act on the next meaningful studio/world beat directly in the diorama
+ * without adding persistent HUD buttons or tutorial nags.
+ */
+export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNextActionCue | null {
+  if (input.scene === "studio") {
+    if (input.hiredCount === 0) {
+      return { stationId: "dev-desks", label: "Recruit Mina", intent: "recruit", tone: "amber" };
+    }
+    if (!input.isDeveloping && input.shippedCount === 0) {
+      return { stationId: "dev-desks", label: "Pitch Game #1", intent: "pitch", tone: "amber" };
+    }
+    if (input.isDeveloping) {
+      if (input.bugsCount > 0 && !input.bugsFixing) {
+        return {
+          stationId: "dev-desks",
+          label: input.bugsCount === 1 ? "1 Bug Left" : `${input.bugsCount} Bugs`,
+          intent: "bugs",
+          tone: "danger",
+        };
+      }
+      if (input.isReady) {
+        return { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" };
+      }
+      if (input.hasPendingSpark) {
+        // Desk's own "Idea!" spark widget is already on screen — never double-beacon.
+        return null;
+      }
+      if (input.day >= 2 && !input.matchaDoneToday) {
+        return {
+          stationId: input.tier === 2 ? "coffee-bar" : "seaside-deck",
+          label: "Whisk Matcha",
+          intent: "matcha",
+          tone: "teal",
+        };
+      }
+      return null;
+    }
+    if (input.ownedUpgrades === 0 && input.hasAffordableUpgrade) {
+      return { stationId: "coffee-bar", label: "Adopt Mikan", intent: "upgrades", tone: "amber" };
+    }
+    if (input.shippedCount > 0) {
+      return { stationId: "dev-desks", label: "Pitch Next Game", intent: "pitch", tone: "teal" };
+    }
+    return null;
+  }
+
+  if (input.scene === "town") {
+    if (input.giftTokensRemaining > 0) {
+      return { stationId: "town-shop", label: "Free Gift!", intent: "shop", tone: "amber" };
+    }
+    if (!input.devCapsulePulledToday) {
+      return { stationId: "town-shop", label: "Dev Capsule", intent: "shop", tone: "teal" };
+    }
+    return null;
+  }
+
+  if (input.scene === "shrine") {
+    return { stationId: "shrine-omikuji", label: "Draw Omikuji", intent: "shrine", tone: "teal" };
+  }
+
+  if (input.scene === "expo") {
+    if (input.shippedCount > 0) {
+      return { stationId: "expo-booth", label: "Play CRT", intent: "expo", tone: "amber" };
+    }
+    return { stationId: "expo-stage", label: "Live Encore", intent: "encore", tone: "teal" };
+  }
+
+  return null;
+}
+
+/**
+ * Finds the nearest interactive station within `maxDist` virtual pixels of Founder
+ * for Stardew-style walk-up proximity labels and `[E]` keyboard interaction.
+ */
+export function findNearestStation(
+  x: number,
+  y: number,
+  stations: ReadonlyArray<StationSpec>,
+  maxDist = 58,
+): StationSpec | null {
+  let best: StationSpec | null = null;
+  let bestDist = maxDist;
+  for (const st of stations) {
+    const d = Math.hypot(st.x - x, st.y - y);
+    if (d <= bestDist) {
+      bestDist = d;
+      best = st;
+    }
+  }
+  return best;
 }
