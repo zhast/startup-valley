@@ -45,6 +45,8 @@ export class CharacterActor {
   private barkHalfWidth = 32;
   private barkOffsetX = 0;
   private barkOffsetY = 0;
+  private barkViewMinX = 0;
+  private barkViewMaxX = 640;
   private path: Point2[] = [];
   private speed = 56;
   private animTime = 0;
@@ -200,14 +202,30 @@ export class CharacterActor {
     this.shadow.visible = !isSeated;
   }
 
+  private clampBarkX(anchorX = this.x): number {
+    const pad = this.barkHalfWidth + 6;
+    const onScreen = anchorX >= this.barkViewMinX - 16 && anchorX <= this.barkViewMaxX + 16;
+    const minBound = onScreen ? Math.max(pad, this.barkViewMinX + this.barkHalfWidth + 4) : pad;
+    const maxBound = onScreen ? Math.min(640 - pad, this.barkViewMaxX - this.barkHalfWidth - 4) : 640 - pad;
+    if (minBound > maxBound) return Math.round((this.barkViewMinX + this.barkViewMaxX) / 2);
+    return Math.round(Math.max(minBound, Math.min(maxBound, anchorX + this.barkOffsetX)));
+  }
+
+  setBarkViewportXBounds(minX: number, maxX: number): void {
+    this.barkViewMinX = minX;
+    this.barkViewMaxX = maxX;
+    if (this.barkBox.visible) {
+      this.barkBox.x = this.clampBarkX();
+    }
+  }
+
   setPosition(x: number, y: number): void {
     this.x = x;
     this.y = y;
     this.root.x = Math.round(x);
     this.root.y = Math.round(y);
     this.root.zIndex = Math.round(y);
-    const pad = this.barkHalfWidth + 6;
-    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, x + this.barkOffsetX)));
+    this.barkBox.x = this.clampBarkX(x);
     this.barkBox.y = Math.round(Math.max(28, y - 50 + this.barkOffsetY));
   }
 
@@ -294,8 +312,7 @@ export class CharacterActor {
     txt.y = -h + 3;
     this.barkBox.addChild(bg, txt);
     this.barkBox.visible = true;
-    const pad = this.barkHalfWidth + 6;
-    this.barkBox.x = Math.round(Math.max(pad, Math.min(640 - pad, this.x + this.barkOffsetX)));
+    this.barkBox.x = this.clampBarkX();
     this.barkBox.y = Math.round(Math.max(28, this.y - 50 + this.barkOffsetY));
     this.barkTimer = 4.0;
     this.facing = "SE";

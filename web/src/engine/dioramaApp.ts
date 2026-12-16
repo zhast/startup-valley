@@ -948,6 +948,8 @@ export class DioramaApp {
       : "Our newest cartridge is out! ♥";
     const greeter = this.npcs.get("haru") ?? this.employees.get("mira") ?? [...this.npcs.values()][0] ?? null;
     if (greeter) {
+      const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
+      greeter.setBarkViewportXBounds(viewMinX, viewMaxX);
       this.faceEachOther(greeter);
       greeter.triggerBark(cheerLine, -12, -2);
       this.bubbles.spawn(greeter.x, greeter.y - 44, "heart", "♥", true);
@@ -1142,6 +1144,10 @@ export class DioramaApp {
     this.nearbyStationId = nearStation?.id ?? null;
     const bobDy = this.calmMotion || this.charactersPaused ? 0 : Math.round(Math.sin(this.worldAnimTime * 3.0));
     const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
+    for (const actor of [this.founder, ...this.employees.values(), ...this.npcs.values(), ...this.festivalGuests.values()]) {
+      if (actor.barkBox.visible) actor.setBarkViewportXBounds(viewMinX, viewMaxX);
+    }
+    if (this.visitor?.barkBox.visible) this.visitor.setBarkViewportXBounds(viewMinX, viewMaxX);
     for (const [id, handle] of this.loaded.stationHandles) {
       const isNear = id === this.nearbyStationId;
       handle.setProximityVisible(isNear);
