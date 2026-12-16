@@ -381,7 +381,7 @@ export function giveGiftFlow(
   giftId: string,
 ): { ok: boolean; loved: boolean; hearts: number } {
   const day = Number(host.state?.clock?.day ?? 1);
-  const res = giveRegionalGift(giftId, charId);
+  const res = giveRegionalGift(giftId, charId, day);
   if (!res.ok || !res.gift) {
     return { ok: false, loved: false, hearts: getFriendship(charId).hearts };
   }

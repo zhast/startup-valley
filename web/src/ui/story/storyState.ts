@@ -117,6 +117,7 @@ export interface StoryState {
   giftPouch: Record<string, number>;
   giftTokenDay: number;
   giftTokensRemaining: number;
+  lastGiftDay: number;
   customCartridgeUnlocked: boolean;
   jamCartridges: JamCartridgeRecord[];
   unlockedDecor: StudioDecorId[];
@@ -154,6 +155,7 @@ function defaultStoryState(): StoryState {
     giftPouch: {},
     giftTokenDay: 0,
     giftTokensRemaining: 1,
+    lastGiftDay: 0,
     customCartridgeUnlocked: false,
     jamCartridges: [],
     unlockedDecor: [],
@@ -195,6 +197,7 @@ export function loadStoryState(): StoryState {
       giftPouch: parsed.giftPouch && typeof parsed.giftPouch === "object" ? parsed.giftPouch : {},
       giftTokenDay: Number(parsed.giftTokenDay ?? 0),
       giftTokensRemaining: Number.isFinite(Number(parsed.giftTokensRemaining)) ? Number(parsed.giftTokensRemaining) : 1,
+      lastGiftDay: Math.max(0, Number(parsed.lastGiftDay ?? 0) || 0),
       customCartridgeUnlocked: Boolean(parsed.customCartridgeUnlocked),
       jamCartridges: Array.isArray(parsed.jamCartridges) ? parsed.jamCartridges : [],
       unlockedDecor: Array.isArray(parsed.unlockedDecor) ? (parsed.unlockedDecor as StudioDecorId[]) : [],
@@ -374,6 +377,7 @@ export function claimRegionalGift(
   }
   st.giftTokensRemaining -= 1;
   st.giftPouch[giftId] = (Number(st.giftPouch[giftId]) || 0) + 1;
+  st.lastGiftDay = Math.max(1, Math.floor(day));
   saveStoryState(st);
   return { ok: true, gift, tokensLeft: st.giftTokensRemaining, pouch: st.giftPouch };
 }
@@ -381,6 +385,7 @@ export function claimRegionalGift(
 export function giveRegionalGift(
   giftId: string,
   charId: string,
+  day?: number,
 ): { ok: boolean; gift?: RegionalGiftDef; loved: boolean; reactionText: string; heartDelta: number } {
   const st = loadStoryState();
   const gift = REGIONAL_GIFTS.find((g) => g.id === giftId);
@@ -390,6 +395,9 @@ export function giveRegionalGift(
   }
   st.giftPouch[giftId] = qty - 1;
   if (st.giftPouch[giftId] <= 0) delete st.giftPouch[giftId];
+  if (typeof day === "number" && day > 0) {
+    st.lastGiftDay = Math.max(1, Math.floor(day));
+  }
   const loved = gift.lovedBy.includes(charId);
   if (loved) {
     st.lovedGiftsGiven += 1;
@@ -1256,6 +1264,7 @@ export function buildDayHighlights(input: {
   day: number;
   matchaDone: boolean;
   giftGivenToday?: boolean;
+  devCapsulePulledToday?: boolean;
   fieldNotesTotal: number;
   earnedSealsCount: number;
   activeLaunchTitle?: string | null;
@@ -1269,6 +1278,9 @@ export function buildDayHighlights(input: {
   }
   if (input.giftGivenToday) {
     chips.push({ icon: "🎁", label: "Coastal Gift Shared", tone: "great" });
+  }
+  if (input.devCapsulePulledToday) {
+    chips.push({ icon: "🕹", label: "Retro Dev Capsule", tone: "good" });
   }
   if (input.fieldNotesTotal > 0) {
     chips.push({ icon: "✦", label: `${input.fieldNotesTotal}/12 Field Notes`, tone: "good" });

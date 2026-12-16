@@ -970,6 +970,7 @@ export class DioramaApp {
   }
 
   spawnWorkBubblesNow(): void {
+    if (this.currentScene !== "studio") return;
     let idx = 0;
     for (const [eid, emp] of this.employees) {
       const kind = computeWorkBubbleKind(eid, this.activeBugsCount, this.activeDayPlan, this.bubbleCycle + idx, this.activeBuildLeadStat);
@@ -1099,8 +1100,8 @@ export class DioramaApp {
       this.banter.update(dt, this.currentScene, this.collectBanterActors(), (p) => this.audio.playBlip(p));
     }
 
-    // 3. Periodic Game Dev Tycoon floating bubbles during active work blocks
-    if (this.activeProjectWorking && !this.modalPaused && this.clockSpeed > 0 && this.currentPhase !== "lunch" && this.currentPhase !== "evening") {
+    // 3. Periodic Game Dev Tycoon floating bubbles during active work blocks (studio only)
+    if (this.currentScene === "studio" && this.activeProjectWorking && !this.modalPaused && this.clockSpeed > 0 && this.currentPhase !== "lunch" && this.currentPhase !== "evening") {
       this.bubbleTimer += dt;
       const interval = this.clockSpeed === 2 ? 0.95 : 1.55;
       if (this.bubbleTimer >= interval) {

@@ -1689,6 +1689,17 @@ export class StudioHud {
       isAnyModalOpen: () => this.modals.isBusy() || this.crt.isOpen(),
       isDialogueOpen: () => this.dialogue.isOpen() || this.storyTransitionPending,
       toggleDrawer: (open) => this.toggleDrawer(open),
+      returnToStudioForNewDay: async () => {
+        if (this.app.getScene() === "studio") return;
+        this.toggleToolsPopover(false);
+        this.stopStudioTour();
+        this.dialogue.close();
+        await this.app.loadScene("studio");
+        if (this.hasPendingSparkForActiveBuild()) {
+          this.app.spawnInteractiveMoment("spark");
+        }
+        this.refreshChrome();
+      },
       syncFromBootstrap: (boot, reset, skipStory) => this.syncFromBootstrap(boot, reset, skipStory),
       maybeTriggerStoryChapter: () => this.maybeTriggerStoryChapter(),
       announcePendingStoryChapter: () => this.announcePendingStoryChapter(),

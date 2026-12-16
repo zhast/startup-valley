@@ -3587,3 +3587,97 @@ test("executeEndDay: armed bug-squash pass surfaces cleared bug count in Day Led
   assert.match(ledgerData.devSummary, /Squashed 2 bugs! ✓ Clean & READY TO SHIP!/);
   assert.deepEqual(bugBursts, [true]);
 });
+
+test("executeEndDay: ending a day while away in Town returns home to Studio, surfaces a single gift + Dev Capsule even after next-day token sync, and avoids false positives on studio-only days", async () => {
+  memStorage.clear();
+  storyEngine.syncDailyGiftToken(5);
+  // Claim just ONE regional gift via real API and pull 1 Retro Dev Capsule on Day 5
+  const claim = storyEngine.claimRegionalGift("uji_matcha", 5);
+  assert.equal(claim.ok, true);
+  const st = storyEngine.loadStoryState();
+  st.lastCapsuleDay = 5;
+  storyEngine.saveStoryState(st);
+
+  let currentScene = "town";
+  let returnedHomeCount = 0;
+  let ledgerData = null;
+  let clockDay = 5;
+
+  const host = {
+    state: {
+      clock: { day: 5 },
+      journey: {
+        company: { cashCents: 83300, reputation: 3 },
+        tycoon: {
+          developing: { id: "p2", name: "Saltwind Board", devDays: 1, devDaysRequired: 3, ready: false, bugs: { count: 0, cleared: 0, fixing: false } },
+          history: [],
+        },
+      },
+    },
+    studioName: "Kamakura Lantern Works",
+    app: {
+      getScene: () => currentScene,
+      burstBugSquash: () => {},
+      spawnWorkBubblesNow: () => {},
+      celebrateDailySales: () => {},
+    },
+    worker: {
+      endDay: async () => {
+        clockDay += 1;
+        return {};
+      },
+      bootstrap: async () => ({
+        clock: { day: clockDay },
+        journey: {
+          company: { cashCents: 132300, reputation: 5 },
+          tycoon: {
+            calendar: { season: "spring", label: `Spring ${clockDay} · Year 1` },
+            developing: { id: "p2", name: "Saltwind Board", devDays: 2, devDaysRequired: 3, ready: false, design: 10, tech: 8, hype: 6, bugs: { count: 1, cleared: 0, fixing: false } },
+            history: [],
+          },
+        },
+      }),
+    },
+    modals: {
+      showDayLedger: (data) => {
+        ledgerData = data;
+      },
+      scheduleAfterAllClosed: () => {},
+    },
+    weatherForDay: () => "rain",
+    isAnyModalOpen: () => false,
+    isDialogueOpen: () => false,
+    toggleDrawer: () => {},
+    returnToStudioForNewDay: async () => {
+      returnedHomeCount += 1;
+      currentScene = "studio";
+    },
+    syncFromBootstrap: async (boot) => {
+      // Mirrors real hud.ts:766 which advances giftTokenDay to nextDay during syncFromBootstrap
+      storyEngine.syncDailyGiftToken(Number(boot?.clock?.day ?? 1));
+      host.state.clock.day = Number(boot?.clock?.day ?? host.state.clock.day);
+    },
+    maybeTriggerStoryChapter: () => false,
+    checkCareerMilestones: () => 0,
+    openAwardsCeremony: () => false,
+    openMidBuildSparkCard: () => false,
+    openMorningGazette: () => {},
+    toast: () => {},
+  };
+
+  await hudActionsMod.executeEndDay(host);
+  assert.equal(returnedHomeCount, 1, "Ending a day from Town must return home to Studio cleanly");
+  assert.equal(currentScene, "studio");
+  assert.ok(ledgerData);
+  const labels = (ledgerData.highlights || []).map((h) => h.label);
+  assert.ok(labels.includes("Coastal Gift Shared"), `Expected Coastal Gift Shared after 1 gift even after next-day token sync, got: ${JSON.stringify(labels)}`);
+  assert.ok(labels.includes("Retro Dev Capsule"), `Expected Retro Dev Capsule highlight, got: ${JSON.stringify(labels)}`);
+
+  // Day 6 Direct Studio Day (already in Studio, no gift claimed/given today even though tokens < 3)
+  ledgerData = null;
+  await hudActionsMod.executeEndDay(host);
+  assert.equal(returnedHomeCount, 1, "Should not call returnToStudioForNewDay when already in Studio");
+  const day6Labels = (ledgerData.highlights || []).map((h) => h.label);
+  assert.equal(day6Labels.includes("Coastal Gift Shared"), false, `Must not false-positive Coastal Gift Shared on a studio-only day, got: ${JSON.stringify(day6Labels)}`);
+  assert.equal(day6Labels.includes("Retro Dev Capsule"), false);
+});

@@ -3389,6 +3389,84 @@ try {
     matchaLiveHudInspired: dockTipsAfterMatcha,
   }));
 
+  // =========================================================================
+  // 5j. TOWN WALK -> OVERNIGHT RETURN HOME, WORK-BUBBLE GUARD & DAY HIGHLIGHTS
+  // =========================================================================
+  await page.click("#btn-map");
+  await page.waitForSelector('button.action-btn[data-scene="town"]', { timeout: 5000 });
+  await page.locator('button.action-btn[data-scene="town"]').first().click();
+  await page.waitForFunction(() => window.__SV_DIORAMA__.app.getScene() === "town", { timeout: 8000 });
+  await page.waitForTimeout(260);
+  // Trigger work bubbles explicitly while away in Town -> must stay strictly suppressed!
+  const awayBubbles = await page.evaluate(() => {
+    window.__SV_DIORAMA__.app.spawnWorkBubblesNow();
+    return window.__SV_DIORAMA__.app.getLiveBubbleTexts ? window.__SV_DIORAMA__.app.getLiveBubbleTexts() : [];
+  });
+  if (awayBubbles.some((t) => /^\+(Design|Code|Hype)/.test(String(t)))) {
+    throw new Error(`Studio work bubbles leaked while away in Town: ${JSON.stringify(awayBubbles)}`);
+  }
+  // Click real Enoshima Game Shop beacon (356, 146) -> pull 1 Retro Dev Capsule & pick up 1 Coastal Gift!
+  const shopTargets = await independentCoverTarget(page, 356, 146, 56);
+  await page.mouse.click(shopTargets.beaconVis.x, shopTargets.beaconVis.y);
+  await page.waitForSelector("#game-shop-modal", { timeout: 5000 });
+  await page.click("#btn-pull-dev-capsule");
+  await page.waitForTimeout(160);
+  await page.locator("#game-shop-modal .btn-claim-gift").first().click();
+  await page.waitForTimeout(160);
+  await page.click("#btn-shop-done");
+  await page.waitForTimeout(200);
+  // End Day 2 while still in Town -> must return home to Studio, surface both Town highlights, and wake cleanly in Studio!
+  await page.click("#btn-end-day");
+  await page.waitForSelector("#day-ledger-modal", { timeout: 6000 });
+  await page.waitForTimeout(220);
+  const townEndLedger = await page.evaluate(() => ({
+    scene: window.__SV_DIORAMA__.app.getScene(),
+    highlights: [...document.querySelectorAll("#day-ledger-modal .ledger-highlight-chip")].map((el) => el.textContent?.trim() || ""),
+  }));
+  if (
+    townEndLedger.scene !== "studio" ||
+    !townEndLedger.highlights.some((h) => h.includes("Coastal Gift Shared")) ||
+    !townEndLedger.highlights.some((h) => h.includes("Retro Dev Capsule"))
+  ) {
+    throw new Error(`End-day from Town failed return-home or relaxed highlights check: ${JSON.stringify(townEndLedger)}`);
+  }
+  await page.click("#btn-ledger-wake");
+  await page.waitForTimeout(320);
+  const wokeStudio = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    return {
+      scene: window.__SV_DIORAMA__.app.getScene(),
+      day: boot?.clock?.day ?? 0,
+    };
+  });
+  if (wokeStudio.scene !== "studio" || wokeStudio.day !== 3) {
+    throw new Error(`Expected Day 3 morning wake in Studio after Town walk, got: ${JSON.stringify(wokeStudio)}`);
+  }
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__SV_DIORAMA__?.worker && window.__SV_DIORAMA__?.app), { timeout: 15000 });
+  await page.waitForTimeout(320);
+  const afterTownReload = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    return {
+      scene: window.__SV_DIORAMA__.app.getScene(),
+      day: boot?.clock?.day ?? 0,
+      lastGiftDay: st.lastGiftDay ?? 0,
+      lastCapsuleDay: st.lastCapsuleDay ?? 0,
+      capsuleCount: Array.isArray(st.collectedDevCapsules) ? st.collectedDevCapsules.length : 0,
+    };
+  });
+  if (
+    afterTownReload.scene !== "studio" ||
+    afterTownReload.day !== 3 ||
+    afterTownReload.lastGiftDay !== 2 ||
+    afterTownReload.lastCapsuleDay !== 2 ||
+    afterTownReload.capsuleCount < 1
+  ) {
+    throw new Error(`OPFS/Story persistence check after Town Walk failed: ${JSON.stringify(afterTownReload)}`);
+  }
+  console.log("TOWN_WALK_RETURN_HOME_PASS:", JSON.stringify({ townEndLedger, wokeStudio, afterTownReload }));
+
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 
   const pyOut = execFileSync(

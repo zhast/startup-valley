@@ -22,6 +22,7 @@ export interface HudLifecycleHost {
   isAnyModalOpen: () => boolean;
   isDialogueOpen: () => boolean;
   toggleDrawer: (open: boolean) => void;
+  returnToStudioForNewDay?: () => Promise<void>;
   syncFromBootstrap: (boot: any, resetDayClock?: boolean, skipStoryAutoTrigger?: boolean) => Promise<void>;
   maybeTriggerStoryChapter: () => boolean;
   announcePendingStoryChapter?: () => number | null;
@@ -255,6 +256,9 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
     await host.worker.endDay(prevDay);
     const boot = await host.worker.bootstrap();
     await host.syncFromBootstrap(boot, true, true);
+    if (host.app.getScene?.() && host.app.getScene() !== "studio" && host.returnToStudioForNewDay) {
+      await host.returnToStudioForNewDay();
+    }
 
     const tycoon = boot?.journey?.tycoon ?? {};
     const company = boot?.journey?.company ?? {};
@@ -288,7 +292,8 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
     const highlights = buildDayHighlights({
       day: prevDay,
       matchaDone: hasMatchaInspiredToday(prevDay),
-      giftGivenToday: storySnap.giftTokenDay === prevDay && storySnap.giftTokensRemaining === 0,
+      giftGivenToday: Number(storySnap.lastGiftDay ?? 0) === prevDay,
+      devCapsulePulledToday: Number(storySnap.lastCapsuleDay ?? 0) === prevDay,
       fieldNotesTotal: storySnap.discoveredFieldNotes.length,
       earnedSealsCount: storySnap.earnedSeasonalSeals.length,
       activeLaunchTitle: liveLaunchTitle,
