@@ -289,11 +289,13 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       shipAnywayBtn.addEventListener("click", () => void ctx.handleRelease(active.id));
       card.appendChild(shipAnywayBtn);
     } else {
+      const slipArmed = Boolean(active.slip === true || (typeof active.slip === "object" && active.slip?.pending));
+      const fixArmed = Boolean(bugs?.fixing && bugsRem > 0);
       const btn = document.createElement("button");
       btn.type = "button";
-      btn.className = "action-btn";
+      btn.className = fixArmed ? "action-btn amber" : "action-btn";
       btn.id = "btn-work-end-day";
-      btn.textContent = "Work & End Day";
+      btn.textContent = fixArmed ? "🐞 Fix & End Day" : slipArmed ? "⏳ Hold & End Day" : "Work & End Day";
       btn.addEventListener("click", () => void ctx.handleEndDay());
       card.appendChild(btn);
     }

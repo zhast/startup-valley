@@ -601,6 +601,10 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
       return { stationId: "dev-desks", label: "Pitch Game #1", intent: "pitch", tone: "amber" };
     }
     if (input.isDeveloping) {
+      if (!input.isReady && input.hasPendingSpark) {
+        // Desk's own "Idea!" spark widget is already on screen — never double-beacon on dev-desks.
+        return null;
+      }
       if (input.bugsCount > 0 && !input.bugsFixing) {
         return {
           stationId: "dev-desks",
@@ -614,10 +618,6 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
       }
       if (input.isReady) {
         return { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" };
-      }
-      if (input.hasPendingSpark) {
-        // Desk's own "Idea!" spark widget is already on screen — never double-beacon.
-        return null;
       }
       if (input.day >= 2 && !input.matchaDoneToday && !input.matchaDismissedToday) {
         return {

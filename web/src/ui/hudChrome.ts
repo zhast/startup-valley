@@ -276,6 +276,12 @@ export function renderHudTopBar(opts: {
   } else if (dev && slipPending) {
     goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · Hold +1d armed) — tomorrow holds dev 1d!`;
     goalAction = "projects";
+  } else if (dev && bugsRem > 0 && bugsFixing) {
+    goal = `Fix armed (${bugsRem} bug${bugsRem === 1 ? "" : "s"}) on "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — explore or Fix & End Day!`;
+    goalAction = "projects";
+  } else if (dev && bugsRem > 0) {
+    goal = `${bugsRem} bug${bugsRem === 1 ? "" : "s"} on "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — swat/squash or keep building!`;
+    goalAction = "projects";
   } else if (dev) {
     goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — explore or Work & End Day!`;
     goalAction = "projects";
@@ -519,6 +525,7 @@ export function renderHudActiveBuildPill(
         <span>C ${Number(dev.tech ?? 0)}</span>
         <span>H ${Number(dev.hype ?? 0)}</span>
         ${bugs > 0 ? `<span class="build-pill-bugs">🐞 ${bugs}</span>` : `<span class="build-pill-clean">✓ 0 Bugs</span>`}
+        ${!ready && bugs > 0 && bugsFixing && hasPendingSpark ? `<span class="build-pill-slip" id="pill-bug-fix-armed">🐞 Fix</span>` : ""}
         ${slipPending && hasPendingSpark ? `<span class="build-pill-slip" id="pill-slip-armed">⏳ Hold</span>` : ""}
       </div>
     </div>
@@ -529,6 +536,8 @@ export function renderHudActiveBuildPill(
         ? `<button type="button" class="action-btn compact amber build-pill-ship" id="btn-pill-ship">▶ Ship!</button>`
         : hasPendingSpark
         ? `<button type="button" class="action-btn compact amber build-pill-spark" id="btn-pill-spark" title="Your team has a creative direction idea!">💡 Idea!</button>`
+        : bugs > 0 && bugsFixing
+        ? `<span class="badge amber" id="pill-bug-fix-armed">🐞 Fix Armed</span>`
         : slipPending
         ? `<span class="badge amber" id="pill-slip-armed">⏳ Hold +1d</span>`
         : ""

@@ -107,6 +107,14 @@ const dialogueFlowsUrl = compileModule("ui/dialogueFlows.ts", "dialogueFlows.mjs
   "./storyEngine": "./storyEngine.mjs",
   "./tabs/tabContext": "./tabContext.mjs",
 });
+const hudChromeUrl = compileModule("ui/hudChrome.ts", "hudChrome.mjs", {
+  "../engine/sceneDirector": "./sceneDirector.mjs",
+  "./boxArt": "./boxArt.mjs",
+  "./japaneseTheme": "./japaneseTheme.mjs",
+  "./storyEngine": "./storyEngine.mjs",
+  "./studioCrest": "./studioCrest.mjs",
+  "./tabs/tabContext": "./tabContext.mjs",
+});
 
 const isoNav = await import(isoNavUrl);
 const audioMod = await import(audioUrl);
@@ -120,6 +128,7 @@ const postcardMod = await import(postcardUrl);
 const scrapbookMod = await import(scrapbookUrl);
 const hudActionsMod = await import(hudActionsUrl);
 const dialogueFlowsMod = await import(dialogueFlowsUrl);
+const hudChromeMod = await import(hudChromeUrl);
 
 // ============================================================================
 // 1. isoNav.ts — Polygon Containment, Clamping & Doorway-Safe Pathfinding
@@ -4796,4 +4805,186 @@ test("Haru's Coffee Stand Tea Picnic shows authoritative cost, fan benefit, and 
 
   const lowCash = openHaru(0, false);
   assert.equal(lowCash.some((a) => a.label.includes("Host Tea Picnic")), false, "Unaffordable picnic does not nag on Day 2");
+});
+
+test("mid-build reload cues: armed/unarmed bugs align across Goal Bar, Active Build Pill, and desk spark beacon", () => {
+  const mkClassList = () => {
+    const s = new Set();
+    return {
+      add: (...xs) => xs.forEach((x) => s.add(x)),
+      remove: (...xs) => xs.forEach((x) => s.delete(x)),
+      toggle: (x, f) => {
+        if (f === undefined) s.has(x) ? s.delete(x) : s.add(x);
+        else if (f) s.add(x);
+        else s.delete(x);
+      },
+      contains: (x) => s.has(x),
+    };
+  };
+  const mkEl = () => ({
+    innerHTML: "",
+    textContent: "",
+    title: "",
+    dataset: {},
+    classList: mkClassList(),
+    onclick: null,
+    querySelector: () => null,
+  });
+
+  const renderTop = (dev, hasPendingSpark = false) => {
+    const topStatsEl = mkEl();
+    const chapterPillBtn = mkEl();
+    const studioBtn = mkEl();
+    const endDayBtn = mkEl();
+    const goalEl = mkEl();
+    const goalActionBtn = mkEl();
+    hudChromeMod.renderHudTopBar({
+      topStatsEl,
+      chapterPillBtn,
+      studioBtn,
+      endDayBtn,
+      goalEl,
+      goalActionBtn,
+      drawerOpen: false,
+      app: { getWeather: () => "sunny", getTier: () => 1, getScene: () => "studio" },
+      clock: { day: 3, minuteOfDay: 490 },
+      company: { cashCents: 0, reputation: 0, researchPoints: 2 },
+      tycoon: { developing: dev, history: [], calendar: { season: "spring", label: "Spring 3 · Y1" }, upgrades: [] },
+      hiredIds: ["mira"],
+      storyCtx: {
+        studioName: "Kamakura Lantern Works",
+        day: 3,
+        hiredIds: ["mira"],
+        history: [],
+        officeLevel: 1,
+        weather: "sunny",
+        mood: "morning",
+        season: "spring",
+      },
+      pendingStoryChapter: null,
+      hasPendingSpark,
+    });
+    return { endDay: endDayBtn.textContent, goal: goalEl.textContent, goalAction: goalActionBtn.dataset.goalAction };
+  };
+
+  const baseDev = {
+    id: "p1",
+    topicId: "gaming",
+    typeId: "community",
+    devDays: 2,
+    devDaysRequired: 4,
+    ready: false,
+    design: 12,
+    tech: 0,
+    hype: 0,
+    bugs: { count: 3, cleared: 0, fixing: false },
+  };
+
+  const ordinary = renderTop({ ...baseDev, devDays: 1, devDaysRequired: 3, bugs: { count: 0, cleared: 0, fixing: false } });
+  assert.equal(ordinary.endDay, "Work & End Day");
+  assert.match(ordinary.goal, /^Building .* \(1\/3d\) — explore or Work & End Day!$/);
+
+  const unarmed = renderTop(baseDev);
+  assert.equal(unarmed.endDay, "Work & End Day");
+  assert.match(unarmed.goal, /^3 bugs on .* \(2\/4d\) — swat\/squash or keep building!$/);
+
+  const armed = renderTop({ ...baseDev, bugs: { count: 3, cleared: 0, fixing: true } });
+  assert.equal(armed.endDay, "Fix & End Day");
+  assert.match(armed.goal, /^Fix armed \(3 bugs\) on .* \(2\/4d\) — explore or Fix & End Day!$/);
+
+  // Active Build Pill must show Fix Armed mid-build when fixing=true, and keep Idea! visible alongside compact Fix when spark is pending
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement: () => ({
+      width: 0,
+      height: 0,
+      getContext: () => ({
+        imageSmoothingEnabled: false,
+        fillStyle: "",
+        strokeStyle: "",
+        lineWidth: 1,
+        font: "",
+        textAlign: "",
+        globalAlpha: 1,
+        fillRect() {},
+        strokeRect() {},
+        clearRect() {},
+        beginPath() {},
+        arc() {},
+        fill() {},
+        stroke() {},
+        moveTo() {},
+        lineTo() {},
+        closePath() {},
+        fillText() {},
+        drawImage() {},
+        createLinearGradient: () => ({ addColorStop() {} }),
+      }),
+      toDataURL: () => "data:image/png;base64,stub",
+    }),
+  };
+  try {
+    const pillUnarmed = mkEl();
+    hudChromeMod.renderHudActiveBuildPill(pillUnarmed, { developing: baseDev }, false, () => {}, () => {}, false);
+    assert.equal(pillUnarmed.innerHTML.includes("pill-bug-fix-armed"), false);
+
+    const pillArmed = mkEl();
+    hudChromeMod.renderHudActiveBuildPill(
+      pillArmed,
+      { developing: { ...baseDev, bugs: { count: 3, cleared: 0, fixing: true } } },
+      false,
+      () => {},
+      () => {},
+      false,
+    );
+    assert.equal(pillArmed.innerHTML.includes('id="pill-bug-fix-armed">🐞 Fix Armed<'), true);
+
+    const pillArmedWithSpark = mkEl();
+    hudChromeMod.renderHudActiveBuildPill(
+      pillArmedWithSpark,
+      { developing: { ...baseDev, bugs: { count: 3, cleared: 0, fixing: true } } },
+      false,
+      () => {},
+      () => {},
+      true,
+      () => {},
+    );
+    assert.equal(pillArmedWithSpark.innerHTML.includes('id="btn-pill-spark"'), true);
+    assert.equal(pillArmedWithSpark.innerHTML.includes('id="pill-bug-fix-armed">🐞 Fix<'), true);
+  } finally {
+    globalThis.document = prevDoc;
+  }
+
+  // Desk world cue must never double-beacon "3 Bugs" on top of the active mid-build "Idea!" desk spark
+  const cueBase = {
+    scene: "studio",
+    tier: 1,
+    day: 3,
+    hiredCount: 1,
+    shippedCount: 0,
+    isDeveloping: true,
+    isReady: false,
+    bugsCount: 3,
+    bugsFixing: false,
+    hasPendingSpark: true,
+    ownedUpgrades: 0,
+    hasAffordableUpgrade: false,
+    matchaDoneToday: false,
+    giftTokensRemaining: 1,
+    devCapsulePulledToday: false,
+  };
+  assert.equal(sceneDirector.computeWorldNextActionCue(cueBase), null, "Must suppress dev-desks bug beacon while Idea! spark is on desk");
+  assert.deepEqual(sceneDirector.computeWorldNextActionCue({ ...cueBase, hasPendingSpark: false }), {
+    stationId: "dev-desks",
+    label: "3 Bugs",
+    intent: "bugs",
+    tone: "danger",
+  });
+  assert.deepEqual(sceneDirector.computeWorldNextActionCue({ ...cueBase, hasPendingSpark: false, bugsFixing: true }), {
+    stationId: "seaside-deck",
+    label: "Tea Break?",
+    intent: "matcha",
+    tone: "teal",
+    optional: true,
+  });
 });
