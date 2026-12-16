@@ -588,6 +588,29 @@ export class DioramaApp {
     return { count: this.dailySalesCelebrationCount, lastCents: this.lastSalesCelebrationCents };
   }
 
+  /** Cleanly resets all studio-run visual state on Start New Studio while keeping global user prefs (calmMotion, audio). */
+  async resetRunVisualState(): Promise<void> {
+    this.manualSeasonOverride = null;
+    this.ambient.setFestivalAtmosphere("none");
+    this.niboshiOwned = false;
+    this.ambient.setNiboshiTreatsOwned(false);
+    this.dailySalesCelebrationCount = 0;
+    this.lastSalesCelebrationCents = 0;
+    this.lastDecorIds = [];
+    this.lastDecorPosters = [];
+    this.lastLaunchDayActive = false;
+    this.setProjectActive(false, 0, "even", null);
+    this.setOwnedUpgradeIds([]);
+    this.refreshFieldNotes(new Set());
+    this.setZoom(1.0);
+    await this.loadScene("studio", 1);
+    this.decor.sync(1, [], [], false);
+    this.setSeasonAndWeather("spring", "breeze");
+    this.setMood("morning", true);
+    this.setClockSpeed(1);
+    this.setMinuteOfDay(480, true);
+  }
+
   /** Floating golden +$ and ★ sales sparkles over the studio veranda when daily launch sales land! */
   burstDailySalesCelebration(deltaCents: number, title?: string): void {
     if (deltaCents <= 0) return;

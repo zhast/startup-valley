@@ -1850,3 +1850,76 @@ test("postWake: Day Ledger Escape dismiss runs required wake checks once and nev
   assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
   assert.equal(h.calls.filter((c) => c.op === "spark").length, 1);
 });
+
+// ============================================================================
+// 16. resetStudio() & Multi-Run Lifecycle Isolation Tests
+// ============================================================================
+test("resetStudio: clearStudioLocalMeta wipes ALL 9 studio keys (including emaWish & cartDesigns) while preserving global user prefs", () => {
+  const s = new MemoryStorage();
+  // Populate every single studio-scoped key
+  for (const key of japaneseTheme.STUDIO_LOCAL_STORAGE_KEYS) {
+    s.setItem(key, JSON.stringify({ populated: key }));
+  }
+  assert.equal(japaneseTheme.STUDIO_LOCAL_STORAGE_KEYS.includes("sv_kamakura_ema_wish_v1"), true);
+  assert.equal(japaneseTheme.STUDIO_LOCAL_STORAGE_KEYS.includes("sv_kamakura_cart_designs_v1"), true);
+  assert.equal(japaneseTheme.STUDIO_LOCAL_STORAGE_KEYS.length, 9);
+
+  // Populate global user accessibility & audio preferences that MUST survive Start New Studio!
+  const globalPrefs = [
+    ["sv_kamakura_calm_motion_v1", "1"],
+    ["sv_kamakura_mute_v1", "1"],
+    ["sv_kamakura_music_on_v1", "0"],
+    ["sv_kamakura_sfx_on_v1", "1"],
+    ["sv_kamakura_jukebox_track_v1", "lofi_rain"],
+    ["sv_kamakura_volume_v1", "0.65"],
+  ];
+  for (const [k, v] of globalPrefs) s.setItem(k, v);
+
+  japaneseTheme.clearStudioLocalMeta(s);
+
+  for (const key of japaneseTheme.STUDIO_LOCAL_STORAGE_KEYS) {
+    assert.equal(s.getItem(key), null, `Studio key ${key} must be wiped on Start New Studio`);
+  }
+  for (const [k, v] of globalPrefs) {
+    assert.equal(s.getItem(k), v, `Global user preference ${k} must be preserved across Start New Studio`);
+  }
+});
+
+test("resetStudio: clearing studio metadata resets storyState, outfit, crest, hearts, emaWish, scrapbook & cartridge designs cleanly", () => {
+  memStorage.clear();
+  japaneseTheme.saveStudioName("Old Seaside Works");
+  japaneseTheme.saveEmaWish("Ship a 10/10 hit!");
+  japaneseTheme.markMailRead(9);
+  storyEngine.setFounderOutfit("matcha");
+  storyEngine.setStudioCrest("wave");
+  storyEngine.recordMatchaRitualCompleted(9);
+  scrapbookMod.pinScrapbookPhoto(
+    {
+      thumbDataUrl: "data:image/jpeg;base64,abc",
+      caption: "Old run",
+      studioName: "Old Seaside Works",
+      season: "spring",
+      year: 1,
+      day: 9,
+      locationName: "Seaside Studio",
+      motto: "Old motto",
+      filename: "old.png",
+      earnedSeals: ["spring"],
+    },
+    memStorage,
+  );
+  memStorage.setItem("sv_kamakura_cart_designs_v1", JSON.stringify({ p1: { shellId: "enoden", stickerId: "ost" } }));
+  memStorage.setItem("sv_kamakura_calm_motion_v1", "1");
+
+  japaneseTheme.clearStudioLocalMeta();
+
+  assert.equal(japaneseTheme.getSavedStudioName(), null);
+  assert.equal(japaneseTheme.getSavedEmaWish(), "");
+  assert.equal(japaneseTheme.getLastReadMailDay(), 0);
+  assert.equal(storyEngine.getFounderOutfit(), "indigo");
+  assert.equal(storyEngine.getStudioCrest(), "lantern");
+  assert.equal(storyEngine.hasMatchaInspiredToday(9), false);
+  assert.equal(scrapbookMod.loadScrapbookPhotos(memStorage).length, 0);
+  assert.equal(memStorage.getItem("sv_kamakura_cart_designs_v1"), null);
+  assert.equal(memStorage.getItem("sv_kamakura_calm_motion_v1"), "1");
+});

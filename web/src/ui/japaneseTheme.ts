@@ -437,15 +437,27 @@ export function saveStudioName(name: string): string {
   return clean;
 }
 
-export function clearStudioLocalMeta(): void {
+export const STUDIO_LOCAL_STORAGE_KEYS = [
+  STUDIO_NAME_KEY,
+  TITLES_STORAGE_KEY,
+  "sv_kamakura_hearts_v1",
+  "sv_kamakura_mail_read_day_v1",
+  "sv_kamakura_heart_events_v1",
+  "sv_kamakura_scrapbook_v1",
+  "sv_kamakura_ema_wish_v1",
+  "sv_kamakura_cart_designs_v1",
+  "sv_kamakura_story_v1",
+] as const;
+
+export function clearStudioLocalMeta(storage?: Pick<Storage, "removeItem">): void {
   try {
-    window.localStorage.removeItem(STUDIO_NAME_KEY);
-    window.localStorage.removeItem(TITLES_STORAGE_KEY);
-    window.localStorage.removeItem(HEARTS_STORAGE_KEY);
-    window.localStorage.removeItem(MAIL_READ_KEY);
-    window.localStorage.removeItem(HEART_EVENTS_KEY);
-    window.localStorage.removeItem("sv_kamakura_scrapbook_v1");
-    clearStoryState();
+    const target = storage ?? window.localStorage;
+    for (const key of STUDIO_LOCAL_STORAGE_KEYS) {
+      target.removeItem(key);
+    }
+    if (!storage) {
+      clearStoryState();
+    }
   } catch {
     // ignore
   }

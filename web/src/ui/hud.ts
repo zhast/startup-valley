@@ -743,6 +743,10 @@ export class StudioHud {
     return this.sparkCardShownIds.has(productId);
   }
 
+  getSparkCardShownCount(): number {
+    return this.sparkCardShownIds.size;
+  }
+
   isStoryTransitionPending(): boolean {
     return this.storyTransitionPending;
   }
@@ -1294,16 +1298,61 @@ export class StudioHud {
     this.toast(`📂 Restored Chronicle & Studio backup for "${this.studioName}"!`);
   }
 
-  private async resetStudio(): Promise<void> {
+  /** Full multi-run lifecycle reset: clears all in-memory & studio localStorage state while preserving global user prefs. */
+  async resetStudio(): Promise<void> {
     this.app.audio.playUiClick();
     try {
+      // Tear down any active overlays, tours, photo mode, and timers before resetting state
+      this.stopStudioTour();
+      if (this.photoMode) this.togglePhotoMode(false);
+      this.crt.close();
+      this.dialogue.close();
+      this.modals.close();
+      this.toggleDrawer(false);
+      if (this.tickerState.timer !== null) {
+        window.clearInterval(this.tickerState.timer);
+        this.tickerState.timer = null;
+      }
+      this.tickerState.posts = [];
+      this.tickerState.idx = 0;
+      if (this.deltasEl) this.deltasEl.innerHTML = "";
+
+      // Wipe all studio-scoped localStorage keys (preserving calmMotion & audio prefs)
       clearStudioLocalMeta();
-      await this.syncIdentityVisuals();
+
+      // Reset all in-memory studio lifecycle & UI state
       this.playtestedIds.clear();
+      this.sparkCardShownIds.clear();
+      this.postWakeExecutions.length = 0;
+      this.storyTransitionPending = false;
+      this.prevCashCents = null;
+      this.prevFans = null;
+      this.lastClockSyncMinute = 480;
+      this.currentMail = null;
+      this.renamingProductId = null;
+      this.pivotOpen = false;
+      this.confirmCancelBuild = false;
+      this.confirmNewStudio = false;
+      this.activeTab = "projects";
       this.welcomeShown = false;
       this.studioName = "Kamakura Lantern Works";
+      Object.assign(this.pitch, {
+        customTitle: "",
+        selectedTopic: "gaming",
+        selectedType: "course",
+        selectedSize: "catalog",
+        selectedFocus: "balanced",
+        selectedAudience: "everyone",
+        selectedPrice: 100,
+        selectedMarketing: "none",
+        selectedEngine: "",
+        selectedShellId: "classic",
+        selectedStickerId: "none",
+      });
+
+      await this.app.resetRunVisualState();
+      await this.syncIdentityVisuals();
       const boot = await this.worker.newCompany();
-      this.toggleDrawer(false);
       await this.syncFromBootstrap(boot, true);
     } catch (e: any) {
       this.toast(sanitizeText(e.message || "Could not start new studio"));
