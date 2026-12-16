@@ -187,7 +187,8 @@ html, body {
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
 
-.hud-layer.dialogue-open .hud-bottom-left {
+.hud-layer.dialogue-open .hud-bottom-left,
+.hud-layer.tour-active .hud-bottom-left {
   opacity: 0;
   pointer-events: none;
   transform: translateY(16px);
@@ -370,7 +371,12 @@ html, body {
 }
 
 .hud-layer.drawer-open .launch-ticker,
-.hud-layer.dialogue-open .launch-ticker {
+.hud-layer.dialogue-open .launch-ticker,
+.hud-layer.tour-active .launch-ticker,
+.hud-layer.drawer-open .active-build-pill,
+.hud-layer.dialogue-open .active-build-pill,
+.hud-layer.tour-active .active-build-pill,
+.hud-layer.photo-mode .active-build-pill {
   opacity: 0;
   pointer-events: none;
   transform: translateY(12px);
@@ -526,4 +532,127 @@ html, body {
   display: inline-flex;
   padding: 5px 10px;
   font-size: 11px;
+}
+
+/* Phase 1: Live Active-Build HUD Progress Pill (bottom-right) */
+.active-build-pill {
+  position: absolute;
+  bottom: 14px;
+  right: 16px;
+  display: none;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 11px;
+  background: rgba(252, 245, 232, 0.96);
+  border: 2px solid #4d2e1b;
+  border-radius: 11px;
+  box-shadow: 0 4px 16px rgba(15, 10, 6, 0.34);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 25;
+  max-width: min(370px, calc(100vw - 32px));
+  transition: opacity 0.18s ease, transform 0.18s ease, bottom 0.18s ease;
+}
+
+.active-build-pill.visible {
+  display: inline-flex;
+}
+
+.active-build-pill.above-ticker {
+  bottom: 84px;
+}
+
+.active-build-pill.ready {
+  border-color: #c98627;
+  box-shadow: 0 0 0 2px rgba(232, 174, 70, 0.45), 0 4px 16px rgba(15, 10, 6, 0.36);
+}
+
+.build-pill-art {
+  width: 24px;
+  height: 30px;
+  border-radius: 3px;
+  border: 1px solid #4d2e1b;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
+
+.build-pill-body {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.build-pill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.build-pill-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2c1d13;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 170px;
+}
+
+.build-pill-day {
+  font-size: 10px;
+  font-weight: 800;
+  color: #2c6460;
+  background: #e2f2ef;
+  padding: 1px 6px;
+  border-radius: 99px;
+  white-space: nowrap;
+}
+
+.build-pill-stages {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #8c6d4f;
+}
+
+.build-stage-dot.done {
+  color: #2f7d47;
+}
+
+.build-stage-dot.active {
+  color: #9a4f0a;
+  font-weight: 900;
+}
+
+.build-stage-sep {
+  opacity: 0.55;
+}
+
+.build-pill-stats {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 800;
+  color: #5b3f28;
+}
+
+.build-pill-bugs {
+  color: #9e2727;
+  background: #fde5e2;
+  padding: 0 5px;
+  border-radius: 99px;
+}
+
+.build-pill-clean {
+  color: #216b3b;
+}
+
+.build-pill-ship {
+  flex-shrink: 0;
+  animation: onboard-glow 1.8s ease-in-out infinite;
 }

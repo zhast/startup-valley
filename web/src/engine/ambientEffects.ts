@@ -1,4 +1,5 @@
 import { Container, Graphics } from "pixi.js";
+import { getThemeMonitorPalette } from "./sceneDirector";
 import type { AmbientSpec, CatSpotSpec, FestivalAtmosphereId, LightingMood, SceneId, SeasonId, WeatherKind } from "./types";
 
 interface Petal {
@@ -166,6 +167,7 @@ export class AmbientEffects {
   private niboshiOwned = false;
   private calmMotion = false;
   private projectActive = false;
+  private activeTopicId: string | null = null;
 
   private elapsed = 0;
   private mood: LightingMood = "morning";
@@ -330,8 +332,9 @@ export class AmbientEffects {
     return this.festivalAtmosphere;
   }
 
-  setProjectActive(active: boolean): void {
+  setProjectActive(active: boolean, topicId?: string | null): void {
     this.projectActive = active;
+    this.activeTopicId = active ? (topicId ?? this.activeTopicId ?? "gaming") : null;
   }
 
   /** Enables rising pixel sky lanterns & harbor fireworks for the Chapter 5 Enoshima Finale! */
@@ -726,30 +729,43 @@ export class AmbientEffects {
       const mh = Math.max(6, Math.round(m.h));
 
       if (this.sceneId === "studio" && this.projectActive) {
-        // Live dev monitor activity: scrolling syntax-colored pixel code bars, palette blocks & blinking cursor!
+        // Theme-painted live dev monitor activity: scrolling theme-palette bars, mini motif & blinking cursor!
+        const pal = getThemeMonitorPalette(this.activeTopicId);
         const innerX = mx + 2;
         const innerY = my + 2;
         const innerW = Math.max(4, mw - 4);
         const innerH = Math.max(4, mh - 4);
-        // Subtle screen glow halo
-        this.fxGfx.rect(mx, my, mw, mh).fill({ color: 0x7ce8ff, alpha: 0.08 * lanternStrength });
+        // Subtle theme-tinted screen glow halo
+        this.fxGfx.rect(mx, my, mw, mh).fill({ color: pal.glow, alpha: 0.11 * lanternStrength });
 
         const scrollRow = Math.floor(this.elapsed * 3.8 + i * 2);
         const rows = Math.min(4, Math.floor(innerH / 2));
         for (let r = 0; r < rows; r++) {
           const lineSeed = (scrollRow + r + i * 3) % 7;
-          const lineLen = Math.max(3, Math.min(innerW - 2, Math.floor(innerW * (0.32 + ((lineSeed * 19) % 52) / 100))));
-          const col = CODE_COLORS[(scrollRow + r + i) % CODE_COLORS.length];
-          this.fxGfx.rect(innerX, innerY + r * 2, lineLen, 1).fill({ color: col, alpha: 0.48 });
+          const lineLen = Math.max(3, Math.min(innerW - 3, Math.floor(innerW * (0.30 + ((lineSeed * 19) % 48) / 100))));
+          const col = pal.bars[(scrollRow + r + i) % pal.bars.length];
+          this.fxGfx.rect(innerX, innerY + r * 2, lineLen, 1).fill({ color: col, alpha: 0.56 });
         }
 
-        // Tiny 2x2 pixel art color-palette swatch on right edge of monitor
-        const palCol = CODE_COLORS[(Math.floor(this.elapsed * 1.5) + i) % CODE_COLORS.length];
-        this.fxGfx.rect(innerX + innerW - 3, innerY, 2, 2).fill({ color: palCol, alpha: 0.56 });
+        // Tiny theme-matched 3x3 micro-pixel scene motif on right edge of monitor
+        const rx = innerX + Math.max(2, innerW - 3);
+        const phase = Math.floor(this.elapsed * 3 + i) % 2;
+        if (pal.motif === "wave") {
+          this.fxGfx.rect(rx, innerY + phase, 3, 1).fill({ color: pal.accent, alpha: 0.72 });
+          this.fxGfx.rect(rx, innerY + 2, 3, 1).fill({ color: pal.bars[0], alpha: 0.65 });
+        } else if (pal.motif === "torch" || pal.motif === "petal") {
+          this.fxGfx.rect(rx + 1, innerY + (phase === 0 ? 0 : 1), 1, 2).fill({ color: pal.accent, alpha: 0.78 });
+          this.fxGfx.rect(rx, innerY + 2, 3, 1).fill({ color: pal.bars[0], alpha: 0.65 });
+        } else if (pal.motif === "neon") {
+          this.fxGfx.rect(rx, innerY, 1, 3).fill({ color: pal.bars[0], alpha: 0.75 });
+          this.fxGfx.rect(rx + 2, innerY + 1, 1, 2).fill({ color: pal.bars[1], alpha: 0.75 });
+        } else {
+          this.fxGfx.rect(rx, innerY, 2, 2).fill({ color: pal.accent, alpha: 0.68 });
+        }
 
         // Blinking 1px terminal cursor
         if (Math.floor(this.elapsed * 4.2 + i) % 2 === 0) {
-          this.fxGfx.rect(innerX + 2, innerY + rows * 2, 2, 1).fill({ color: 0xffffff, alpha: 0.72 });
+          this.fxGfx.rect(innerX + 2, innerY + rows * 2, 2, 1).fill({ color: 0xffffff, alpha: 0.74 });
         }
       } else {
         // Gentle ambient CRT / idle screen shimmer

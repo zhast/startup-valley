@@ -21,6 +21,7 @@ import { executeEarlyAccess, executeEndDay, executeRelease, type HudLifecycleHos
 import {
   bindHudKeyboardShortcuts,
   buildHudDom,
+  renderHudActiveBuildPill,
   renderHudAvatarDock,
   renderHudLaunchTicker,
   renderHudTopBar,
@@ -487,7 +488,7 @@ export class StudioHud {
 
     const dev = tycoon?.developing ?? null;
     const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
-    this.app.setProjectActive(Boolean(dev), bugsRem, dev?.dayPlan?.stat ?? "even");
+    this.app.setProjectActive(Boolean(dev), bugsRem, dev?.dayPlan?.stat ?? "even", dev?.topicId ?? null);
 
     const curCash = Number(company.cashCents ?? 0);
     const curFans = Number(company.reputation ?? 0);
@@ -512,6 +513,16 @@ export class StudioHud {
       onOpenDialogue: (id) => this.openCharacterDialogue(id),
     });
     renderHudLaunchTicker(this.tickerEl, tycoon, this.tickerState);
+    renderHudActiveBuildPill(
+      this.dom.buildPillEl,
+      tycoon,
+      this.tickerEl.classList.contains("visible"),
+      () => {
+        this.app.audio.playUiClick();
+        this.openDrawer("projects");
+      },
+      (pid) => void this.handleRelease(pid),
+    );
     this.refreshMorningMail(Number(clock.day ?? 1), tycoon, weather);
     syncDailyGiftToken(Number(clock.day ?? 1));
     this.checkCareerMilestones(false);
@@ -1134,6 +1145,7 @@ export class StudioHud {
     const topScore = Math.max(Number(bestHist?.review?.score ?? 0), Number(bestJam?.score ?? 0));
 
     this.toggleDrawer(false);
+    this.hudLayerEl.classList.add("tour-active");
     this.tourPrevZoom = this.app.getZoom();
     this.tourStops = buildStudioTourStops(this.app.getTier(), {
       studioName: this.studioName,
@@ -1189,6 +1201,7 @@ export class StudioHud {
     this.tourIndex = -1;
     this.tourStops = [];
     this.app.clearCameraTourTarget(this.tourPrevZoom || 1.0);
+    this.hudLayerEl.classList.remove("tour-active");
     this.root.querySelector<HTMLElement>("#studio-tour-bar")?.classList.remove("visible");
   }
 }

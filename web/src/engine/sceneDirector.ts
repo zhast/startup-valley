@@ -434,3 +434,54 @@ export function buildStudioTourStops(tier: 1 | 2, ctx: StudioTourContext): Studi
     },
   ];
 }
+
+// ---------------------------------------------------------------------------
+// Active Build 3-Stage Phase & Theme-Painted Dev Monitor Palettes
+// ---------------------------------------------------------------------------
+export interface ActiveBuildPhaseInfo {
+  stageIndex: 0 | 1 | 2;
+  stageLabel: "Pre-Prod" | "Build" | "Polish";
+  steps: ["Pre-Prod", "Build", "Polish"];
+  pct: number;
+}
+
+export function computeActiveBuildPhase(
+  devDays: number,
+  devDaysRequired: number,
+  ready = false,
+): ActiveBuildPhaseInfo {
+  const req = Math.max(1, Number(devDaysRequired) || 1);
+  const days = Math.max(0, Number(devDays) || 0);
+  const ratio = ready ? 1 : Math.min(1, days / req);
+  const pct = Math.round(ratio * 100);
+  const stageIndex: 0 | 1 | 2 = ready || ratio >= 0.72 ? 2 : ratio >= 0.34 ? 1 : 0;
+  const steps: ["Pre-Prod", "Build", "Polish"] = ["Pre-Prod", "Build", "Polish"];
+  return { stageIndex, stageLabel: steps[stageIndex], steps, pct };
+}
+
+export interface ThemeMonitorPalette {
+  topicId: string;
+  glow: number;
+  bars: [number, number, number, number];
+  accent: number;
+  motif: "wave" | "torch" | "bowl" | "rail" | "neon" | "petal" | "grid";
+}
+
+const THEME_MONITOR_PALETTES: Record<string, Omit<ThemeMonitorPalette, "topicId">> = {
+  fitness:  { glow: 0x3ce8d5, bars: [0x2ec4b6, 0x80ffea, 0x48bfe3, 0xfff8e7], accent: 0x9ef7ee, motif: "wave" },
+  gaming:   { glow: 0xffa94d, bars: [0xff922b, 0xffd43b, 0xe8590c, 0x9c89b8], accent: 0xffd43b, motif: "torch" },
+  cooking:  { glow: 0xffc078, bars: [0xf76707, 0xffd8a8, 0x74c69d, 0xfff4e6], accent: 0xfff4e6, motif: "bowl" },
+  transit:  { glow: 0x74c0fc, bars: [0x339af0, 0xfff5f5, 0xf03e3e, 0x74c0fc], accent: 0xf03e3e, motif: "rail" },
+  cyber:    { glow: 0xf06595, bars: [0xf06595, 0x3bc9db, 0xcc5de8, 0x66d9e8], accent: 0xf783ac, motif: "neon" },
+  dating:   { glow: 0xffb3c6, bars: [0xff8fab, 0xffccd5, 0xffe5ec, 0x95d5b2], accent: 0xffccd5, motif: "petal" },
+  school:   { glow: 0x95d5b2, bars: [0x52b788, 0xffd166, 0xf4a261, 0xfff8e7], accent: 0xffd166, motif: "grid" },
+  market:   { glow: 0xe9c46a, bars: [0x457b9d, 0xe9c46a, 0xf4a261, 0xa8dadc], accent: 0xe9c46a, motif: "grid" },
+  skate:    { glow: 0x94d82d, bars: [0x94d82d, 0x4dabf7, 0xffd43b, 0xdee2e6], accent: 0xa9e34b, motif: "wave" },
+  tactics:  { glow: 0xff8787, bars: [0xe03131, 0xfcc419, 0x495057, 0xfff3bf], accent: 0xfcc419, motif: "torch" },
+};
+
+export function getThemeMonitorPalette(topicId?: string | null): ThemeMonitorPalette {
+  const key = String(topicId || "gaming");
+  const found = THEME_MONITOR_PALETTES[key] ?? THEME_MONITOR_PALETTES.gaming;
+  return { topicId: key, ...found };
+}

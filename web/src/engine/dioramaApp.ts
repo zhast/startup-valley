@@ -79,6 +79,7 @@ export class DioramaApp {
   private activeProjectWorking = false;
   private activeBugsCount = 0;
   private activeDayPlan = "even";
+  private activeTopicId: string | null = null;
   private bubbleTimer = 0;
   private bubbleCycle = 0;
   private hiredIds = new Set<string>();
@@ -326,7 +327,7 @@ export class DioramaApp {
     if (scene === "studio") {
       await this.syncHiredEmployees([...this.hiredIds]);
       this.setOwnedUpgradeIds([...this.ownedUpgradeIds]);
-      this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan);
+      this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan, this.activeTopicId);
       this.ambient.setNiboshiTreatsOwned(loadStoryState().niboshiTreatsOwned);
     }
     this.refreshFieldNotes(getDiscoveredFieldNotes());
@@ -407,12 +408,13 @@ export class DioramaApp {
     this.setOwnedUpgradeIds(order.slice(0, Math.max(0, count)));
   }
 
-  setProjectActive(active: boolean, bugsCount = 0, dayPlan = "even"): void {
+  setProjectActive(active: boolean, bugsCount = 0, dayPlan = "even", topicId?: string | null): void {
     const justStarted = active && !this.activeProjectWorking;
     this.activeProjectWorking = active;
     this.activeBugsCount = bugsCount;
     this.activeDayPlan = dayPlan || "even";
-    this.ambient.setProjectActive(active);
+    this.activeTopicId = active ? (topicId ?? this.activeTopicId ?? "gaming") : null;
+    this.ambient.setProjectActive(active, this.activeTopicId);
     this.applyEmployeeCues();
     this.syncDeskBugs();
 

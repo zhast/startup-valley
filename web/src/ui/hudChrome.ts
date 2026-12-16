@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DioramaApp } from "../engine/dioramaApp";
+import { computeActiveBuildPhase } from "../engine/sceneDirector";
 import type { SeasonId } from "../engine/types";
+import { renderBoxArtDataUrl } from "./boxArt";
 import {
   buildKamakuraFanPosts,
   displayProductName,
@@ -31,6 +33,7 @@ export interface HudDomRefs {
   endDayBtn: HTMLButtonElement;
   avatarDockEl: HTMLElement;
   tickerEl: HTMLElement;
+  buildPillEl: HTMLElement;
   drawerEl: HTMLElement;
   drawerTitleEl: HTMLElement;
   drawerBodyEl: HTMLElement;
@@ -66,6 +69,7 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
       </div>
       <div class="scene-fade" id="scene-fade"></div>
       <div class="hud-bottom-left" id="avatar-dock"></div>
+      <div class="active-build-pill" id="active-build-pill" title="Click to open Projects"></div>
       <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
       <div class="photo-mode-bar" id="photo-mode-bar">
         <button class="photo-mode-pill" id="btn-photo-lighting">☀ Sunny</button>
@@ -118,6 +122,7 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
     endDayBtn: root.querySelector("#btn-end-day")!,
     avatarDockEl: root.querySelector("#avatar-dock")!,
     tickerEl: root.querySelector("#launch-ticker")!,
+    buildPillEl: root.querySelector("#active-build-pill")!,
     drawerEl: root.querySelector("#studio-drawer")!,
     drawerTitleEl: root.querySelector("#drawer-title")!,
     drawerBodyEl: root.querySelector("#drawer-body")!,
@@ -321,4 +326,71 @@ export function bindHudKeyboardShortcuts(opts: {
     else if (k === "p" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.togglePhotoMode(!opts.isPhotoMode());
     else if (k === "escape") opts.closeTopmost();
   });
+}
+
+export function renderHudActiveBuildPill(
+  pillEl: HTMLElement,
+  tycoon: any,
+  hasLaunchTicker: boolean,
+  onOpenProjects: () => void,
+  onShipNow: (productId: string) => void,
+): void {
+  const dev = tycoon?.developing;
+  if (!dev) {
+    pillEl.classList.remove("visible", "above-ticker", "ready");
+    pillEl.innerHTML = "";
+    return;
+  }
+  const title = displayProductName(dev);
+  const devDays = Number(dev.devDays ?? 0);
+  const devReq = Math.max(1, Number(dev.devDaysRequired ?? 3));
+  const ready = Boolean(dev.ready);
+  const bugs = typeof dev.bugs === "object" && dev.bugs ? Number(dev.bugs.count ?? 0) : Number(dev.bugs ?? 0);
+  const phase = computeActiveBuildPhase(devDays, devReq, ready);
+  const artUrl = renderBoxArtDataUrl({
+    productId: String(dev.id || ""),
+    topicId: String(dev.topicId || "gaming"),
+    typeId: String(dev.typeId || "course"),
+    title,
+  });
+
+  const stageHtml = phase.steps
+    .map((s, idx) => {
+      const cls = idx < phase.stageIndex ? "done" : idx === phase.stageIndex ? "active" : "";
+      return `<span class="build-stage-dot ${cls}">${s}</span>`;
+    })
+    .join(`<span class="build-stage-sep">→</span>`);
+
+  pillEl.classList.toggle("above-ticker", hasLaunchTicker);
+  pillEl.classList.toggle("ready", ready);
+  pillEl.classList.add("visible");
+  pillEl.innerHTML = `
+    <img class="build-pill-art" src="${artUrl}" alt="${title}" width="24" height="30" />
+    <div class="build-pill-body">
+      <div class="build-pill-top">
+        <strong class="build-pill-title">${title}</strong>
+        <span class="build-pill-day">Day ${devDays}/${devReq}</span>
+      </div>
+      <div class="build-pill-stages">${stageHtml}</div>
+      <div class="build-pill-stats">
+        <span>D ${Number(dev.design ?? 0)}</span>
+        <span>C ${Number(dev.tech ?? 0)}</span>
+        <span>H ${Number(dev.hype ?? 0)}</span>
+        ${bugs > 0 ? `<span class="build-pill-bugs">🐞 ${bugs}</span>` : `<span class="build-pill-clean">✓ 0 Bugs</span>`}
+      </div>
+    </div>
+    ${ready ? `<button type="button" class="action-btn compact amber build-pill-ship" id="btn-pill-ship">▶ Ship!</button>` : ""}
+  `;
+
+  pillEl.onclick = (e) => {
+    if ((e.target as HTMLElement | null)?.closest("#btn-pill-ship")) return;
+    onOpenProjects();
+  };
+  const shipBtn = pillEl.querySelector<HTMLButtonElement>("#btn-pill-ship");
+  if (shipBtn) {
+    shipBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onShipNow(String(dev.id || ""));
+    });
+  }
 }
