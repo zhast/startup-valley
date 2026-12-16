@@ -188,7 +188,8 @@ html, body {
 }
 
 .hud-layer.dialogue-open .hud-bottom-left,
-.hud-layer.tour-active .hud-bottom-left {
+.hud-layer.tour-active .hud-bottom-left,
+.hud-layer.tour-active .hud-toast {
   opacity: 0;
   pointer-events: none;
   transform: translateY(16px);

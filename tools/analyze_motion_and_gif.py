@@ -215,15 +215,15 @@ def build_gif(frames_dir: Path, out_gif: Path) -> int:
 
 def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     ordered = [
-        ("26_seasonal_challenges_and_seals.png", "01 - Seasonal Challenges & Postmark Seals"),
-        ("27_scrapbook_photo_album.png", "02 - Kamakura Photo Scrapbook & Seals"),
-        ("28_team_mood_and_studio_tour.png", "03 - Team Mood Synergy & Studio Tour"),
-        ("23_studio_decor_wall_posters.png", "04 - Studio Decor & Gold-Star Posters"),
-        ("24_crt_genre_modes_and_leaderboard.png", "05 - 16-Bit CRT Puzzle Mode"),
-        ("25_festival_sky_and_postcard.png", "06 - Dusk Hanabi Postcard & Pin"),
-        ("22_career_analytics_dashboard.png", "07 - Career Analytics & Arcade Board"),
-        ("21_rens_coastal_jukebox.png", "08 - Ren's Coastal Jukebox & EQ"),
-        ("19_custom_cartridge_designer.png", "09 - Custom Cartridge Shell & Pitch"),
+        ("29_active_build_pill_and_crt_dev.png", "01 - Active Build & DEV BUILD CRT"),
+        ("30_veranda_matcha_whisk_ritual.png", "02 - Veranda Matcha Whisk Ritual"),
+        ("31_world_map_go_talk_and_almanac.png", "03 - Kamakura Year-in-Review Almanac"),
+        ("28_team_mood_and_studio_tour.png", "04 - Unobstructed Studio Tour & Posters"),
+        ("26_seasonal_challenges_and_seals.png", "05 - Seasonal Challenges & Postmark Seals"),
+        ("27_scrapbook_photo_album.png", "06 - Kamakura Photo Scrapbook & Seals"),
+        ("25_festival_sky_and_postcard.png", "07 - Dusk Hanabi Postcard & Pin"),
+        ("22_career_analytics_dashboard.png", "08 - Career Analytics & Franchises"),
+        ("21_rens_coastal_jukebox.png", "09 - Ren's Coastal Jukebox & EQ"),
         ("07_chapter5_enoshima_finale.png", "10 - 10-Char Ch.5 Lantern Finale"),
         ("10_narrow_800x720_responsive.png", "11 - 800x720 Tablet Zero-Overlap"),
         ("15_mobile_390x844_responsive.png", "12 - 390x844 Mobile Bottom-Sheet"),
@@ -234,7 +234,7 @@ def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     header = 34
     canvas = Image.new("RGB", (cols * tw + (cols + 1) * pad, header + rows * th + (rows + 1) * pad), (28, 22, 18))
     draw = ImageDraw.Draw(canvas)
-    draw.text((14, 10), "Kamakura Seaside Studio (Complete) -- Seasonal Seals, Photo Scrapbook, Team Mood & Tour, Studio Decor, 3 CRT Genres & 3-Viewport QA", fill=(255, 244, 214))
+    draw.text((14, 10), "Kamakura Seaside Studio (Living Coast) -- Active Build CRT, Matcha Whisk Ritual, Year Almanac, Studio Tour, Seasonal Seals & 3-Viewport QA", fill=(255, 244, 214))
 
     for idx, (fname, label) in enumerate(ordered):
         p = shots_dir / fname

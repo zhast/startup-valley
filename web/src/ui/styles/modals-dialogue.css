@@ -1648,27 +1648,30 @@
 }
 
 .almanac-photo-card {
-  padding: 9px 11px;
+  padding: 8px 11px;
   border-radius: 10px;
   border: 1.5px solid #cbb28a;
   background: #fffdf6;
+  text-align: center;
 }
 
 .almanac-photo-frame {
-  margin-top: 5px;
+  margin: 5px auto 0;
+  width: fit-content;
+  max-width: 100%;
   border-radius: 6px;
   overflow: hidden;
   border: 1.5px solid #4d2d1b;
-  max-height: 220px;
+  background: #faf1de;
+  box-shadow: 0 3px 10px rgba(32, 18, 10, 0.16);
 }
 
 .almanac-photo-frame img {
   display: block;
-  width: 100%;
-  height: auto;
-  max-height: 220px;
+  width: auto;
+  max-width: 100%;
+  height: 175px;
   object-fit: contain;
-  background: #23160e;
 }
 
 .almanac-photo-cap {

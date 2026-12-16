@@ -883,3 +883,199 @@ test("postcard: formatPostcardStampMeta handles all 4 locations & Winter Snow La
   assert.match(town.subLine, /WINTER · YEAR 3 · DAY 21 · SNOW LANTERNS/);
   assert.equal(town.locationName, "Kamakura Coastal Lane");
 });
+
+// ============================================================================
+// 12. Active-Build Phase, Theme Monitors, Matcha Ritual, Go & Talk, Franchises & Almanac
+// ============================================================================
+test("activeBuild: computeActiveBuildPhase maps Pre-Prod, Build, and Polish stages cleanly", () => {
+  const pre = sceneDirector.computeActiveBuildPhase(0, 4, false);
+  assert.equal(pre.stageIndex, 0);
+  assert.equal(pre.stageLabel, "Pre-Prod");
+
+  const mid = sceneDirector.computeActiveBuildPhase(2, 4, false);
+  assert.equal(mid.stageIndex, 1);
+  assert.equal(mid.stageLabel, "Build");
+
+  const pol = sceneDirector.computeActiveBuildPhase(3, 4, false);
+  assert.equal(pol.stageIndex, 2);
+  assert.equal(pol.stageLabel, "Polish");
+
+  const done = sceneDirector.computeActiveBuildPhase(1, 4, true);
+  assert.equal(done.stageIndex, 2);
+  assert.equal(done.pct, 100);
+});
+
+test("themeMonitors: getThemeMonitorPalette returns distinct palettes & motifs across themes", () => {
+  const surf = sceneDirector.getThemeMonitorPalette("fitness");
+  const cyber = sceneDirector.getThemeMonitorPalette("cyber");
+  const dung = sceneDirector.getThemeMonitorPalette("gaming");
+  const romance = sceneDirector.getThemeMonitorPalette("dating");
+  assert.equal(surf.motif, "wave");
+  assert.equal(cyber.motif, "neon");
+  assert.equal(dung.motif, "torch");
+  assert.equal(romance.motif, "petal");
+  assert.notEqual(surf.glow, cyber.glow);
+});
+
+test("matchaRitual: evaluateWhiskTap scores Sweet Spot (3), Smooth (2), and Gentle (1)", () => {
+  assert.equal(storyEngine.evaluateWhiskTap(0.50).points, 3);
+  assert.equal(storyEngine.evaluateWhiskTap(0.60).points, 3);
+  assert.equal(storyEngine.evaluateWhiskTap(0.74).points, 2);
+  assert.equal(storyEngine.evaluateWhiskTap(0.05).points, 1);
+});
+
+test("matchaRitual: gradeMatchaRitual grades Silky/Warm/Rustic and grants Inspired", () => {
+  const silky = storyEngine.gradeMatchaRitual([3, 3, 2]);
+  assert.equal(silky.gradeTitle, "Silky Uji Microfoam!");
+  assert.equal(silky.grantsInspired, true);
+
+  const warm = storyEngine.gradeMatchaRitual([2, 2, 1]);
+  assert.equal(warm.gradeTitle, "Warm Fragrant Matcha!");
+
+  const rustic = storyEngine.gradeMatchaRitual([1, 1, 1]);
+  assert.equal(rustic.gradeTitle, "Cozy Rustic Brew!");
+});
+
+test("matchaRitual: recordMatchaRitualCompleted persists daily state and unlocks Inspired mood", () => {
+  memStorage.clear();
+  assert.equal(storyEngine.hasMatchaInspiredToday(3), false);
+  storyEngine.recordMatchaRitualCompleted(3);
+  assert.equal(storyEngine.hasMatchaInspiredToday(3), true);
+  assert.equal(storyEngine.hasMatchaInspiredToday(4), false);
+
+  const mood = storyEngine.computeTeamMemberMood({
+    charId: "mira",
+    isDeveloping: true,
+    bugsCount: 0,
+    crunchActive: false,
+    townDayTaken: false,
+    recentHitScore: 5,
+    lovedGiftReceived: false,
+    hearts: 1,
+    matchaInspiredToday: true,
+  });
+  assert.equal(mood.id, "inspired");
+  assert.match(mood.tip, /Uji matcha/i);
+});
+
+test("worldMap: getNpcLiveActivity returns live contextual labels across all 4 scenes", () => {
+  assert.equal(japaneseTheme.getNpcLiveActivity("theo", "studio", 600, true), "Coding at Desk");
+  assert.equal(japaneseTheme.getNpcLiveActivity("mira", "studio", 760, true), "Sipping Veranda Tea");
+  assert.equal(japaneseTheme.getNpcLiveActivity("aoi", "town", 600, false), "Curating Cartridges");
+  assert.equal(japaneseTheme.getNpcLiveActivity("kenji", "shrine", 600, false), "Sketching at Shrine");
+  assert.equal(japaneseTheme.getNpcLiveActivity("mei", "expo", 600, false), "Testing Pier CRT");
+  assert.equal(japaneseTheme.getNpcLiveActivity("haru", "studio", 600, false), "Pouring Matcha");
+});
+
+test("franchises: groupFranchiseLineages groups sequels, revenue & peak score accurately", () => {
+  memStorage.clear();
+  japaneseTheme.saveCustomGameTitle("g1", "Kamakura Cat Bakery");
+  japaneseTheme.saveCustomGameTitle("g2", "Kamakura Cat Bakery II");
+  japaneseTheme.saveCustomGameTitle("g3", "Shonan Wave Quest");
+  const lineages = storyEngine.groupFranchiseLineages([
+    { id: "g1", topicId: "cooking", typeId: "course", salesCents: 45000, review: { score: 8 } },
+    { id: "g2", topicId: "cooking", typeId: "course", salesCents: 82000, review: { score: 9 }, sequel: { isSequel: true } },
+    { id: "g3", topicId: "fitness", typeId: "template_pack", salesCents: 31000, review: { score: 7 } },
+  ]);
+  assert.equal(lineages.length, 2);
+  assert.equal(lineages[0].baseTitle, "Kamakura Cat Bakery");
+  assert.equal(lineages[0].titleCount, 2);
+  assert.equal(lineages[0].isSeries, true);
+  assert.equal(lineages[0].totalRevenueCents, 127000);
+  assert.equal(lineages[0].peakScore, 9);
+  assert.equal(lineages[1].isSeries, false);
+});
+
+test("almanac: buildYearAlmanacData assembles Top Cartridge, Closest Friend, Seals & Featured Photo", () => {
+  memStorage.clear();
+  storyEngine.recordFieldNoteDiscovery("fn_studio_boat");
+  storyEngine.recordFieldNoteDiscovery("fn_shrine_koi");
+  storyEngine.claimRegionalGift("uji_matcha", 1);
+  storyEngine.giveRegionalGift("uji_matcha", "mira");
+  storyEngine.evaluateSeasonalChallenges({
+    season: "spring",
+    shippedCount: 1,
+    hasZeroBugShip: true,
+    discoveredCombos: 2,
+    bestScore: 9,
+    townDayTaken: false,
+    expoBooked: false,
+    officeLevel: 1,
+    engineOwned: false,
+    heartKeepsakes: 0,
+    placedDecorCount: 2,
+  });
+
+  japaneseTheme.saveCustomGameTitle("p1", "Kamakura Cat Bakery");
+  const almanac = storyEngine.buildYearAlmanacData({
+    studioName: "Shonan Lantern Studio",
+    year: 1,
+    day: 28,
+    fans: 42,
+    history: [
+      { id: "p1", topicId: "cooking", typeId: "course", salesCents: 95000, review: { score: 9 } },
+    ],
+    friends: [
+      { id: "haru", name: "Haru", hearts: 2 },
+      { id: "mira", name: "Mina", hearts: 4 },
+    ],
+    featuredPhoto: {
+      thumbDataUrl: "data:image/jpeg;base64,abc",
+      caption: "Hanabi night!",
+      locationName: "Kamakura Seaside Studio",
+      year: 1,
+      day: 28,
+    },
+  });
+  assert.equal(almanac.topGame?.title, "Kamakura Cat Bakery");
+  assert.equal(almanac.topGame?.score, 9);
+  assert.equal(almanac.closestFriend?.id, "mira");
+  assert.equal(almanac.closestFriend?.hearts, 4);
+  assert.ok(almanac.earnedSeals.includes("spring"));
+  assert.equal(almanac.featuredPhoto?.caption, "Hanabi night!");
+});
+
+test("almanac: falls back cleanly to Jam Cartridge when no regular game shipped yet", () => {
+  memStorage.clear();
+  storyEngine.recordJamCartridge({
+    id: "jam_1",
+    title: "Mikan Wave Dash DX",
+    topicId: "fitness",
+    typeId: "course",
+    score: 9,
+    shellId: "enoden",
+    stickerId: "indie",
+    day: 5,
+  });
+  const almanac = storyEngine.buildYearAlmanacData({
+    studioName: "Fresh Coast",
+    year: 1,
+    day: 5,
+    fans: 5,
+    history: [],
+    friends: [{ id: "haru", name: "Haru", hearts: 1 }],
+  });
+  assert.equal(almanac.topGame?.title, "Mikan Wave Dash DX");
+  assert.equal(almanac.shippedCount, 0);
+});
+
+test("audio: StudioAudio exposes playWhiskSwish and playTramBell safely offline", () => {
+  const audio = new audioMod.StudioAudio();
+  assert.doesNotThrow(() => audio.playWhiskSwish(true));
+  assert.doesNotThrow(() => audio.playWhiskSwish(false));
+  assert.doesNotThrow(() => audio.playTramBell());
+});
+
+test("backupCodec: v3 round-trip preserves matchaRitualDay alongside seasonal seals & scrapbook", () => {
+  memStorage.clear();
+  storyEngine.recordMatchaRitualCompleted(7);
+  const raw = backupCodec.serializeStudioBackup(
+    { studioName: "Tea Studio", state: { clock: { day: 7 }, journey: { company: { cashCents: 12000, reputation: 8 }, tycoon: { history: [] } } }, officeLevel: 1 },
+    memStorage,
+  );
+  const parsed = backupCodec.parseAndValidateBackup(raw);
+  const target = new MemoryStorage();
+  backupCodec.applyStudioBackup(parsed, target);
+  const restoredStory = JSON.parse(target.getItem("sv_kamakura_story_v1") || "{}");
+  assert.equal(restoredStory.matchaRitualDay, 7);
+});

@@ -177,6 +177,7 @@ export function renderMatchaRitualModal(
         onComplete(grade);
       };
       skipBtn.style.display = "none";
+      host.overlay.querySelector<HTMLElement>("#matcha-actions")?.style.setProperty("grid-template-columns", "1fr");
     } else {
       whiskBtn.textContent = `🍵 Whisk (${whisks} / ${maxWhisks} · Space)`;
     }

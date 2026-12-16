@@ -558,7 +558,7 @@ export function renderYearAlmanacModal(
           </div>
           <div class="analytics-chip">
             <div class="analytics-chip-lbl">Shipped & Milestones</div>
-            <div class="analytics-chip-val">${data.shippedCount} Games · ${data.milestonesUnlocked}/${data.milestonesTotal} 🏅</div>
+            <div class="analytics-chip-val">${data.shippedCount} ${data.shippedCount === 1 ? "Game" : "Games"} · ${data.milestonesUnlocked}/${data.milestonesTotal} 🏅</div>
           </div>
         </div>
 

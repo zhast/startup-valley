@@ -331,6 +331,49 @@ try {
     }
   }
 
+  // Verify Live Active-Build HUD Pill (bottom-right) & Pre-Launch DEV BUILD CRT Playtest!
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(220);
+  const buildPillCheck = await page.evaluate(() => {
+    const el = document.getElementById("active-build-pill");
+    const rect = el?.getBoundingClientRect();
+    return {
+      visible: el?.classList.contains("visible") ?? false,
+      ready: el?.classList.contains("ready") ?? false,
+      hasShipBtn: Boolean(document.getElementById("btn-pill-ship")),
+      text: el?.textContent?.replace(/\s+/g, " ").trim() || "",
+      w: Math.round(rect?.width ?? 0),
+    };
+  });
+  if (!buildPillCheck.visible || !buildPillCheck.ready || !buildPillCheck.hasShipBtn || !buildPillCheck.text.includes("Polish")) {
+    throw new Error(`Active-Build HUD Pill check failed: ${JSON.stringify(buildPillCheck)}`);
+  }
+  await page.click("#btn-studio");
+  await page.waitForSelector("#btn-playtest-dev-crt", { timeout: 5000 });
+  await page.click("#btn-playtest-dev-crt");
+  await page.waitForSelector("#crt-dev-stamp", { timeout: 5000 });
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(160);
+  await page.click("#btn-crt-action");
+  await page.waitForTimeout(180);
+  const devCrtCheck = await page.evaluate(() => ({
+    stamp: document.getElementById("crt-dev-stamp")?.textContent?.trim() || "",
+    score: window.__SV_DIORAMA__.hud.crt.getScore(),
+  }));
+  if (!devCrtCheck.stamp.includes("DEV BUILD") || devCrtCheck.score < 20) {
+    throw new Error(`Pre-Launch DEV BUILD CRT check failed: ${JSON.stringify(devCrtCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "29_active_build_pill_and_crt_dev.png") });
+  await page.click("#btn-crt-eject");
+  await page.waitForTimeout(180);
+  const devReactionToast = await page.locator("#hud-toast").textContent();
+  if (!devReactionToast || !devReactionToast.includes("CRT")) {
+    throw new Error(`Expected dev playtest reaction toast after closing DEV BUILD CRT, got: ${devReactionToast}`);
+  }
+  console.log("ACTIVE_BUILD_PILL_AND_DEV_CRT_PASS:", JSON.stringify({ buildPillReady: buildPillCheck.ready, devCrt: devCrtCheck }));
+
+  await page.click("#btn-studio");
+  await page.waitForSelector("#btn-ship-release", { timeout: 5000 });
   await page.click("#btn-ship-release");
   await page.waitForSelector("#review-ceremony-modal", { timeout: 8000 });
   await page.waitForTimeout(1900);
@@ -664,8 +707,9 @@ try {
   await page.click("#btn-open-trophy-hall");
   await page.waitForSelector("#trophy-hall-modal", { timeout: 5000 });
   const arcadeRows = await page.locator("#arcade-leaderboard-grid .arcade-row").count();
-  if (arcadeRows < 1) {
-    throw new Error(`Expected Shonan Trinitron Arcade High-Score Leaderboard rows in Hall of Fame, got: ${arcadeRows}`);
+  const franchiseCount = await page.locator("#franchise-lineage-strip .franchise-chip").count();
+  if (arcadeRows < 1 || franchiseCount < 1) {
+    throw new Error(`Expected Arcade Leaderboard & Studio Franchises strip in Hall of Fame, got arcade=${arcadeRows}, franchises=${franchiseCount}`);
   }
   await page.evaluate(() => {
     const mb = document.querySelector("#trophy-hall-modal .modal-body");
@@ -869,35 +913,105 @@ try {
     throw new Error(`Scrapbook caption or Chronicle seals check failed: caption=${scrapbookCaption}, seals=${chronicleSeals}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "27_scrapbook_photo_album.png") });
-  await page.click("#btn-journal-done");
+  // Open Year-in-Review Kamakura Almanac right from Chronicle!
+  await page.click("#btn-open-year-almanac");
+  await page.waitForSelector("#year-almanac-modal", { timeout: 5000 });
+  await page.waitForTimeout(220);
+  const almanacCheck = await page.evaluate(() => {
+    const modal = document.getElementById("year-almanac-modal");
+    return {
+      role: modal?.getAttribute("role"),
+      ariaModal: modal?.getAttribute("aria-modal"),
+      hasPhoto: Boolean(modal?.querySelector(".almanac-photo-frame img")),
+      earnedSeals: modal?.querySelectorAll(".almanac-seal-pill.earned").length ?? 0,
+      text: modal?.textContent || "",
+    };
+  });
+  if (
+    almanacCheck.role !== "dialog" ||
+    almanacCheck.ariaModal !== "true" ||
+    !almanacCheck.hasPhoto ||
+    almanacCheck.earnedSeals < 1
+  ) {
+    throw new Error(`Year-in-Review Almanac check failed: ${JSON.stringify(almanacCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "31_world_map_go_talk_and_almanac.png") });
+  await page.click("#btn-almanac-done");
   await page.waitForTimeout(160);
-  console.log("SCRAPBOOK_ALBUM_PASS:", JSON.stringify({ scrapbookCaption, chronicleSeals }));
+  console.log("SCRAPBOOK_AND_ALMANAC_PASS:", JSON.stringify({ scrapbookCaption, chronicleSeals, almanacSeals: almanacCheck.earnedSeals }));
 
   // =========================================================================
-  // 5f-3. TEAM MOOD SYNERGY BADGES & 4-STOP INTERACTIVE STUDIO TOUR!
+  // 5f-2b. WORLD MAP LIVE ACTIVITY STATUS & 1-CLICK "GO & TALK"!
+  // =========================================================================
+  await page.click("#btn-map");
+  await page.waitForSelector("#world-map-modal .map-npc-btn", { timeout: 5000 });
+  const aoiChipText = await page.locator('.map-npc-btn[data-npc-id="aoi"]').first().textContent();
+  if (!aoiChipText?.includes("Curating Cartridges")) {
+    throw new Error(`Expected live activity label for Aoi in World Map, got: ${aoiChipText}`);
+  }
+  await page.locator('.map-npc-btn[data-npc-id="aoi"]').first().click();
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 6000 });
+  const goTalkRes = await page.evaluate(() => ({
+    scene: window.__SV_DIORAMA__.app.getScene(),
+    speaker: document.getElementById("dialogue-char-name")?.textContent?.trim() || "",
+  }));
+  if (goTalkRes.scene !== "town" || !goTalkRes.speaker.includes("Aoi")) {
+    throw new Error(`World Map Go & Talk failed: ${JSON.stringify(goTalkRes)}`);
+  }
+  await page.locator(".dialogue-actions button").last().click();
+  await page.waitForTimeout(180);
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("studio"));
+  await page.waitForTimeout(240);
+  console.log("WORLD_MAP_GO_AND_TALK_PASS:", JSON.stringify(goTalkRes));
+
+  // =========================================================================
+  // 5f-2c. VERANDA MATCHA WHISK MINI-RITUAL (Haru Dialogue -> Daily Boost)!
+  // =========================================================================
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openCharacterDialogue("haru"));
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+  // If Haru's 2-Heart multi-beat scene triggers, advance through its beats first!
+  for (let b = 0; b < 6; b++) {
+    if ((await page.locator("#btn-dialogue-next").count()) === 0) break;
+    await page.click("#btn-dialogue-next");
+    await page.waitForTimeout(140);
+  }
+  await page.locator(".dialogue-actions button", { hasText: /Whisk Studio Matcha/i }).click();
+  await page.waitForSelector("#matcha-ritual-modal", { timeout: 5000 });
+  // Time the 3 whisks near the golden center (sin(elapsed*3.1)=0 at t=0, pi/3.1≈1.01s) for Silky Uji Microfoam!
+  await page.click("#btn-matcha-whisk");
+  await page.waitForTimeout(980);
+  await page.keyboard.press("Space");
+  await page.waitForTimeout(980);
+  await page.click("#btn-matcha-whisk");
+  await page.waitForTimeout(220);
+  const matchaCheck = await page.evaluate(() => {
+    const modal = document.getElementById("matcha-ritual-modal");
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    return {
+      role: modal?.getAttribute("role"),
+      ariaModal: modal?.getAttribute("aria-modal"),
+      feedback: document.getElementById("matcha-feedback")?.textContent?.trim() || "",
+      matchaRitualDay: Number(st.matchaRitualDay || 0),
+    };
+  });
+  if (matchaCheck.role !== "dialog" || matchaCheck.ariaModal !== "true" || matchaCheck.matchaRitualDay < 1) {
+    throw new Error(`Matcha Whisk Ritual check failed: ${JSON.stringify(matchaCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "30_veranda_matcha_whisk_ritual.png") });
+  await page.click("#btn-matcha-whisk"); // "Serve Matcha to Team!"
+  await page.waitForTimeout(240);
+  console.log("MATCHA_WHISK_RITUAL_PASS:", JSON.stringify(matchaCheck));
+
+  // =========================================================================
+  // 5f-3. TEAM MOOD SYNERGY BADGES & UNOBSTRUCTED 4-STOP STUDIO TOUR!
   // =========================================================================
   await page.evaluate(() => {
     window.__SV_DIORAMA__.app.setMood("golden", true);
     window.__SV_DIORAMA__.hud.emitTeamMoodEmotes();
   });
   await page.click("#btn-studio");
-  await page.click('.drawer-tab[data-tab="upgrades"]');
-  await page.waitForSelector("#btn-studio-tour", { timeout: 5000 });
-  await page.click("#btn-studio-tour");
-  await page.waitForSelector("#studio-tour-bar.visible", { timeout: 5000 });
-  // Advance to Stop 2 (Wall of Fame & Corkboard with gold-star mini posters!)
-  await page.click("#btn-tour-next");
-  await page.waitForTimeout(480);
-  const tourTitle = await page.locator("#studio-tour-title").textContent();
-  const tourCaption = await page.locator("#studio-tour-caption").textContent();
-  if (!tourTitle?.includes("2/4") || !tourCaption?.includes("Wall of Fame")) {
-    throw new Error(`Studio Tour Stop 2 check failed: title=${tourTitle}, caption=${tourCaption}`);
-  }
-  // Open Team tab briefly while tour bar stays active so BOTH live Mood Synergy chips AND Tour bar are verified & captured!
-  await page.click("#btn-studio");
   await page.click('.drawer-tab[data-tab="team"]');
   await page.waitForSelector(".mood-synergy-chip", { timeout: 5000 });
-  await page.waitForTimeout(260);
   const moodChips = await page.evaluate(() =>
     [...document.querySelectorAll(".mood-synergy-chip")].map((el) => ({
       char: el.getAttribute("data-mood-char"),
@@ -907,24 +1021,42 @@ try {
   if (!moodChips.some((m) => m.text?.includes("Inspired"))) {
     throw new Error(`Expected ✨ Inspired mood synergy badge in Team tab, got: ${JSON.stringify(moodChips)}`);
   }
-  const tourOverlap = await page.evaluate(() => {
-    const bar = document.getElementById("studio-tour-bar")?.getBoundingClientRect();
-    const drawer = document.getElementById("studio-drawer")?.getBoundingClientRect();
-    if (!bar || !drawer) return { ok: false, barRight: 0, drawerLeft: 0 };
-    return { ok: bar.right <= drawer.left - 8, barRight: Math.round(bar.right), drawerLeft: Math.round(drawer.left) };
+  await page.click('.drawer-tab[data-tab="upgrades"]');
+  await page.waitForSelector("#btn-studio-tour", { timeout: 5000 });
+  await page.click("#btn-studio-tour");
+  await page.waitForSelector("#studio-tour-bar.visible", { timeout: 5000 });
+  // Advance to Stop 2 (Wall of Fame & Corkboard with gold-star mini posters 100% unobstructed!)
+  await page.click("#btn-tour-next");
+  await page.waitForTimeout(560);
+  const tourFraming = await page.evaluate(() => {
+    const hud = document.getElementById("hud-layer");
+    const drawer = document.getElementById("studio-drawer");
+    const dock = document.getElementById("avatar-dock");
+    return {
+      title: document.getElementById("studio-tour-title")?.textContent?.trim() || "",
+      caption: document.getElementById("studio-tour-caption")?.textContent?.trim() || "",
+      tourActiveClass: hud?.classList.contains("tour-active") ?? false,
+      drawerClosed: !(drawer?.classList.contains("open") ?? true),
+      avatarOpacity: dock ? getComputedStyle(dock).opacity : "1",
+    };
   });
-  if (!tourOverlap.ok) {
-    throw new Error(`Studio Tour bar overlapped open Studio Drawer: ${JSON.stringify(tourOverlap)}`);
+  if (
+    !tourFraming.title.includes("2/4") ||
+    !tourFraming.caption.includes("Wall of Fame") ||
+    !tourFraming.tourActiveClass ||
+    !tourFraming.drawerClosed
+  ) {
+    throw new Error(`Studio Tour unobstructed framing check failed: ${JSON.stringify(tourFraming)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "28_team_mood_and_studio_tour.png") });
-  // Verify Esc cleanly stops Studio Tour and restores camera zoom
+  // Verify Esc cleanly stops Studio Tour and restores camera zoom + avatar dock
   await page.keyboard.press("Escape");
-  await page.waitForTimeout(160);
-  const tourEnded = await page.evaluate(() => !window.__SV_DIORAMA__.app.isCameraTourActive());
+  await page.waitForTimeout(180);
+  const tourEnded = await page.evaluate(
+    () => !window.__SV_DIORAMA__.app.isCameraTourActive() && !document.getElementById("hud-layer")?.classList.contains("tour-active"),
+  );
   if (!tourEnded) throw new Error("Esc did not stop Studio Tour cleanly!");
-  await page.click("#btn-drawer-close");
-  await page.waitForTimeout(160);
-  console.log("TEAM_MOOD_AND_STUDIO_TOUR_PASS:", JSON.stringify({ tourTitle, moodChips }));
+  console.log("TEAM_MOOD_AND_STUDIO_TOUR_PASS:", JSON.stringify({ tourTitle: tourFraming.title, moodChips }));
 
   // =========================================================================
   // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
@@ -1188,6 +1320,7 @@ try {
       decor: (st.unlockedDecor || []).length,
       crtScores: Object.keys(st.crtHighScores || {}).length,
       seals: (st.earnedSeasonalSeals || []).length,
+      matchaDay: Number(st.matchaRitualDay || 0),
       scrapbook: Array.isArray(sb) ? sb.length : 0,
     };
   });
@@ -1196,9 +1329,10 @@ try {
     reloadedMeta.decor < 6 ||
     reloadedMeta.crtScores < 2 ||
     reloadedMeta.seals < 1 ||
+    reloadedMeta.matchaDay < 1 ||
     reloadedMeta.scrapbook < 1
   ) {
-    throw new Error(`Expected Jam Carts, 6 Decor, Arcade Scores, Seasonal Seals & Scrapbook to persist across reload: ${JSON.stringify(reloadedMeta)}`);
+    throw new Error(`Expected Jam Carts, 6 Decor, Arcade Scores, Seals, Matcha Ritual & Scrapbook to persist across reload: ${JSON.stringify(reloadedMeta)}`);
   }
   await page.click("#btn-journal-done");
 
@@ -1232,7 +1366,7 @@ try {
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V10_PASS: 0 errors, Seasonal Challenges & Postmark Seals, Photo Scrapbook & Lighting Toggle, Team Mood Synergy & 4-Stop Studio Tour, Decor & Posters, 3 CRT Modes, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V11_PASS: 0 errors, Active-Build Pill & DEV BUILD CRT, Veranda Matcha Whisk Ritual, World Map Go & Talk, Franchises & Year Almanac, Unobstructed Studio Tour, Seasonal Seals, Scrapbook, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });
