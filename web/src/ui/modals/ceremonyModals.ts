@@ -239,10 +239,10 @@ export function renderDayLedger(
           </div>
         </div>
         <div class="${data.canOpenGazette && onWakeAndReadGazette ? "btn-grid-2" : ""}">
-          <button class="action-btn ${data.canOpenGazette && onWakeAndReadGazette ? "soft" : ""}" id="btn-ledger-wake">Wake Up — Start Day ${data.nextDay}</button>
+          <button type="button" class="action-btn amber" id="btn-ledger-wake">Wake Up — Start Day ${data.nextDay}</button>
           ${
             data.canOpenGazette && onWakeAndReadGazette
-              ? `<button class="action-btn amber" id="btn-ledger-gazette">Wake Up & Read Gazette 📰</button>`
+              ? `<button type="button" class="action-btn soft" id="btn-ledger-gazette">Read Gazette 📰</button>`
               : ""
           }
         </div>

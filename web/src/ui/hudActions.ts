@@ -3,7 +3,13 @@ import type { DioramaApp } from "../engine/dioramaApp";
 import type { SeasonId, WeatherKind } from "../engine/types";
 import { buildMorningMail, displayProductName, extractFavoredTopicIds, sanitizeText } from "./japaneseTheme";
 import type { StudioModals } from "./modals";
-import { buildDayHighlights, getActiveLaunchProduct, hasMatchaInspiredToday, loadStoryState } from "./storyEngine";
+import {
+  buildDayHighlights,
+  getActiveLaunchProduct,
+  hasMatchaInspiredToday,
+  loadStoryState,
+  shouldDeferEarlyMidBuildSpark,
+} from "./storyEngine";
 import type { OfflineWorkerClient } from "./workerClient";
 
 export interface HudLifecycleHost {
@@ -18,11 +24,13 @@ export interface HudLifecycleHost {
   toggleDrawer: (open: boolean) => void;
   syncFromBootstrap: (boot: any, resetDayClock?: boolean, skipStoryAutoTrigger?: boolean) => Promise<void>;
   maybeTriggerStoryChapter: () => boolean;
+  announcePendingStoryChapter?: () => number | null;
   checkCareerMilestones: (showToast?: boolean) => number;
   openAwardsCeremony: (product?: any, markYearSeen?: boolean) => boolean;
   openMidBuildSparkCard: (force?: boolean) => boolean;
+  offerDeferredMidBuildSpark?: (productId: string) => boolean;
   openMorningGazette: () => void;
-  onPostWakeExecuted?: (info: { day: number; outcome: "awards" | "story" | "spark" | "none" }) => void;
+  onPostWakeExecuted?: (info: { day: number; outcome: "awards" | "story" | "spark" | "spark_deferred" | "none" }) => void;
   toast: (msg: string) => void;
 }
 
@@ -46,8 +54,12 @@ export async function executeEarlyAccess(host: HudLifecycleHost, productId: stri
       host.modals.showReviewCeremony(
         shipped,
         () => {
-          host.toast(`Shipped "${displayProductName(shipped)}" in Early Access!`);
-          window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);
+          const pendingCh = host.announcePendingStoryChapter?.() ?? null;
+          if (pendingCh !== null) {
+            host.toast(`Shipped "${displayProductName(shipped)}"! Celebrate, or click 📖 Ch. ${pendingCh} when ready.`);
+          } else {
+            host.toast(`Shipped "${displayProductName(shipped)}" in Early Access!`);
+          }
         },
         market,
       );
@@ -77,14 +89,18 @@ export async function executeRelease(host: HudLifecycleHost, productId: string):
       host.modals.showReviewCeremony(
         shipped,
         () => {
-          host.toast(`"${displayProductName(shipped)}" is now selling! Check the Games Shelf for patches & sequels.`);
-          window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);
+          const pendingCh = host.announcePendingStoryChapter?.() ?? null;
+          if (pendingCh !== null) {
+            host.toast(`"${displayProductName(shipped)}" is selling! Celebrate on the veranda, or click 📖 Ch. ${pendingCh} when ready.`);
+          } else {
+            host.toast(`"${displayProductName(shipped)}" is now selling! Check the Games Shelf for patches & sequels.`);
+          }
         },
         market,
       );
     } else {
       host.toast("Game shipped! Launch sales are rolling in!");
-      window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);
+      host.announcePendingStoryChapter?.();
     }
   } catch (e: any) {
     host.toast(sanitizeText(e.message || "Release failed"));
@@ -107,8 +123,9 @@ export interface PostWakeOrchestratorInput {
     openAwardsCeremony: (product?: any, markYearSeen?: boolean) => boolean;
     maybeTriggerStoryChapter: () => boolean | void;
     openMidBuildSparkCard: (force?: boolean) => boolean;
+    offerDeferredMidBuildSpark?: (productId: string) => boolean;
     openMorningGazette: () => void;
-    onPostWakeExecuted?: (info: { day: number; outcome: "awards" | "story" | "spark" | "none" }) => void;
+    onPostWakeExecuted?: (info: { day: number; outcome: "awards" | "story" | "spark" | "spark_deferred" | "none" }) => void;
     toast: (msg: string) => void;
   };
   schedule?: (fn: () => void, delayMs: number) => void;
@@ -172,14 +189,19 @@ export function createPostWakeOrchestrator(input: PostWakeOrchestratorInput): {
       host.onPostWakeExecuted?.({ day: nextDay, outcome: "story" });
       return;
     }
-    let sparkOpened = false;
+    let sparkOutcome: "spark" | "spark_deferred" | "none" = "none";
     if (!host.isAnyModalOpen() && !host.isDialogueOpen()) {
       const activeDev = host.state?.journey?.tycoon?.developing;
       if (activeDev && !activeDev.ready && Number(activeDev.devDays ?? 0) >= 1) {
-        sparkOpened = Boolean(host.openMidBuildSparkCard(false));
+        const shippedCount = (tycoon?.history ?? host.state?.journey?.tycoon?.history ?? []).length;
+        if (shouldDeferEarlyMidBuildSpark({ day: nextDay, shippedCount }) && host.offerDeferredMidBuildSpark) {
+          sparkOutcome = host.offerDeferredMidBuildSpark(String(activeDev.id || "")) ? "spark_deferred" : "none";
+        } else {
+          sparkOutcome = host.openMidBuildSparkCard(false) ? "spark" : "none";
+        }
       }
     }
-    host.onPostWakeExecuted?.({ day: nextDay, outcome: sparkOpened ? "spark" : "none" });
+    host.onPostWakeExecuted?.({ day: nextDay, outcome: sparkOutcome });
   };
 
   const schedulePostWakeOnce = () => {

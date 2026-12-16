@@ -169,6 +169,7 @@ export class StudioHud {
     this.wireChromeEvents();
     this.dialogue = new PortraitDialogueBox(this.dom.hudLayerEl, this.app.audio, () => {
       this.dom.hudLayerEl.classList.remove("dialogue-open");
+      this.refreshChrome();
     });
     this.modals = new StudioModals(this.dom.hudLayerEl, this.app.audio, (paused) => {
       this.app.setModalPaused(paused);
@@ -536,6 +537,21 @@ export class StudioHud {
       minuteOfDay: this.app.getMinuteOfDay(),
       onOpenDialogue: (id) => this.openCharacterDialogue(id),
     });
+    renderHudActiveBuildPill(
+      this.dom.buildPillEl,
+      this.state?.journey?.tycoon,
+      this.tickerEl.classList.contains("visible"),
+      () => {
+        this.app.audio.playUiClick();
+        this.openDrawer("projects");
+      },
+      (pid) => void this.handleRelease(pid),
+      this.hasPendingSparkForActiveBuild(),
+      () => {
+        this.app.audio.playUiClick();
+        this.openMidBuildSparkCard(false);
+      },
+    );
   }
 
   private renderTopBarNow(clock: any, overrideHired?: string[]): void {
@@ -695,6 +711,7 @@ export class StudioHud {
     this.storyTransitionPending = true;
     void this.playChapterCutscene(nextCh, false).finally(() => {
       this.storyTransitionPending = false;
+      this.refreshChrome();
     });
     return true;
   }
@@ -913,8 +930,31 @@ export class StudioHud {
   handleSparkClick(): void {
     this.openMidBuildSparkCard(true);
   }
+  offerDeferredMidBuildSpark(productId: string): boolean {
+    if (!productId || this.sparkCardShownIds.has(productId)) return false;
+    this.pendingSparkProductId = productId;
+    this.app.spawnInteractiveMoment("spark");
+    const dev = this.state?.journey?.tycoon?.developing;
+    const title = dev ? displayProductName(dev) : "your game";
+    this.refreshChrome();
+    if (this.drawerOpen) this.renderDrawer();
+    this.toast(`💡 Your team has a creative idea for "${title}" — click 💡 on their desk or Projects anytime!`);
+    return true;
+  }
+  announcePendingStoryChapter(): number | null {
+    const pending = this.getPendingStoryChapter();
+    this.refreshChrome();
+    return pending;
+  }
   openMidBuildSparkCard(force = false): boolean {
-    return openMidBuildSparkFlow(this.getDialogueFlowHost(), force);
+    const opened = openMidBuildSparkFlow(this.getDialogueFlowHost(), force);
+    if (opened) {
+      this.pendingSparkProductId = null;
+      this.app.clearInteractiveSpark();
+      this.refreshChrome();
+      if (this.drawerOpen) this.renderDrawer();
+    }
+    return opened;
   }
 
   async travelToScene(scene: SceneId): Promise<void> {
@@ -1516,9 +1556,11 @@ export class StudioHud {
       toggleDrawer: (open) => this.toggleDrawer(open),
       syncFromBootstrap: (boot, reset, skipStory) => this.syncFromBootstrap(boot, reset, skipStory),
       maybeTriggerStoryChapter: () => this.maybeTriggerStoryChapter(),
+      announcePendingStoryChapter: () => this.announcePendingStoryChapter(),
       checkCareerMilestones: (show) => this.checkCareerMilestones(show),
       openAwardsCeremony: (p, m) => this.openAwardsCeremony(p, m),
       openMidBuildSparkCard: (force) => this.openMidBuildSparkCard(force),
+      offerDeferredMidBuildSpark: (pid) => this.offerDeferredMidBuildSpark(pid),
       openMorningGazette: () => this.openMorningGazette(),
       onPostWakeExecuted: (info) => {
         this.postWakeExecutions.push(info);
