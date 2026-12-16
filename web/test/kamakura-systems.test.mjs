@@ -73,11 +73,13 @@ const storyChaptersUrl = compileModule("ui/story/storyChapters.ts", "storyChapte
 const seasonalChallengesUrl = compileModule("ui/story/seasonalChallenges.ts", "seasonalChallenges.mjs", {
   "./storyState": "./storyState.mjs",
 });
+const seasonPlannerUrl = compileModule("ui/story/seasonPlanner.ts", "seasonPlanner.mjs");
 const storyEngineUrl = compileModule("ui/storyEngine.ts", "storyEngine.mjs", {
   "./story/kamakuraWorldData": "./kamakuraWorldData.mjs",
   "./story/storyState": "./storyState.mjs",
   "./story/storyChapters": "./storyChapters.mjs",
   "./story/seasonalChallenges": "./seasonalChallenges.mjs",
+  "./story/seasonPlanner": "./seasonPlanner.mjs",
 });
 const japaneseThemeUrl = compileModule("ui/japaneseTheme.ts", "japaneseTheme.mjs", {
   "./storyEngine": "./storyEngine.mjs",
@@ -1922,4 +1924,88 @@ test("resetStudio: clearing studio metadata resets storyState, outfit, crest, he
   assert.equal(scrapbookMod.loadScrapbookPhotos(memStorage).length, 0);
   assert.equal(memStorage.getItem("sv_kamakura_cart_designs_v1"), null);
   assert.equal(memStorage.getItem("sv_kamakura_calm_motion_v1"), "1");
+});
+
+// ============================================================================
+// 17. 7-Day Kamakura Seasonal Timeline & Release Planner Tests
+// ============================================================================
+test("seasonPlanner: marks Today, Projected Launch, Festival, Payday, and Season Flip across day 26..28..1", () => {
+  const view = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "spring",
+      seasonName: "Spring",
+      dayOfSeason: 26,
+      year: 1,
+      favoredTopics: [{ id: "cooking", name: "Ramen & Café" }],
+      event: null,
+      nextEvent: { id: "expo", name: "Enoshima Pixel Expo", daysUntil: 3 },
+    },
+    payroll: { cents: 16000, payday: "Spring 28" },
+    developing: { ready: false, devDays: 1, devDaysRequired: 3, topicId: "cooking", name: "Cat Ramen" },
+    rival: { topicId: "gaming" },
+    cashCents: 40000,
+  });
+
+  assert.equal(view.days.length, 7);
+  assert.equal(view.days[0].isToday, true);
+  assert.equal(view.days[2].isLaunchDay, true, "2 remaining dev days should mark offset +2 as launch day");
+  assert.equal(view.days[2].isPayday, true, "Day 28 of Spring should mark Payday");
+  assert.equal(view.days[3].isSeasonFlip, true, "Day 1 of Summer should mark Season Flip");
+  assert.equal(view.days[3].season, "summer");
+  assert.equal(view.days[3].isFestival, true, "daysUntil=3 should mark offset +3 as Festival");
+  assert.equal(view.hintTone, "great");
+  assert.match(view.strategicHint, /Enoshima Pixel Expo/);
+});
+
+test("seasonPlanner: emits urgent danger hint when Season Payday is within 4d and cash is tight", () => {
+  const view = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "fall",
+      seasonName: "Fall",
+      dayOfSeason: 26,
+      year: 1,
+      favoredTopics: [],
+      event: null,
+      nextEvent: { id: "festival", name: "Lantern Festival", daysUntil: 5 },
+    },
+    payroll: { cents: 16000, payday: "Fall 28" },
+    developing: null,
+    cashCents: 8000,
+  });
+
+  assert.equal(view.paydayDaysLeft, 2);
+  assert.equal(view.hintTone, "danger");
+  assert.match(view.strategicHint, /\$160.*2d.*Freelance Contract/i);
+});
+
+test("seasonPlanner: flags Rival Clash and Trending active builds accurately", () => {
+  const rivalView = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "summer",
+      dayOfSeason: 5,
+      favoredTopics: [{ id: "fitness", name: "Coastal Surfing" }],
+      nextEvent: { id: "expo", name: "Expo", daysUntil: 12 },
+    },
+    payroll: { cents: 0, payday: "Summer 28" },
+    developing: { ready: false, devDays: 1, devDaysRequired: 3, topicId: "gaming" },
+    rival: { topicId: "gaming" },
+    cashCents: 30000,
+  });
+  assert.equal(rivalView.hintTone, "amber");
+  assert.match(rivalView.strategicHint, /Kitsune Softworks/);
+
+  const trendView = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "summer",
+      dayOfSeason: 5,
+      favoredTopics: [{ id: "fitness", name: "Coastal Surfing" }],
+      nextEvent: { id: "expo", name: "Expo", daysUntil: 12 },
+    },
+    payroll: { cents: 0, payday: "Summer 28" },
+    developing: { ready: false, devDays: 1, devDaysRequired: 3, topicId: "fitness" },
+    rival: { topicId: "gaming" },
+    cashCents: 30000,
+  });
+  assert.equal(trendView.hintTone, "great");
+  assert.match(trendView.strategicHint, /\+20% Trend/);
 });

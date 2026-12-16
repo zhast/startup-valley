@@ -10,6 +10,7 @@ import {
   typeName,
 } from "../japaneseTheme";
 import {
+  buildSeasonPlanner,
   CHAPTER_CATALOG,
   computeStudioMotto,
   evaluateSeasonalChallenges,
@@ -104,12 +105,43 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   if (cal) {
     const favNames = (cal.favoredTopics ?? []).map((t: any) => topicName(t.id, t.name)).join(", ");
     const nextEv = cal.nextEvent ? eventDisplay(cal.nextEvent) : null;
+    const planner = buildSeasonPlanner({
+      calendar: cal,
+      payroll: tycoon.payroll,
+      developing: tycoon.developing,
+      rival: tycoon.rival,
+      cashCents,
+      eventLabelResolver: (ev) => eventDisplay(ev).name,
+    });
+    const timelineCellsHtml = planner.days
+      .map((d) => {
+        const cls = [
+          "planner-day",
+          d.isToday ? "is-today" : "",
+          d.isLaunchDay ? "is-launch" : "",
+          d.isFestival ? "is-festival" : "",
+          d.isPayday ? "is-payday" : "",
+          d.isSeasonFlip ? "is-flip" : "",
+        ]
+          .filter(Boolean)
+          .join(" ");
+        return `
+          <div class="${cls}" title="${d.tooltip.replace(/"/g, "&quot;")}">
+            <span class="planner-day-lbl">${d.label}</span>
+            <span class="planner-day-ico">${d.badgeIcon}</span>
+            <span class="planner-day-tag">${d.badgeText}</span>
+          </div>`;
+      })
+      .join("");
     const calCard = document.createElement("div");
     calCard.className = "card";
+    calCard.id = "season-timeline-card";
     calCard.innerHTML = `
-      <div class="card-title"><span>${SEASON_ICON[cal.season as SeasonId] ?? "🌸"} ${cal.label}</span><span class="badge">Season Trends</span></div>
-      <div class="card-sub"><strong>Trending Themes (+20% sales):</strong> ${favNames || "All genres"}</div>
+      <div class="card-title"><span>${SEASON_ICON[cal.season as SeasonId] ?? "🌸"} ${cal.label}</span><span class="badge">7-Day Planner</span></div>
+      <div class="card-sub"><strong>Trending (+20%):</strong> ${favNames || "All genres"}</div>
       ${nextEv ? `<div class="card-sub"><strong>Next Festival:</strong> ${nextEv.name} in ${cal.nextEvent.daysUntil}d — ${nextEv.blurb}</div>` : ""}
+      <div class="season-planner-strip" id="season-timeline-planner" aria-label="7-Day Kamakura Season Timeline">${timelineCellsHtml}</div>
+      <div class="season-planner-hint tone-${planner.hintTone}" id="season-planner-hint">🧭 ${planner.strategicHint}</div>
     `;
     const row = document.createElement("div");
     row.className = "btn-grid-2";

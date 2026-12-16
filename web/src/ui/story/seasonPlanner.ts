@@ -1,0 +1,212 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { SeasonId } from "../../engine/types";
+
+const SEASON_ORDER_LIST: SeasonId[] = ["spring", "summer", "fall", "winter"];
+const SEASON_META: Record<SeasonId, { icon: string; name: string; short: string }> = {
+  spring: { icon: "🌸", name: "Spring", short: "Spr" },
+  summer: { icon: "☀", name: "Summer", short: "Sum" },
+  fall: { icon: "🍁", name: "Fall", short: "Aut" },
+  winter: { icon: "❄", name: "Winter", short: "Win" },
+};
+
+export interface SeasonPlannerDay {
+  offset: number;
+  season: SeasonId;
+  seasonIcon: string;
+  dayOfSeason: number;
+  label: string;
+  isToday: boolean;
+  isLaunchDay: boolean;
+  isPayday: boolean;
+  isFestival: boolean;
+  isSeasonFlip: boolean;
+  badgeIcon: string;
+  badgeText: string;
+  tooltip: string;
+}
+
+export interface SeasonPlannerView {
+  days: SeasonPlannerDay[];
+  strategicHint: string;
+  hintTone: "great" | "amber" | "danger" | "good";
+  launchDaysLeft: number | null;
+  paydayDaysLeft: number;
+  paydayCents: number;
+}
+
+export interface SeasonPlannerInput {
+  calendar: {
+    season?: SeasonId;
+    seasonName?: string;
+    dayOfSeason?: number;
+    year?: number;
+    favoredTopics?: Array<{ id?: string; name?: string } | string>;
+    event?: { id?: string; name?: string } | null;
+    nextEvent?: { id?: string; name?: string; daysUntil?: number } | null;
+  } | null;
+  payroll?: { cents?: number; payday?: string } | null;
+  developing?: {
+    ready?: boolean;
+    devDays?: number;
+    devDaysRequired?: number;
+    topicId?: string;
+    name?: string;
+  } | null;
+  rival?: { topicId?: string } | null;
+  cashCents?: number;
+  eventLabelResolver?: (ev: any) => string;
+  seasonLengthDays?: number;
+}
+
+function fmtDollars(cents: number): string {
+  const dollars = Math.round(Math.abs(cents || 0) / 100);
+  return `$${dollars.toLocaleString()}`;
+}
+
+/**
+ * Pure presentation planner over authoritative worker tycoon state.
+ * Projects a 7-day Kamakura timeline (Today, Launch Day, Season Payday,
+ * Festivals/Expos, and Season Flips) plus a concise strategic timing hint.
+ */
+export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView {
+  const seasonLen = Math.max(7, Number(input.seasonLengthDays ?? 28));
+  const cal = input.calendar ?? {};
+  const startSeason: SeasonId = (cal.season && SEASON_META[cal.season] ? cal.season : "spring");
+  const startSeasonIdx = SEASON_ORDER_LIST.indexOf(startSeason);
+  const startDayOfSeason = Math.max(1, Math.min(seasonLen, Math.trunc(Number(cal.dayOfSeason ?? 1))));
+  const paydayCents = Math.max(0, Number(input.payroll?.cents ?? 0));
+  const cashCents = Number(input.cashCents ?? 0);
+
+  // Payday occurs on the final day of each season (day 28) in authoritative harness rules.
+  const paydayDaysLeft = Math.max(0, seasonLen - startDayOfSeason);
+
+  const dev = input.developing ?? null;
+  let launchDaysLeft: number | null = null;
+  if (dev) {
+    if (dev.ready) {
+      launchDaysLeft = 0;
+    } else {
+      const done = Math.max(0, Number(dev.devDays ?? 0));
+      const req = Math.max(1, Number(dev.devDaysRequired ?? 3));
+      launchDaysLeft = Math.max(0, req - done);
+    }
+  }
+
+  const nextEv = cal.nextEvent ?? null;
+  const nextEvDays = nextEv && typeof nextEv.daysUntil === "number" ? Math.max(1, Math.trunc(nextEv.daysUntil)) : null;
+  const resolveEvName = (ev: any): string => {
+    if (!ev) return "Kamakura Festival";
+    if (input.eventLabelResolver) return input.eventLabelResolver(ev);
+    return String(ev.name || "Kamakura Festival");
+  };
+  const todayEvName = cal.event ? resolveEvName(cal.event) : null;
+  const nextEvName = nextEv ? resolveEvName(nextEv) : null;
+
+  const days: SeasonPlannerDay[] = [];
+  let flipInDays: number | null = null;
+  let nextSeasonName = "";
+
+  for (let offset = 0; offset < 7; offset += 1) {
+    const rawDay = startDayOfSeason + offset;
+    const seasonShift = Math.floor((rawDay - 1) / seasonLen);
+    const dayOfSeason = ((rawDay - 1) % seasonLen) + 1;
+    const season = SEASON_ORDER_LIST[(startSeasonIdx + seasonShift) % SEASON_ORDER_LIST.length];
+    const meta = SEASON_META[season];
+    const isToday = offset === 0;
+    const isSeasonFlip = seasonShift > 0 && dayOfSeason === 1;
+    if (isSeasonFlip && flipInDays === null) {
+      flipInDays = offset;
+      nextSeasonName = meta.name;
+    }
+    const isLaunchDay = launchDaysLeft !== null && launchDaysLeft === offset;
+    const isPayday = dayOfSeason === seasonLen;
+    const isFestival = (isToday && Boolean(todayEvName)) || (nextEvDays !== null && nextEvDays === offset);
+
+    // Choose highest-signal icon + compact 1-word tag for the cell
+    let badgeIcon = isToday ? "●" : "·";
+    let badgeText = isToday ? "Today" : `D${dayOfSeason}`;
+    if (isLaunchDay) {
+      badgeIcon = "🚀";
+      badgeText = offset === 0 ? "Ship!" : "Ready";
+    } else if (isFestival) {
+      badgeIcon = "🎏";
+      badgeText = "Fest";
+    } else if (isPayday) {
+      badgeIcon = "💴";
+      badgeText = "Pay";
+    } else if (isSeasonFlip) {
+      badgeIcon = meta.icon;
+      badgeText = meta.short;
+    }
+
+    const notes: string[] = [`${meta.name} ${dayOfSeason}${isToday ? " (Today)" : ""}`];
+    if (isLaunchDay) notes.push(offset === 0 ? "Active build ready to ship!" : "Projected build ready day");
+    if (isFestival) notes.push(`Event: ${isToday && todayEvName ? todayEvName : nextEvName}`);
+    if (isPayday) notes.push(paydayCents > 0 ? `Season Payday (${fmtDollars(paydayCents)})` : "Season End / Payday");
+    if (isSeasonFlip) notes.push(`Season flips to ${meta.name} (fresh +20% trends!)`);
+
+    days.push({
+      offset,
+      season,
+      seasonIcon: meta.icon,
+      dayOfSeason,
+      label: isToday ? "Now" : `${meta.short} ${dayOfSeason}`,
+      isToday,
+      isLaunchDay,
+      isPayday,
+      isFestival,
+      isSeasonFlip,
+      badgeIcon,
+      badgeText,
+      tooltip: notes.join(" · "),
+    });
+  }
+
+  // Compute strategic timing hint purely from authoritative state
+  const favoredIds = new Set(
+    (cal.favoredTopics ?? []).map((t) => (typeof t === "string" ? t : String(t?.id ?? ""))).filter(Boolean),
+  );
+  const devMatchesTrend = Boolean(dev?.topicId && favoredIds.has(dev.topicId));
+  const devClashesRival = Boolean(dev?.topicId && input.rival?.topicId && dev.topicId === input.rival.topicId);
+
+  let strategicHint = "";
+  let hintTone: "great" | "amber" | "danger" | "good" = "good";
+
+  if (paydayCents > 0 && paydayDaysLeft <= 4 && cashCents < paydayCents) {
+    strategicHint = `Season Payday (${fmtDollars(paydayCents)}) in ${paydayDaysLeft === 0 ? "today" : `${paydayDaysLeft}d`} — ship or accept a Freelance Contract to stay cash-positive!`;
+    hintTone = "danger";
+  } else if (launchDaysLeft !== null && nextEvDays !== null && Math.abs(launchDaysLeft - nextEvDays) <= 2) {
+    strategicHint = `Projected launch aligns with ${nextEvName} — book an Expo Booth or cut a Trailer to ride the wave!`;
+    hintTone = "great";
+  } else if (launchDaysLeft === 0) {
+    strategicHint = "Your cartridge is ready to ship! Release today to capture current seasonal trends.";
+    hintTone = "great";
+  } else if (devClashesRival) {
+    strategicHint = "Kitsune Softworks is targeting this theme (-10%) — polish bugs to 0 or run a Press Demo to outshine them!";
+    hintTone = "amber";
+  } else if (devMatchesTrend && launchDaysLeft !== null && launchDaysLeft <= 6) {
+    strategicHint = `Active build rides this season's +20% Trend — squash bugs before launching in ${launchDaysLeft}d for a Gold Foil hit!`;
+    hintTone = "great";
+  } else if (flipInDays !== null) {
+    strategicHint = `${nextSeasonName} arrives in ${flipInDays}d with fresh +20% seasonal trends — time your next pitch to match!`;
+    hintTone = "amber";
+  } else if (paydayCents > 0 && paydayDaysLeft <= 6) {
+    strategicHint = `Season Payday (${fmtDollars(paydayCents)}) lands in ${paydayDaysLeft}d · Next event: ${nextEvName ?? "Festival"} in ${nextEvDays ?? "?"}d.`;
+    hintTone = "amber";
+  } else if (nextEvName && nextEvDays !== null) {
+    strategicHint = `${nextEvName} is ${nextEvDays}d away — plan a trending build so launch week overlaps the celebration!`;
+    hintTone = "good";
+  } else {
+    strategicHint = "Watch seasonal trends (+20%) and rival announcements before starting your next cartridge.";
+    hintTone = "good";
+  }
+
+  return {
+    days,
+    strategicHint,
+    hintTone,
+    launchDaysLeft,
+    paydayDaysLeft,
+    paydayCents,
+  };
+}

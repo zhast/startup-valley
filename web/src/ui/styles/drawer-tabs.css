@@ -915,3 +915,108 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 6px;
 }
+
+/* 7-Day Kamakura Seasonal Timeline & Release Planner (Board Tab) */
+.season-planner-strip {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 4px;
+  margin: 6px 0 5px;
+}
+
+.planner-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  padding: 4px 2px;
+  border-radius: 7px;
+  border: 1px solid #d9c5a3;
+  background: #fffcf5;
+  color: #4f3520;
+  text-align: center;
+  min-width: 0;
+}
+
+.planner-day.is-today {
+  border-color: #2f6460;
+  background: #e7f6f4;
+  box-shadow: inset 0 0 0 1px rgba(47, 100, 96, 0.25);
+}
+
+.planner-day.is-launch {
+  border-color: #2b7a4b;
+  background: #e9f9ee;
+  color: #194d2e;
+}
+
+.planner-day.is-festival {
+  border-color: #c98324;
+  background: #fff4d6;
+  color: #6b3d06;
+}
+
+.planner-day.is-payday {
+  border-color: #b4532a;
+  background: #ffece4;
+  color: #7c2d12;
+}
+
+.planner-day.is-flip {
+  border-color: #9e6bb5;
+  background: #f6ecfa;
+  color: #4d2861;
+}
+
+.planner-day-lbl {
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.planner-day-ico {
+  font-size: 12px;
+  line-height: 1.15;
+}
+
+.planner-day-tag {
+  font-size: 8.5px;
+  font-weight: 800;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.season-planner-hint {
+  font-size: 10.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  padding: 5px 8px;
+  border-radius: 7px;
+  margin-bottom: 6px;
+  border: 1px solid #d9c5a3;
+  background: #f9f1df;
+  color: #4a2f1c;
+}
+
+.season-planner-hint.tone-great {
+  border-color: #7db58d;
+  background: #ebf8ee;
+  color: #1c5432;
+}
+
+.season-planner-hint.tone-amber {
+  border-color: #d6a44b;
+  background: #fff4d9;
+  color: #6e4107;
+}
+
+.season-planner-hint.tone-danger {
+  border-color: #d47b64;
+  background: #ffece6;
+  color: #7d2319;
+}
