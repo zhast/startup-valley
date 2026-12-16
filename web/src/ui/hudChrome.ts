@@ -7,6 +7,8 @@ import {
   buildKamakuraFanPosts,
   displayProductName,
   staffPortrait,
+  topicName,
+  typeName,
 } from "./japaneseTheme";
 import {
   computeAvatarDockStatus,
@@ -220,6 +222,8 @@ export function renderHudTopBar(opts: {
   const dev = tycoon?.developing;
   const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
   const bugsFixing = Boolean(typeof dev?.bugs === "object" && dev?.bugs?.fixing);
+  const slipPending = Boolean(dev && !dev.ready && (dev.slip === true || (typeof dev.slip === "object" && dev.slip?.pending)));
+  const acceptedContract = !dev && tycoon?.contract?.status === "accepted" ? tycoon.contract : null;
   const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
 
   const storyState = loadStoryState();
@@ -240,6 +244,8 @@ export function renderHudTopBar(opts: {
     opts.endDayBtn.textContent =
       dev && bugsRem > 0 && bugsFixing
         ? "Fix & End Day"
+        : slipPending
+        ? "Hold & End Day"
         : dev && !dev.ready
         ? "Work & End Day"
         : "End Day";
@@ -266,8 +272,14 @@ export function renderHudTopBar(opts: {
   } else if (dev && opts.hasPendingSpark) {
     goal = `💡 Team has a creative idea for "${displayProductName(dev)}" — click 💡 or Projects!`;
     goalAction = "spark";
+  } else if (dev && slipPending) {
+    goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · Hold +1d armed) — tomorrow holds dev 1d!`;
+    goalAction = "projects";
   } else if (dev) {
     goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — explore or Work & End Day!`;
+    goalAction = "projects";
+  } else if (acceptedContract) {
+    goal = `Commission waiting: ${topicName(acceptedContract.topicId, acceptedContract.topicName)} ${typeName(acceptedContract.typeId, acceptedContract.typeName)} (+${fmtMoney(acceptedContract.bonusCents)}) — click to start!`;
     goalAction = "projects";
   } else if (ownedUpgrades === 0 && (tycoon?.upgrades ?? []).some((u: any) => u.affordable)) {
     goal = "Click Adopt Mikan at the bar (or Studio → Studio)!";
@@ -466,6 +478,7 @@ export function renderHudActiveBuildPill(
   const ready = Boolean(dev.ready);
   const bugs = typeof dev.bugs === "object" && dev.bugs ? Number(dev.bugs.count ?? 0) : Number(dev.bugs ?? 0);
   const bugsFixing = Boolean(typeof dev.bugs === "object" && dev.bugs?.fixing);
+  const slipPending = Boolean(!ready && (dev.slip === true || (typeof dev.slip === "object" && dev.slip?.pending)));
   const phase = computeActiveBuildPhase(devDays, devReq, ready);
   const artUrl = renderBoxArtDataUrl({
     productId: String(dev.id || ""),
@@ -497,6 +510,7 @@ export function renderHudActiveBuildPill(
         <span>C ${Number(dev.tech ?? 0)}</span>
         <span>H ${Number(dev.hype ?? 0)}</span>
         ${bugs > 0 ? `<span class="build-pill-bugs">🐞 ${bugs}</span>` : `<span class="build-pill-clean">✓ 0 Bugs</span>`}
+        ${slipPending && hasPendingSpark ? `<span class="build-pill-slip" id="pill-slip-armed">⏳ Hold</span>` : ""}
       </div>
     </div>
     ${
@@ -506,6 +520,8 @@ export function renderHudActiveBuildPill(
         ? `<button type="button" class="action-btn compact amber build-pill-ship" id="btn-pill-ship">▶ Ship!</button>`
         : hasPendingSpark
         ? `<button type="button" class="action-btn compact amber build-pill-spark" id="btn-pill-spark" title="Your team has a creative direction idea!">💡 Idea!</button>`
+        : slipPending
+        ? `<span class="badge amber" id="pill-slip-armed">⏳ Hold +1d</span>`
         : ""
     }
   `;

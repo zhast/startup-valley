@@ -18,7 +18,7 @@ import {
   replayHeartCutsceneFlow,
   type DialogueFlowHost,
 } from "./dialogueFlows";
-import { executeEarlyAccess, executeEndDay, executeRelease, type HudLifecycleHost } from "./hudActions";
+import { executeEarlyAccess, executeEndDay, executeRelease, isAnnualAwardsDue, type HudLifecycleHost } from "./hudActions";
 import {
   bindHudKeyboardShortcuts,
   buildHudDom,
@@ -620,6 +620,7 @@ export class StudioHud {
       bugsCount,
       bugsFixing,
       hasPendingSpark: this.hasPendingSparkForActiveBuild(),
+      hasAcceptedContract: tycoon?.contract?.status === "accepted",
       ownedUpgrades,
       hasAffordableUpgrade,
       matchaDoneToday: hasMatchaInspiredToday(day),
@@ -785,7 +786,12 @@ export class StudioHud {
         window.setTimeout(() => this.maybeTriggerStoryChapter(), 180);
       });
     } else if (!skipStoryAutoTrigger && !this.modals.isBusy() && !this.dialogue.isOpen() && !this.storyTransitionPending) {
-      this.maybeTriggerStoryChapter();
+      const bootDay = Number(clock.day ?? 1);
+      if (isAnnualAwardsDue(bootDay, tycoon, loadStoryState().annualAwardYearsSeen)) {
+        this.openAwardsCeremony(undefined, true);
+      } else {
+        this.maybeTriggerStoryChapter();
+      }
     }
   }
 

@@ -9,6 +9,7 @@ import {
 import {
   buildKamakuraFanPosts,
   computeLaunchPostMortem,
+  contractClientName,
   displayProductName,
   extractFavoredTopicIds,
   generateCozyGameTitle,
@@ -489,6 +490,16 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     const pitch = ctx.pitch;
     const topics: any[] = (tycoon.topics ?? []).filter((t: any) => t.unlocked !== false);
     const types: any[] = (tycoon.types ?? []).filter((t: any) => t.unlocked !== false);
+    const acceptedContract = tycoon.contract?.status === "accepted" ? tycoon.contract : null;
+    if (acceptedContract) {
+      const pairChanged =
+        pitch.selectedTopic !== acceptedContract.topicId || pitch.selectedType !== acceptedContract.typeId;
+      pitch.selectedTopic = acceptedContract.topicId;
+      pitch.selectedType = acceptedContract.typeId;
+      if (pairChanged) {
+        pitch.customTitle = generateCozyGameTitle(pitch.selectedTopic, pitch.selectedType);
+      }
+    }
     if (topics.length && !topics.some((t) => t.id === pitch.selectedTopic)) pitch.selectedTopic = topics[0].id;
     if (types.length && !types.some((t) => t.id === pitch.selectedType)) pitch.selectedType = types[0].id;
     if (!pitch.customTitle) pitch.customTitle = generateCozyGameTitle(pitch.selectedTopic, pitch.selectedType);
@@ -683,7 +694,12 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         const rivalTag = rivalTopicId === t.id ? `<span class="chip-tag rival" title="Rival Clash -10%">⚠</span>` : "";
         const hasRumor = types.some((g) => !discoveredByKey.has(`${t.id}:${g.id}`) && rumoredSet.has(`${t.id}:${g.id}`));
         const rumorTag = hasRumor ? `<span class="chip-tag rumor" title="Field Note Rumor">💡</span>` : "";
-        return `<button type="button" class="pitch-chip ${activeChip ? "selected" : ""}" data-topic="${t.id}">
+        const lockedOut = Boolean(acceptedContract && t.id !== acceptedContract.topicId);
+        return `<button type="button" class="pitch-chip ${activeChip ? "selected" : ""}" data-topic="${t.id}" ${
+          lockedOut
+            ? `disabled title="Active commission requires ${topicName(acceptedContract.topicId, acceptedContract.topicName)} × ${typeName(acceptedContract.typeId, acceptedContract.typeName)}"`
+            : ""
+        }>
           <span class="chip-ico">${topicIcon(t.id)}</span>
           <span class="chip-lbl">${topicName(t.id, t.name)}</span>
           ${trendTag}${rivalTag}${rumorTag}
@@ -709,7 +725,12 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
             : pairRumored
             ? `<span class="chip-tag rumor" title="Rumored Great Fit">💡</span>`
             : "";
-        return `<button type="button" class="pitch-chip ${activeChip ? "selected" : ""}" data-type="${g.id}">
+        const lockedOut = Boolean(acceptedContract && g.id !== acceptedContract.typeId);
+        return `<button type="button" class="pitch-chip ${activeChip ? "selected" : ""}" data-type="${g.id}" ${
+          lockedOut
+            ? `disabled title="Active commission requires ${topicName(acceptedContract.topicId, acceptedContract.topicName)} × ${typeName(acceptedContract.typeId, acceptedContract.typeName)}"`
+            : ""
+        }>
           <span class="chip-ico">${typeIcon(g.id)}</span>
           <span class="chip-lbl">${typeName(g.id, g.name)}</span>
           <span class="chip-days">${g.devDays}d</span>
@@ -720,8 +741,12 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
 
     const card = document.createElement("div");
     card.className = "card pitch-card";
+    const contractBannerHtml = acceptedContract
+      ? `<div class="pitch-contract-banner" id="pitch-contract-banner">📋 <strong>${contractClientName(acceptedContract.client)}</strong> commission: <strong>${topicName(acceptedContract.topicId, acceptedContract.topicName)} ${typeName(acceptedContract.typeId, acceptedContract.typeName)}</strong> · +${fmtMoney(acceptedContract.bonusCents)} bonus on launch</div>`
+      : "";
     card.innerHTML = `
-      <div class="card-title"><span>Pitch Next Indie Game</span><span class="badge amber">Pre-Production</span></div>
+      <div class="card-title"><span>${acceptedContract ? "Pitch Commissioned Game" : "Pitch Next Indie Game"}</span><span class="badge amber">${acceptedContract ? `Commission +${fmtMoney(acceptedContract.bonusCents)}` : "Pre-Production"}</span></div>
+      ${contractBannerHtml}
       <div class="pitch-header-row">
         <span class="box-art-wrap"><img class="box-art-img" id="pitch-box-preview" src="${pitchBoxUrl}" alt="Game Box Art" /></span>
         <div class="field-row" style="flex:1">

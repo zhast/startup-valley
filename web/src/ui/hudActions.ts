@@ -151,6 +151,25 @@ export interface PostWakeOrchestratorInput {
  * so daily sales sparkles, career milestones, year-end awards, story chapters, and mid-build sparks
  * execute with exact-once parity and sensible modal sequencing (never lost and never duplicated).
  */
+/**
+ * Pure check for whether the Annual Golden Cartridge Awards Ceremony is due on this day
+ * and has not yet been recorded for the current year. Shared by uninterrupted morning wake
+ * and fresh-reload bootstrap so closing/reloading across a season rollover never drops awards.
+ */
+export function isAnnualAwardsDue(
+  day: number,
+  tycoon: any,
+  annualAwardYearsSeen: number[],
+): boolean {
+  const curYear = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(day / 28)));
+  return (
+    day > 1 &&
+    (day % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
+    (tycoon?.history ?? []).length > 0 &&
+    !annualAwardYearsSeen.includes(curYear)
+  );
+}
+
 export function createPostWakeOrchestrator(input: PostWakeOrchestratorInput): {
   wakeNormal: () => void;
   wakeAndReadGazette: () => void;
@@ -187,12 +206,7 @@ export function createPostWakeOrchestrator(input: PostWakeOrchestratorInput): {
     postWakeExecuted = true;
     host.checkCareerMilestones(true);
     const curStory = readStory();
-    const curYear = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(nextDay / 28)));
-    const isYearEndAwards =
-      nextDay > 1 &&
-      (nextDay % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
-      (tycoon?.history ?? []).length > 0 &&
-      !curStory.annualAwardYearsSeen.includes(curYear);
+    const isYearEndAwards = isAnnualAwardsDue(nextDay, tycoon, curStory.annualAwardYearsSeen);
     if (isYearEndAwards) {
       host.openAwardsCeremony(undefined, true);
       host.onPostWakeExecuted?.({ day: nextDay, outcome: "awards" });

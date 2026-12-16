@@ -809,6 +809,14 @@ html, body {
   color: #216b3b;
 }
 
+.build-pill-slip {
+  color: #774406;
+  background: #fdf2d1;
+  border: 1px solid #ce912e;
+  padding: 0 5px;
+  border-radius: 99px;
+}
+
 .build-pill-ship {
   flex-shrink: 0;
   animation: onboard-glow 1.8s ease-in-out infinite;

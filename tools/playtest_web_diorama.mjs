@@ -3398,12 +3398,15 @@ try {
   await page.waitForFunction(() => window.__SV_DIORAMA__.app.getScene() === "town", { timeout: 8000 });
   await page.waitForTimeout(260);
   // Trigger work bubbles explicitly while away in Town -> must stay strictly suppressed!
-  const awayBubbles = await page.evaluate(() => {
-    window.__SV_DIORAMA__.app.spawnWorkBubblesNow();
-    return window.__SV_DIORAMA__.app.getLiveBubbleTexts ? window.__SV_DIORAMA__.app.getLiveBubbleTexts() : [];
+  const awayBubbleCount = await page.evaluate(() => {
+    const app = window.__SV_DIORAMA__.app;
+    const before = app.bubbles?.layer?.children?.length ?? 0;
+    app.spawnWorkBubblesNow();
+    const after = app.bubbles?.layer?.children?.length ?? 0;
+    return { before, after };
   });
-  if (awayBubbles.some((t) => /^\+(Design|Code|Hype)/.test(String(t)))) {
-    throw new Error(`Studio work bubbles leaked while away in Town: ${JSON.stringify(awayBubbles)}`);
+  if (awayBubbleCount.after > awayBubbleCount.before) {
+    throw new Error(`Studio work bubbles leaked while away in Town: ${JSON.stringify(awayBubbleCount)}`);
   }
   // Click real Enoshima Game Shop beacon (356, 146) -> pull 1 Retro Dev Capsule & pick up 1 Coastal Gift!
   const shopTargets = await independentCoverTarget(page, 356, 146, 56);
@@ -3466,6 +3469,111 @@ try {
     throw new Error(`OPFS/Story persistence check after Town Walk failed: ${JSON.stringify(afterTownReload)}`);
   }
   console.log("TOWN_WALK_RETURN_HOME_PASS:", JSON.stringify({ townEndLedger, wokeStudio, afterTownReload }));
+
+  // =========================================================================
+  // 5k. CROSS-DAY RELOAD CONTINUITY: ACCEPTED COMMISSION, ARMED SLIP & DAY-29 AWARDS
+  // =========================================================================
+  await page.evaluate(async () => {
+    const { worker, hud } = window.__SV_DIORAMA__;
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    st.seenChapters = [1, 2, 3, 4, 5];
+    st.highestChapter = 5;
+    st.annualAwardYearsSeen = [];
+    localStorage.setItem("sv_kamakura_story_v1", JSON.stringify(st));
+    for (let i = 0; i < 4; i++) {
+      const b = await worker.bootstrap();
+      if (b.journey.tycoon.developing?.ready) break;
+      await worker.endDay(b.clock.day);
+    }
+    const bReady = await worker.bootstrap();
+    if (bReady.journey.tycoon.developing?.id) {
+      await worker.releaseProject(bReady.journey.tycoon.developing.id);
+    }
+    const bPost = await worker.bootstrap();
+    const firstUp = (bPost.journey?.tycoon?.upgrades ?? []).find((u) => !u.owned && u.affordable);
+    if (firstUp) await worker.buyUpgrade(firstUp.id);
+    await worker.acceptContract();
+    const bAfter = await worker.bootstrap();
+    await hud.syncFromBootstrap(bAfter, true, true);
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__SV_DIORAMA__?.worker && window.__SV_DIORAMA__?.app), { timeout: 15000 });
+  await page.waitForTimeout(320);
+  const commissionReload = await page.evaluate(() => ({
+    cue: window.__SV_DIORAMA__.app.getActiveWorldCue(),
+    goalText: document.getElementById("hud-goal-text")?.textContent?.trim() || "",
+    goalAction: document.getElementById("hud-goal-btn")?.dataset.goalAction || "",
+  }));
+  if (
+    commissionReload.cue?.label !== "Commission" ||
+    !commissionReload.goalText.includes("Commission waiting:") ||
+    commissionReload.goalAction !== "projects"
+  ) {
+    throw new Error(`Accepted commission not surfaced after reload: ${JSON.stringify(commissionReload)}`);
+  }
+  await page.click("#hud-goal-btn");
+  await page.waitForSelector("#studio-drawer.open #pitch-contract-banner", { timeout: 5000 });
+  await page.click("#btn-start-dev");
+  await page.waitForTimeout(260);
+  const startedCommission = await page.evaluate(async () => {
+    const b = await window.__SV_DIORAMA__.worker.bootstrap();
+    return { contractStatus: b.journey?.tycoon?.contract?.status, hasDev: Boolean(b.journey?.tycoon?.developing) };
+  });
+  if (startedCommission.contractStatus !== "building" || !startedCommission.hasDev) {
+    throw new Error(`Starting pre-aligned commission build failed: ${JSON.stringify(startedCommission)}`);
+  }
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(160);
+
+  // Arm Hold +1d (slipDay) -> reload -> verify Hold & End Day + ⏳ Hold +1d pill + Goal Bar!
+  await page.evaluate(async () => {
+    await window.__SV_DIORAMA__.worker.slipDay();
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__SV_DIORAMA__?.worker && window.__SV_DIORAMA__?.app), { timeout: 15000 });
+  await page.waitForTimeout(320);
+  const slipReload = await page.evaluate(() => ({
+    endDayText: document.getElementById("btn-end-day")?.textContent?.trim() || "",
+    goalText: document.getElementById("hud-goal-text")?.textContent?.trim() || "",
+    pillSlipText: document.getElementById("pill-slip-armed")?.textContent?.trim() || "",
+  }));
+  if (
+    slipReload.endDayText !== "Hold & End Day" ||
+    !slipReload.goalText.includes("Hold +1d armed") ||
+    !slipReload.pillSlipText.includes("Hold")
+  ) {
+    throw new Error(`Armed Hold +1d plan invisible after reload: ${JSON.stringify(slipReload)}`);
+  }
+
+  // Advance to Day 29 (Summer 1) with unseen Year-1 Awards -> reload -> verify Awards fires once and never duplicates!
+  await page.evaluate(async () => {
+    const { worker } = window.__SV_DIORAMA__;
+    while (true) {
+      const b = await worker.bootstrap();
+      if ((b.clock?.day ?? 1) >= 29) break;
+      await worker.endDay(b.clock.day);
+    }
+  });
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForSelector("#awards-ceremony-modal", { timeout: 8000 });
+  await page.waitForTimeout(260);
+  await page.click("#btn-awards-done");
+  await page.waitForTimeout(220);
+  await page.reload({ waitUntil: "domcontentloaded" });
+  await page.waitForFunction(() => Boolean(window.__SV_DIORAMA__?.worker && window.__SV_DIORAMA__?.app), { timeout: 15000 });
+  await page.waitForTimeout(420);
+  const awardsReloadCheck = await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem("sv_kamakura_story_v1") || "{}");
+    return {
+      modalOpen: Boolean(document.getElementById("awards-ceremony-modal")),
+      yearsSeen: st.annualAwardYearsSeen || [],
+      trophies: (st.awardTrophies || []).length,
+    };
+  });
+  if (awardsReloadCheck.modalOpen || !awardsReloadCheck.yearsSeen.includes(1) || awardsReloadCheck.trophies !== 1) {
+    throw new Error(`Day-29 reload Awards must fire once and not duplicate: ${JSON.stringify(awardsReloadCheck)}`);
+  }
+  console.log("CROSS_DAY_RELOAD_CONTINUITY_PASS:", JSON.stringify({ commissionReload, startedCommission, slipReload, awardsReloadCheck }));
 
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 

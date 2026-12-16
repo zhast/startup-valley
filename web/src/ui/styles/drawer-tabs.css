@@ -1088,6 +1088,22 @@
   color: #fff6e0;
 }
 
+.pitch-chip:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+.pitch-contract-banner {
+  background: #fdf2d1;
+  border: 1px solid #d49a3a;
+  border-left: 3px solid #c27d1a;
+  border-radius: 7px;
+  padding: 5px 8px;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #5a3405;
+}
+
 .build-direction-strip {
   display: flex;
   flex-wrap: wrap;

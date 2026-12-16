@@ -553,6 +553,7 @@ export interface WorldNextActionInput {
   bugsCount: number;
   bugsFixing: boolean;
   hasPendingSpark: boolean;
+  hasAcceptedContract?: boolean;
   ownedUpgrades: number;
   hasAffordableUpgrade: boolean;
   matchaDoneToday: boolean;
@@ -603,6 +604,9 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
         };
       }
       return null;
+    }
+    if (input.hasAcceptedContract) {
+      return { stationId: "dev-desks", label: "Commission", intent: "pitch", tone: "amber" };
     }
     if (input.ownedUpgrades === 0 && input.hasAffordableUpgrade) {
       return { stationId: "coffee-bar", label: "Adopt Mikan", intent: "upgrades", tone: "amber" };

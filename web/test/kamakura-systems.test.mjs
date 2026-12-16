@@ -3681,3 +3681,54 @@ test("executeEndDay: ending a day while away in Town returns home to Studio, sur
   assert.equal(day6Labels.includes("Coastal Gift Shared"), false, `Must not false-positive Coastal Gift Shared on a studio-only day, got: ${JSON.stringify(day6Labels)}`);
   assert.equal(day6Labels.includes("Retro Dev Capsule"), false);
 });
+
+test("cross-day reload: isAnnualAwardsDue detects unseen Day-29 season rollover awards once and never duplicates", () => {
+  const tycoonWithHistory = { calendar: { year: 1, season: "summer", dayOfSeason: 1 }, history: [{ id: "p1" }] };
+  assert.equal(hudActionsMod.isAnnualAwardsDue(29, tycoonWithHistory, []), true);
+  assert.equal(hudActionsMod.isAnnualAwardsDue(29, tycoonWithHistory, [1]), false, "Already-seen Year 1 awards must not re-fire on reload");
+  assert.equal(hudActionsMod.isAnnualAwardsDue(28, tycoonWithHistory, []), false, "Spring 28 is not a rollover day");
+  assert.equal(hudActionsMod.isAnnualAwardsDue(1, tycoonWithHistory, []), false, "Day 1 is never an annual awards day");
+  assert.equal(hudActionsMod.isAnnualAwardsDue(29, { calendar: { year: 1 }, history: [] }, []), false, "No shipped games -> no awards");
+  assert.equal(
+    hudActionsMod.isAnnualAwardsDue(113, { calendar: { year: 2, season: "spring", dayOfSeason: 1 }, history: [{ id: "p1" }] }, [1]),
+    true,
+    "Year 2 rollover should be eligible once Year 1 is seen",
+  );
+});
+
+test("cross-day reload: computeWorldNextActionCue surfaces an accepted Freelance Commission in Studio without overriding active builds or onboarding", () => {
+  const base = {
+    scene: "studio",
+    tier: 1,
+    day: 4,
+    hiredCount: 1,
+    shippedCount: 1,
+    isDeveloping: false,
+    isReady: false,
+    bugsCount: 0,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    hasAcceptedContract: true,
+    ownedUpgrades: 1,
+    hasAffordableUpgrade: false,
+    matchaDoneToday: false,
+    giftTokensRemaining: 1,
+    devCapsulePulledToday: false,
+  };
+  assert.deepEqual(sceneDirector.computeWorldNextActionCue(base), {
+    stationId: "dev-desks",
+    label: "Commission",
+    intent: "pitch",
+    tone: "amber",
+  });
+  // Does not override an active build or first-day recruit
+  assert.equal(sceneDirector.computeWorldNextActionCue({ ...base, isDeveloping: true })?.label, "Tea Break?");
+  assert.equal(sceneDirector.computeWorldNextActionCue({ ...base, hiredCount: 0, shippedCount: 0 })?.label, "Recruit Mina");
+  // Once contract is cleared, falls back to normal Pitch Next Game
+  assert.deepEqual(sceneDirector.computeWorldNextActionCue({ ...base, hasAcceptedContract: false }), {
+    stationId: "dev-desks",
+    label: "Pitch Next Game",
+    intent: "pitch",
+    tone: "teal",
+  });
+});
