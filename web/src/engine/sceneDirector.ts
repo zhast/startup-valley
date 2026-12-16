@@ -224,6 +224,15 @@ export function getScenePortals(scene: SceneId, studioTier: 1 | 2): WalkOffPorta
         check: (x, y) => x >= 440 && x <= 520 && y <= 190,
         autoEdge: (x, y) => x >= 445 && x <= 515 && y <= 180,
       },
+      {
+        id: "town-to-expo",
+        targetScene: "expo",
+        label: "→ Walk to Enoshima Lantern Pier",
+        promptX: 214,
+        promptY: 228,
+        check: (x, y) => x >= 148 && x <= 232 && y >= 234 && y <= 286,
+        autoEdge: (x, y) => x >= 148 && x <= 198 && y >= 246 && y <= 284,
+      },
     ];
   }
   if (scene === "shrine") {

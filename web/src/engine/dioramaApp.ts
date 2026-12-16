@@ -940,7 +940,7 @@ export class DioramaApp {
     this.audio.playEncoreChord();
     if (switchToExpoTrack) this.audio.setJukeboxTrack("expo");
     this.ambient.triggerPierEncore(286, 206);
-    this.bubbles.spawn(304, 196, "hype", "Encore! ♪", true);
+    this.bubbles.spawn(292, 168, "hype", "Encore! ♪", true);
     for (const id of ["ren", "mei", "kaito", "kenji", "founder"]) {
       this.spawnEmoteAt(id, id === "ren" || id === "mei" ? "♪" : "♥");
     }
@@ -1172,6 +1172,7 @@ export class DioramaApp {
     );
     this.audio.setWindGust(this.windGust);
 
+    const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
     this.widgets.update(dt, this.worldAnimTime, this.calmMotion, {
       scene: this.currentScene,
       tier: this.studioTier,
@@ -1187,6 +1188,7 @@ export class DioramaApp {
         this.currentPhase !== "lunch" &&
         this.currentPhase !== "evening",
       hasBugs: this.activeBugsCount > 0,
+      viewBounds: [viewMinX, viewMaxX],
       onAutoSpawnSpark: (k) => this.spawnInteractiveMoment(k),
     });
 
@@ -1200,7 +1202,6 @@ export class DioramaApp {
         : null;
     this.nearbyStationId = nearStation?.id ?? null;
     const bobDy = this.calmMotion || this.charactersPaused ? 0 : Math.round(Math.sin(this.worldAnimTime * 3.0));
-    const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
     for (const actor of [this.founder, ...this.employees.values(), ...this.npcs.values(), ...this.festivalGuests.values()]) {
       if (actor.barkBox.visible) actor.setBarkViewportXBounds(viewMinX, viewMaxX);
     }

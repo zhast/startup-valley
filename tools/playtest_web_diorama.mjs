@@ -1101,6 +1101,22 @@ try {
   await page.waitForTimeout(280);
   await page.screenshot({ path: resolve(OUT_DIR, "04_kamakura_coastal_lane_banter.png") });
 
+  // Verify Kamakura Coastal Lane wooden pier walk-off portal reaches Enoshima Lantern Pier!
+  const townPierPortalLbl = await page.evaluate(async () => {
+    const { app } = window.__SV_DIORAMA__;
+    await new Promise((r) => setTimeout(r, 950));
+    app.setCharactersPaused(true);
+    app.moveFounderTo(206, 256, true);
+    await new Promise((r) => setTimeout(r, 180));
+    const lbl = app.getActivePortalLabel();
+    app.moveFounderTo(320, 266, true);
+    app.setCharactersPaused(false);
+    return lbl;
+  });
+  if (!townPierPortalLbl || !townPierPortalLbl.includes("Enoshima Lantern Pier")) {
+    throw new Error(`Expected town-to-expo wooden pier portal prompt, got: ${townPierPortalLbl}`);
+  }
+
   // Pick up Dried Niboshi Cat Treats + Claim Regional Gift (Uji Matcha) at Aoi's Game Shop!
   await page.evaluate(() => window.__SV_DIORAMA__.hud.openGameShop());
   await page.waitForSelector("#game-shop-modal", { timeout: 5000 });

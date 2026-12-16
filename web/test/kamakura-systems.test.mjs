@@ -556,6 +556,12 @@ test("sceneDirector: walk-off portals match Studio Tier 1, Tier 2, Town, Shrine,
   assert.equal(sceneDirector.findActivePortal("studio", 1, 300, 220), null);
   assert.equal(sceneDirector.findActivePortal("studio", 2, 180, 286)?.targetScene, "town");
   assert.equal(sceneDirector.findActivePortal("town", 1, 470, 182)?.targetScene, "shrine");
+  const townPierPortal = sceneDirector.findActivePortal("town", 1, 196, 256);
+  assert.equal(townPierPortal?.id, "town-to-expo");
+  assert.equal(townPierPortal?.targetScene, "expo");
+  assert.equal(townPierPortal?.autoEdge(180, 260), true);
+  assert.equal(sceneDirector.findActivePortal("town", 1, 334, 216), null);
+  assert.equal(sceneDirector.findActivePortal("town", 1, 200, 175), null);
   assert.equal(sceneDirector.findActivePortal("shrine", 1, 250, 275)?.targetScene, "town");
   assert.equal(sceneDirector.findActivePortal("expo", 1, 600, 270)?.targetScene, "town");
 });

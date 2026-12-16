@@ -126,6 +126,7 @@ export function buildPortalPromptNode(
   portal: WalkOffPortal,
   virtualWidth: number,
   onTravel: () => void,
+  viewBounds?: [number, number],
 ): Container {
   const node = new Container();
   node.x = Math.round(portal.promptX);
@@ -141,7 +142,14 @@ export function buildPortalPromptNode(
   });
   txt.resolution = 2;
   const w = Math.ceil(txt.width) + 12;
-  node.x = Math.round(Math.max(w / 2 + 8, Math.min(virtualWidth - w / 2 - 8, node.x)));
+  const boundMin = viewBounds ? Math.max(8, viewBounds[0] + 6) : 8;
+  const boundMax = viewBounds ? Math.min(virtualWidth - 8, viewBounds[1] - 6) : virtualWidth - 8;
+  const half = w / 2;
+  node.x = Math.round(
+    boundMax - boundMin >= w
+      ? Math.max(boundMin + half, Math.min(boundMax - half, node.x))
+      : (boundMin + boundMax) / 2,
+  );
   const bg = new Graphics();
   bg.roundRect(-w / 2, -13, w, 13, 3)
     .fill({ color: 0x264b48, alpha: 0.96 })
@@ -300,13 +308,18 @@ export class WorldWidgetsController {
     this.portalHoldSec = 0;
   }
 
-  private showPortal(portal: WalkOffPortal): void {
+  private showPortal(portal: WalkOffPortal, viewBounds?: [number, number]): void {
     if (this.activePortal?.id === portal.id && this.portalPromptNode) return;
     this.clearPortal();
     this.activePortal = portal;
-    const node = buildPortalPromptNode(portal, this.virtualWidth, () => {
-      this.triggerPortal(portal.targetScene);
-    });
+    const node = buildPortalPromptNode(
+      portal,
+      this.virtualWidth,
+      () => {
+        this.triggerPortal(portal.targetScene);
+      },
+      viewBounds,
+    );
     this.layer.addChild(node);
     this.portalPromptNode = node;
   }
@@ -341,6 +354,7 @@ export class WorldWidgetsController {
       charactersPaused: boolean;
       canSpawnSpark: boolean;
       hasBugs: boolean;
+      viewBounds?: [number, number];
       onAutoSpawnSpark: (kind: "spark" | "bug") => void;
     },
   ): void {
@@ -360,7 +374,7 @@ export class WorldWidgetsController {
     if (!ctx.modalPaused && this.portalCooldownSec <= 0) {
       const hit = findActivePortal(ctx.scene, ctx.tier, ctx.founderX, ctx.founderY);
       if (hit) {
-        this.showPortal(hit);
+        this.showPortal(hit, ctx.viewBounds);
         if (hit.autoEdge(ctx.founderX, ctx.founderY) && !ctx.charactersPaused) {
           this.portalHoldSec += dt;
           if (this.portalHoldSec >= 0.45) {
