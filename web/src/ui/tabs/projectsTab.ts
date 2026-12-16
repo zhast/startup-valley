@@ -505,7 +505,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         <div class="pitch-chip-grid" id="pitch-type-chips">${typeChipsHtml}</div>
       </div>
       <div class="team-readiness-strip" id="team-readiness-strip">
-        <span class="readiness-pill stat">🎨 Des <strong>${readiness.totalDesign}</strong> · ⚙ Code <strong>${readiness.totalTech}</strong> · 📣 Hype <strong>${readiness.totalHype}</strong></span>
+        <span class="readiness-pill stat">Des <strong>${readiness.totalDesign}</strong> · Code <strong>${readiness.totalTech}</strong> · Hype <strong>${readiness.totalHype}</strong></span>
         ${readiness.inspiredCount > 0 ? `<span class="readiness-pill inspired">✨ ${readiness.inspiredCount} Inspired</span>` : ""}
         <span class="readiness-pill engine">${readiness.engineLabel}</span>
         <span class="readiness-pill tone-${readiness.synergyTone}">${readiness.synergyLabel}</span>

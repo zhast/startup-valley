@@ -1290,3 +1290,186 @@ test("audio: StudioAudio exposes playCatPlayChirp safely offline", () => {
   const audio = new audioMod.StudioAudio();
   assert.doesNotThrow(() => audio.playCatPlayChirp());
 });
+
+// ============================================================================
+// 14. Pitch Readiness, Launch-Day Bunting, Ledger Highlights, Enoden Poster & Shortcut Hygiene
+// ============================================================================
+test("pitchReadiness: PITCH_FOCUS_PILLS exposes 4 exact authoritative tycoon focus IDs", () => {
+  assert.equal(storyEngine.PITCH_FOCUS_PILLS.length, 4);
+  assert.deepEqual(
+    storyEngine.PITCH_FOCUS_PILLS.map((p) => p.id),
+    ["balanced", "design", "tech", "hype"],
+  );
+});
+
+test("pitchReadiness: computeTeamCraftReadiness aggregates staff totals, inspired count, engine & trend synergy", () => {
+  const res = storyEngine.computeTeamCraftReadiness({
+    staff: [
+      { id: "founder", hired: true, design: 2, tech: 2, hype: 2 },
+      { id: "mira", hired: true, design: 4, tech: 2, hype: 1 },
+      { id: "theo", hired: false, design: 1, tech: 5, hype: 3 },
+    ],
+    inspiredCount: 2,
+    engineId: "kuma2d",
+    discoveredFit: "great",
+    isFavored: true,
+    isRivalTopic: false,
+  });
+  assert.equal(res.teamCount, 2);
+  assert.equal(res.totalDesign, 6);
+  assert.equal(res.totalTech, 4);
+  assert.equal(res.totalHype, 3);
+  assert.equal(res.inspiredCount, 2);
+  assert.equal(res.engineLabel, "Kuma2D (+1★)");
+  assert.equal(res.synergyTone, "great");
+  assert.match(res.synergyLabel, /Great.*\+20%/);
+});
+
+test("pitchReadiness: computeTeamCraftReadiness flags Rival Clash and Rumor Hint accurately", () => {
+  const rival = storyEngine.computeTeamCraftReadiness({
+    staff: [{ id: "founder", hired: true, design: 2, tech: 2, hype: 2 }],
+    isRivalTopic: true,
+  });
+  assert.equal(rival.synergyTone, "danger");
+  assert.match(rival.synergyLabel, /Rival/);
+
+  const rumor = storyEngine.computeTeamCraftReadiness({
+    staff: [{ id: "founder", hired: true, design: 2, tech: 2, hype: 2 }],
+    isRumored: true,
+  });
+  assert.equal(rumor.synergyTone, "amber");
+  assert.match(rumor.synergyLabel, /Rumor/);
+});
+
+test("launchDay: getActiveLaunchProduct detects live released game vs complete/developing entries", () => {
+  assert.equal(storyEngine.getActiveLaunchProduct([]), null);
+  assert.equal(storyEngine.getActiveLaunchProduct([{ id: "p1", status: "complete" }]), null);
+  const live = storyEngine.getActiveLaunchProduct([
+    { id: "p1", status: "complete" },
+    { id: "p2", status: "released", topicId: "cooking" },
+  ]);
+  assert.equal(live?.id, "p2");
+});
+
+test("launchDay: buildCharacterDialogue surfaces Launch-Day excitement barks for Kaito, Aoi & Haru", () => {
+  const baseCtx = {
+    activeGameName: null,
+    liveSellingTitle: "Kamakura Cat Bakery",
+    bugsRemaining: 0,
+    lastScore: 8,
+    lastGameName: "Kamakura Cat Bakery",
+    season: "spring",
+    weather: "sunny",
+    mood: "afternoon",
+    isLunch: false,
+    hearts: 2,
+  };
+  assert.match(japaneseTheme.buildCharacterDialogue("kaito", baseCtx), /Kamakura Cat Bakery/);
+  assert.match(japaneseTheme.buildCharacterDialogue("aoi", baseCtx), /Kamakura Cat Bakery/);
+  assert.match(japaneseTheme.buildCharacterDialogue("haru", baseCtx), /Kamakura Cat Bakery/);
+});
+
+test("dayLedger: buildDayHighlights assembles compact ritual & launch highlight chips cleanly", () => {
+  const chips = storyEngine.buildDayHighlights({
+    day: 5,
+    matchaDone: true,
+    giftGivenToday: true,
+    fieldNotesTotal: 3,
+    earnedSealsCount: 2,
+    activeLaunchTitle: "Kamakura Cat Bakery",
+  });
+  assert.equal(chips.length, 5);
+  assert.ok(chips.some((c) => c.label.includes("Kamakura Cat Bakery")));
+  assert.ok(chips.some((c) => c.label.includes("Matcha")));
+  assert.ok(chips.some((c) => c.label.includes("Coastal Gift")));
+  assert.ok(chips.some((c) => c.label.includes("3/12 Field Notes")));
+  assert.ok(chips.some((c) => c.label.includes("2 Seasonal Seals")));
+});
+
+test("enodenPoster: formatEnodenPosterMeta generates safe PNG filename, railway edition line & cartridge caption", () => {
+  const meta = postcardMod.formatEnodenPosterMeta({
+    studioName: "Shonan Lantern Studio",
+    year: 2,
+    day: 14,
+    season: "fall",
+    motto: "Unbought, Unrushed, Unbeatable on the Bay.",
+    topGame: { title: "Kamakura Cat Bakery", topicId: "cooking", typeId: "course", score: 9 },
+  });
+  assert.equal(meta.filename, "shonan-lantern-studio-enoden-poster-y2.png");
+  assert.match(meta.titleLine, /SHONAN LANTERN STUDIO.*ENODEN LINE/);
+  assert.match(meta.editionLine, /AUTUMN.*YEAR 2/);
+  assert.match(meta.caption, /Kamakura Cat Bakery/);
+});
+
+test("enodenPoster: pinned Enoden poster integrates cleanly into Kamakura Photo Scrapbook", () => {
+  memStorage.clear();
+  const meta = postcardMod.formatEnodenPosterMeta({
+    studioName: "Lantern Bay",
+    year: 1,
+    day: 6,
+    season: "spring",
+    motto: "Handmade pixel worlds.",
+    topGame: { title: "Tide Rider Quest", topicId: "fitness", typeId: "course", score: 8 },
+  });
+  const { photos } = scrapbookMod.pinScrapbookPhoto(
+    {
+      thumbDataUrl: "data:image/jpeg;base64,/9j/enodenposter",
+      caption: meta.caption,
+      studioName: "Lantern Bay",
+      season: "spring",
+      year: 1,
+      day: 6,
+      locationName: "Enoden Coastal Line",
+      motto: "Handmade pixel worlds.",
+      filename: meta.filename,
+      earnedSeals: ["spring"],
+    },
+    memStorage,
+  );
+  assert.equal(photos.length, 1);
+  assert.equal(photos[0].locationName, "Enoden Coastal Line");
+  assert.match(photos[0].caption, /Tide Rider Quest/);
+});
+
+test("shortcutHygiene: shouldAllowGlobalShortcut blocks hotkeys while typing or inside modals/CRT/dialogue while allowing Escape", () => {
+  // Normal world play allows global hotkeys
+  assert.equal(
+    storyEngine.shouldAllowGlobalShortcut({ key: "g", targetTag: "BODY", modalOpen: false, dialogueOpen: false, crtOpen: false }),
+    true,
+  );
+  assert.equal(
+    storyEngine.shouldAllowGlobalShortcut({ key: "1", targetTag: "BODY", modalOpen: false, dialogueOpen: false, crtOpen: false }),
+    true,
+  );
+  // Typing in INPUT / TEXTAREA / SELECT / contentEditable blocks all shortcuts including Escape
+  assert.equal(
+    storyEngine.shouldAllowGlobalShortcut({ key: "g", targetTag: "INPUT", modalOpen: false, dialogueOpen: false, crtOpen: false }),
+    false,
+  );
+  assert.equal(
+    storyEngine.shouldAllowGlobalShortcut({ key: " ", targetTag: "TEXTAREA", modalOpen: false, dialogueOpen: false, crtOpen: false }),
+    false,
+  );
+  // Active modal / dialogue / CRT blocks 1-4, G, M, J, T, P, Space, but ALLOWS Escape!
+  for (const key of ["1", "2", "3", "4", "g", "m", "j", "t", "p", " ", "z"]) {
+    assert.equal(
+      storyEngine.shouldAllowGlobalShortcut({ key, targetTag: "BODY", modalOpen: true, dialogueOpen: false, crtOpen: false }),
+      false,
+      `Key "${key}" should be blocked while modal is open`,
+    );
+    assert.equal(
+      storyEngine.shouldAllowGlobalShortcut({ key, targetTag: "BODY", modalOpen: false, dialogueOpen: false, crtOpen: true }),
+      false,
+      `Key "${key}" should be blocked while CRT is open`,
+    );
+  }
+  assert.equal(
+    storyEngine.shouldAllowGlobalShortcut({ key: "Escape", targetTag: "BODY", modalOpen: true, dialogueOpen: false, crtOpen: false }),
+    true,
+  );
+  // Modifier chords (Cmd/Ctrl/Alt) are ignored
+  assert.equal(
+    storyEngine.shouldAllowGlobalShortcut({ key: "p", metaKey: true, targetTag: "BODY", modalOpen: false, dialogueOpen: false, crtOpen: false }),
+    false,
+  );
+});

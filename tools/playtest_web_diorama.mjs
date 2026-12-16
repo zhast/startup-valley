@@ -249,31 +249,40 @@ try {
   if (!(await page.locator("img#pitch-box-preview.box-art-img").count())) {
     throw new Error("Expected live pixel Box-Art preview in Tactile Chip Pitch!");
   }
-  // Select Custom Cartridge Shell (Enoden Tram Green) & Collector Sticker (60FPS) + verify above fold!
+  // Select Custom Cartridge Shell (Enoden Tram Green), Collector Sticker (60FPS), & Tactile Craft Focus Pill (Design) + verify Team Craft Readiness & above fold!
   await page.locator('.cart-shell-dot[data-shell="enoden"]').click();
   await page.locator('.cart-sticker-pill[data-sticker="fps60"]').click();
+  await page.locator('#pitch-focus-pills .craft-focus-pill[data-focus="design"]').click();
   await page.waitForTimeout(160);
   const pitchFold = await page.evaluate(() => {
     const db = document.getElementById("drawer-body");
     if (db) db.scrollTop = 0;
     const btn = document.getElementById("btn-start-dev")?.getBoundingClientRect();
     const boxImg = document.getElementById("pitch-box-preview")?.getAttribute("src") || "";
+    const readinessTxt = document.getElementById("team-readiness-strip")?.textContent?.trim() || "";
+    const focusPillsCount = document.querySelectorAll("#pitch-focus-pills .craft-focus-pill").length;
+    const designPressed =
+      document.querySelector('#pitch-focus-pills .craft-focus-pill[data-focus="design"]')?.getAttribute("aria-pressed") === "true";
     return {
       top: btn ? Math.round(btn.top) : -1,
       bottom: btn ? Math.round(btn.bottom) : 9999,
       vh: window.innerHeight,
       hasBoxArt: boxImg.startsWith("data:image/png"),
+      readinessTxt,
+      focusPillsCount,
+      designPressed,
     };
   });
-  if (!pitchFold.hasBoxArt) {
-    throw new Error("Expected live pixel Box-Art preview with custom shell in Pitch!");
+  if (!pitchFold.hasBoxArt || pitchFold.focusPillsCount !== 4 || !pitchFold.designPressed || !pitchFold.readinessTxt.includes("Des")) {
+    throw new Error(`Expected 4 Craft Focus pills & Team Craft Readiness strip in Pitch: ${JSON.stringify(pitchFold)}`);
   }
   if (pitchFold.bottom > pitchFold.vh) {
-    throw new Error(`#btn-start-dev clipped below fold at 1280x720 with Cartridge Designer: ${JSON.stringify(pitchFold)}`);
+    throw new Error(`#btn-start-dev clipped below fold at 1280x720 with Craft Focus + Readiness Bar: ${JSON.stringify(pitchFold)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "02_studio_boxart_pitch.png") });
   await page.screenshot({ path: resolve(OUT_DIR, "19_custom_cartridge_designer.png") });
-  console.log("CUSTOM_CARTRIDGE_PITCH_ABOVE_FOLD_PASS:", JSON.stringify(pitchFold));
+  await page.screenshot({ path: resolve(OUT_DIR, "35_pitch_readiness_and_focus_pills.png") });
+  console.log("PITCH_READINESS_AND_FOCUS_PILLS_PASS:", JSON.stringify(pitchFold));
 
   await page.click("#btn-start-dev");
   await page.waitForTimeout(220);
@@ -405,12 +414,42 @@ try {
   await page.waitForTimeout(240);
   console.log("CHAPTER_2_PASS:", ch2Speakers.join(" -> "));
 
-  // Verify Launch Week Fan Review Ticker is visible with tailored fan post!
+  // Verify Launch-Day Celebration Bunting + Launch Week Fan Review Ticker + Seamless Ledger -> Gazette!
+  const buntingActive = await page.evaluate(() => window.__SV_DIORAMA__.app.isLaunchDayBuntingVisible());
+  if (!buntingActive) {
+    throw new Error("Expected Launch-Day Celebration Bunting on studio doorway during Launch Week!");
+  }
   const fanQuoteTxt = await page.locator("#ticker-fan-quote").textContent();
   if (!fanQuoteTxt || !fanQuoteTxt.includes("@")) {
     throw new Error(`Expected Launch Week Fan Review Ticker quote, got: ${fanQuoteTxt}`);
   }
-  console.log("LAUNCH_FAN_TICKER_PASS:", fanQuoteTxt);
+  await page.click("#btn-end-day");
+  await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+  await page.waitForTimeout(220);
+  const ledgerCheck = await page.evaluate(() => ({
+    highlights: document.getElementById("ledger-highlights")?.textContent?.trim() || "",
+    hasGazetteBtn: Boolean(document.getElementById("btn-ledger-gazette")),
+  }));
+  if (!ledgerCheck.highlights.includes("Launch Week") || !ledgerCheck.hasGazetteBtn) {
+    throw new Error(`Expected Launch Week Highlights & Wake-Up-and-Read-Gazette CTA on Day Ledger: ${JSON.stringify(ledgerCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "36_launch_day_bunting_and_ledger.png") });
+  // Seamless 1-click Sleep Ledger -> Morning Gazette + Shortcut Hygiene check!
+  await page.click("#btn-ledger-gazette");
+  await page.waitForSelector("#morning-gazette-modal", { timeout: 5000 });
+  await page.waitForTimeout(180);
+  // Pressing "1" while Morning Gazette is open MUST NOT open the studio drawer!
+  await page.keyboard.press("1");
+  await page.waitForTimeout(120);
+  const drawerOpenedWhileModal = await page.evaluate(() =>
+    document.getElementById("studio-drawer")?.classList.contains("open") ?? false,
+  );
+  if (drawerOpenedWhileModal) {
+    throw new Error("Shortcut hygiene failed: pressing '1' opened Studio Drawer while Gazette modal was active!");
+  }
+  await page.click("#btn-gazette-done");
+  await page.waitForTimeout(180);
+  console.log("LAUNCH_DAY_BUNTING_AND_LEDGER_GAZETTE_PASS:", JSON.stringify({ buntingActive, fanQuoteTxt, ...ledgerCheck }));
 
   // =========================================================================
   // 2b. PLAYABLE 16-BIT RETRO CRT MINI-PREVIEW (Animated Canvas + Space/Click Score!)
@@ -1151,6 +1190,55 @@ try {
   console.log("FOUNDER_WARDROBE_AND_CREST_PASS:", JSON.stringify(identityCheck));
 
   // =========================================================================
+  // 5f-5. ENODEN COASTAL LINE ILLUSTRATED SHOWCASE & COMMEMORATIVE TRAIN POSTER!
+  // =========================================================================
+  await page.click("#btn-map");
+  await page.waitForSelector("#btn-map-enoden-showcase", { timeout: 5000 });
+  await page.click("#btn-map-enoden-showcase");
+  await page.waitForSelector("#enoden-showcase-modal", { timeout: 5000 });
+  await page.waitForFunction(
+    () => {
+      const btn = document.getElementById("btn-enoden-pin");
+      return btn && !btn.hasAttribute("disabled");
+    },
+    { timeout: 10000 },
+  );
+  await page.waitForTimeout(220);
+  const enodenCheck = await page.evaluate(() => {
+    const modal = document.getElementById("enoden-showcase-modal");
+    const img = document.getElementById("enoden-preview-img");
+    const src = img?.getAttribute("src") || "";
+    const dl = document.getElementById("btn-enoden-download")?.getAttribute("download") || "";
+    return {
+      role: modal?.getAttribute("role"),
+      ariaModal: modal?.getAttribute("aria-modal"),
+      isPng: src.startsWith("data:image/png"),
+      srcBytes: src.length,
+      downloadName: dl,
+    };
+  });
+  if (
+    enodenCheck.role !== "dialog" ||
+    enodenCheck.ariaModal !== "true" ||
+    !enodenCheck.isPng ||
+    enodenCheck.srcBytes < 20000 ||
+    !enodenCheck.downloadName.includes("enoden-poster")
+  ) {
+    throw new Error(`Enoden Coastal Line Showcase check failed: ${JSON.stringify(enodenCheck)}`);
+  }
+  // Pin Commemorative Enoden Train Poster straight into Kamakura Photo Scrapbook!
+  await page.click("#btn-enoden-pin");
+  await page.waitForFunction(
+    () => (document.getElementById("btn-enoden-pin")?.textContent || "").includes("Pinned"),
+    { timeout: 6000 },
+  );
+  await page.waitForTimeout(180);
+  await page.screenshot({ path: resolve(OUT_DIR, "37_enoden_coastal_showcase.png") });
+  await page.click("#btn-enoden-done");
+  await page.waitForTimeout(180);
+  console.log("ENODEN_COASTAL_SHOWCASE_AND_POSTER_PASS:", JSON.stringify(enodenCheck));
+
+  // =========================================================================
   // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
   // =========================================================================
   await page.click("#btn-jukebox");
@@ -1418,6 +1506,7 @@ try {
       founderOutfit: st.founderOutfit || "",
       studioCrest: st.studioCrest || "",
       scrapbook: Array.isArray(sb) ? sb.length : 0,
+      hasEnodenPoster: Array.isArray(sb) && sb.some((p) => p.locationName === "Enoden Coastal Line"),
     };
   });
   if (
@@ -1428,9 +1517,10 @@ try {
     reloadedMeta.matchaDay < 1 ||
     reloadedMeta.founderOutfit !== "matcha" ||
     reloadedMeta.studioCrest !== "wave" ||
-    reloadedMeta.scrapbook < 1
+    reloadedMeta.scrapbook < 2 ||
+    !reloadedMeta.hasEnodenPoster
   ) {
-    throw new Error(`Expected Jam Carts, 6 Decor, Arcade Scores, Seals, Matcha Ritual, Wardrobe/Crest & Scrapbook to persist across reload: ${JSON.stringify(reloadedMeta)}`);
+    throw new Error(`Expected Jam Carts, 6 Decor, Arcade Scores, Seals, Matcha Ritual, Wardrobe/Crest, Scrapbook & Enoden Poster to persist across reload: ${JSON.stringify(reloadedMeta)}`);
   }
   await page.click("#btn-journal-done");
 
@@ -1464,7 +1554,7 @@ try {
     { encoding: "utf8" },
   );
   console.log(pyOut.trim());
-  console.log("PLAYTEST_WEB_DIORAMA_V12_PASS: 0 errors, Morning Gazette, Founder Wardrobe & 16x16 Crests, Launch Post-Mortem, CRT Arcade Medals, Active-Build Pill, Matcha Whisk Ritual, World Map Go & Talk, Year Almanac, Unobstructed Studio Tour, Seasonal Seals, Scrapbook, 4-Season GPU proof, 3 viewports, ALL 5 scenes motion-verified & OPFS reload verified!");
+  console.log("PLAYTEST_WEB_DIORAMA_V13_PASS: 0 errors, Craft Focus Pills & Readiness Bar, Launch-Day Bunting & Ledger->Gazette Flow, Enoden Coastal Showcase & Commemorative Train Poster, Shortcut Hygiene, Morning Gazette, Wardrobe/Crest, Post-Mortem, CRT Medals, 4-Season GPU proof, 3 viewports, ALL 5 walkable scenes motion-verified & OPFS reload verified!");
 } finally {
   if (context) await context.close();
   rmSync(profileDir, { recursive: true, force: true });

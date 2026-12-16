@@ -35,6 +35,7 @@ export function renderEnodenShowcaseModal(
       })
     : null;
 
+  const cleanMotto = (input.motto || "Handmade pixel worlds by the Shonan sea.").replace(/^["“]+|["”]+$/g, "");
   host.overlay.innerHTML = `
     <div class="modal-card wide enoden-showcase-card" id="enoden-showcase-modal">
       <div class="modal-header enoden-header">
@@ -62,7 +63,7 @@ export function renderEnodenShowcaseModal(
             <div class="enoden-plaque-left">
               <div class="enoden-plaque-kicker">SHONAN COASTAL RAILWAY ARCHIVE · YEAR ${Math.max(1, input.year)}</div>
               <div class="enoden-plaque-title">${input.studioName}</div>
-              <div class="enoden-plaque-motto">"${input.motto || "Handmade pixel worlds by the Shonan sea."}"</div>
+              <div class="enoden-plaque-motto">"${cleanMotto}"</div>
             </div>
             ${
               top && boxUrl

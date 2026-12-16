@@ -215,15 +215,15 @@ def build_gif(frames_dir: Path, out_gif: Path) -> int:
 
 def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     ordered = [
-        ("32_morning_kamakura_gazette.png", "01 - Morning Kamakura Gazette & Rituals"),
-        ("33_founder_wardrobe_and_crest.png", "02 - Founder Wardrobe & 16x16 Studio Crest"),
-        ("34_review_postmortem_and_crt_medals.png", "03 - Launch Review Post-Mortem & Mina Tip"),
-        ("16_playable_crt_preview.png", "04 - 16-Bit CRT Playtest & Arcade Medals"),
-        ("29_active_build_pill_and_crt_dev.png", "05 - Active Build Pill & DEV BUILD CRT"),
-        ("30_veranda_matcha_whisk_ritual.png", "06 - Veranda Matcha Whisk Mini-Ritual"),
-        ("31_world_map_go_talk_and_almanac.png", "07 - Kamakura Year-in-Review Almanac"),
-        ("28_team_mood_and_studio_tour.png", "08 - Unobstructed Studio Tour & Posters"),
-        ("27_scrapbook_photo_album.png", "09 - Kamakura Photo Scrapbook & Seals"),
+        ("35_pitch_readiness_and_focus_pills.png", "01 - Craft Focus Pills & Team Readiness"),
+        ("36_launch_day_bunting_and_ledger.png", "02 - Launch Bunting & Ledger->Gazette"),
+        ("37_enoden_coastal_showcase.png", "03 - Enoden Showcase & Train Poster"),
+        ("32_morning_kamakura_gazette.png", "04 - Morning Kamakura Gazette & Rituals"),
+        ("33_founder_wardrobe_and_crest.png", "05 - Founder Wardrobe & 16x16 Crest"),
+        ("34_review_postmortem_and_crt_medals.png", "06 - Launch Review Post-Mortem & Tip"),
+        ("16_playable_crt_preview.png", "07 - 16-Bit CRT Playtest & Medals"),
+        ("30_veranda_matcha_whisk_ritual.png", "08 - Veranda Matcha Whisk Mini-Ritual"),
+        ("31_world_map_go_talk_and_almanac.png", "09 - Kamakura Year-in-Review Almanac"),
         ("07_chapter5_enoshima_finale.png", "10 - 10-Char Ch.5 Lantern Finale"),
         ("10_narrow_800x720_responsive.png", "11 - 800x720 Tablet Zero-Overlap"),
         ("15_mobile_390x844_responsive.png", "12 - 390x844 Mobile Bottom-Sheet"),
@@ -234,7 +234,7 @@ def build_contact_sheet(shots_dir: Path, out_sheet: Path) -> None:
     header = 34
     canvas = Image.new("RGB", (cols * tw + (cols + 1) * pad, header + rows * th + (rows + 1) * pad), (28, 22, 18))
     draw = ImageDraw.Draw(canvas)
-    draw.text((14, 10), "Kamakura Seaside Studio -- Morning Gazette, Founder Wardrobe & 16x16 Crests, Launch Post-Mortem, CRT Medals & 3-Viewport Visual QA", fill=(255, 244, 214))
+    draw.text((14, 10), "Kamakura Seaside Studio -- Craft Focus & Readiness, Launch-Day Bunting, Ledger->Gazette, Enoden Train Poster & 3-Viewport QA", fill=(255, 244, 214))
 
     for idx, (fname, label) in enumerate(ordered):
         p = shots_dir / fname

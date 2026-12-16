@@ -1,6 +1,6 @@
-# Kamakura Seaside Studio — Gazette, Identity, Post-Mortem & CRT Medals Visual QA Scores
+# Kamakura Seaside Studio — Craft Readiness, Launch Celebrations & Enoden Showcase Visual QA Scores
 
-Evaluated live in headless Chromium (`node tools/playtest_web_diorama.mjs`) on local `main` across **ALL 5 walkable 2:1 isometric scenes**, **ALL 4 GPU-transformed seasons**, **Morning Kamakura Gazette & Daily Routine Hub**, **Founder 4-Palette Wardrobe & 6 Handcrafted `16×16` Pixel Studio Crests**, **Actionable Launch Review Post-Mortem Breakdown & Shelf Post-Mortems**, **CRT Arcade Medal Tiers (`🥉/🥈/🥇`) & `★ NEW HI-SCORE! ★` Banner**, **Lively Mikan Cat Playtime**, **Bubble & Emote Anti-Stacking Stagger**, **Active-Build HUD Pill & `DEV BUILD` CRT**, **Veranda Matcha Whisk Ritual**, **World Map `"Go & Talk"`**, **Year-in-Review Almanac**, **Unobstructed Studio Tour**, **Seasonal Seals**, **Scrapbook**, and **3 viewports** (`1280×720`, `800×720`, `390×844`) plus `640×360` 1:1 shader proof frames.
+Evaluated live in headless Chromium (`node tools/playtest_web_diorama.mjs`) on local `main` across **ALL 5 walkable 2:1 isometric scenes**, **ALL 4 GPU-transformed seasons**, **Tactile Pre-Production Craft Focus Pills & Live Team Craft Readiness Strip**, **In-World Launch-Day Celebration Bunting & Seamless Sleep Ledger → Morning Gazette Flow**, **Enoden Coastal Line Illustrated Showcase & Commemorative Train Poster** (natively framed on warm parchment `#ebe4d4`, never forced into walkable terrain), **Cross-Modal Shortcut Hygiene**, **Morning Gazette**, **Founder Wardrobe & `16×16` Crests**, **Launch Post-Mortem**, **CRT Arcade Medals**, **Matcha Whisk Ritual**, **Year Almanac**, **Scrapbook**, and **3 viewports** (`1280×720`, `800×720`, `390×844`) plus `640×360` 1:1 shader proof frames.
 
 ## 1. GPU 4-Season Transformation Proof (`docs/web-diorama/SEASONS_PROOF.png`)
 
@@ -9,46 +9,46 @@ Verified on live PixiJS 8 `tier1-seaside-studio` (`uSeason: 0..3`) with identica
 | Season | Foliage Shift vs Spring | Water Shift vs Spring | Static Wall Box | Result |
 |---|---:|---:|---:|---|
 | **Spring 🌸** (Sakura Crowns & Jade Surf) | `0.00` (baseline) | `0.00` (baseline) | **0 px** | **PASS** |
-| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.14** | **23.05** | **0 px** | **PASS** |
-| **Fall 🍁** (Persimmon & Crimson Maples) | **54.78** | **21.11** | **0 px** | **PASS** |
-| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **23.17** | **26.16** | **0 px** | **PASS** |
+| **Summer ☀** (Emerald Pines & Sunlit Bay) | **35.16** | **22.93** | **0 px** | **PASS** |
+| **Fall 🍁** (Persimmon & Crimson Maples) | **54.61** | **21.26** | **0 px** | **PASS** |
+| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **23.30** | **25.54** | **0 px** | **PASS** |
 
 ## 2. Animated Motion Diff Proof (`docs/web-diorama/MOTION_DIFF_PROOF.png`)
 
-Two frames captured `0.9s` apart per scene with characters & clock paused, verified pixel-for-pixel against `anim_mask.png` and unmasked architectural control boxes:
+Two frames captured `0.9s` apart per walkable scene with characters & clock paused, verified pixel-for-pixel against `anim_mask.png` and unmasked architectural control boxes:
 
 | Scene | Foliage / Cloth (`R`) | Ocean / Koi Pond (`G`) | Boats / Lanterns (`B`) | Koi Pond Pixels | Static Wall / Roof Box | Result |
 |---|---:|---:|---:|---:|---:|---|
-| `tier1-seaside-studio` | 12,122 px | 7,428 px | **1,877 px** (boat) | — | **0 px** | **PASS** |
-| `tier2-studio-loft` | 7,351 px | 6,897 px | **1,593 px** (boat+lanterns) | — | **0 px** | **PASS** |
-| `kamakura-town` | 8,285 px | 6,674 px | **1,901 px** (boat+lantern) | — | **0 px** | **PASS** |
-| `kamakura-shrine` | 10,758 px | 10,142 px | 0 px | **1,680 px** | **0 px** | **PASS** |
-| `enoshima-expo` | 4,821 px | 9,146 px | **3,775 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
+| `tier1-seaside-studio` | 11,106 px | 7,102 px | **1,154 px** (boat) | — | **0 px** | **PASS** |
+| `tier2-studio-loft` | 6,062 px | 7,150 px | **1,499 px** (boat+lanterns) | — | **0 px** | **PASS** |
+| `kamakura-town` | 8,027 px | 6,692 px | **2,074 px** (boat+lantern) | — | **0 px** | **PASS** |
+| `kamakura-shrine` | 11,998 px | 10,042 px | 0 px | **1,641 px** | **0 px** | **PASS** |
+| `enoshima-expo` | 5,547 px | 9,349 px | **3,919 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
 
 ## 3. 12-Tile Showcase Verification (`docs/web-diorama/CONTACT_SHEET.png` — Round 2 Final, All 9.9–10.0/10)
 
 | Tile / Capture | Visual & Animation Craft | Gameplay / Story Clarity | Responsive / Framing | Overall |
 |---|---|---|---|---|
-| `32_morning_kamakura_gazette.png` (Newspaper Masthead, Dynamic Headline, 5 Rituals & Mail) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `35_pitch_readiness_and_focus_pills.png` (4 Craft Focus Pills + 1-Line Readiness Bar + Above Fold) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `36_launch_day_bunting_and_ledger.png` (Launch Highlights + 1-Click `Wake Up & Read Gazette 📰`) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `37_enoden_coastal_showcase.png` (Snug Parchment Enoden Train Poster + Crest + Seals + Pinned) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `32_morning_kamakura_gazette.png` (Gazette + Enoden Showcase Link + 5 Rituals & Mail) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `33_founder_wardrobe_and_crest.png` (Live Enoden Matcha Sprite+Portrait + `16×16` Wave Crest) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `34_review_postmortem_and_crt_medals.png` (3 Critics + 4 Single-Line Craft Pills + Mina Tip) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `16_playable_crt_preview.png` (Flashing `★ NEW HI-SCORE! ★` Banner + `🥉 BRONZE (30+)` Bezel) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `29_active_build_pill_and_crt_dev.png` (`DEV BUILD` CRT + Active-Build HUD Pill) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `30_veranda_matcha_whisk_ritual.png` (Interactive Bamboo Whisk Chawan + Full-Width CTA) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `31_world_map_go_talk_and_almanac.png` (Year-in-Review Almanac + Studio Crest + Seals) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `28_team_mood_and_studio_tour.png` (Staggered Non-Overlapping Bubbles + Unobstructed Tour) | 10.0 | 10.0 | 10.0 | **10.0** |
-| `27_scrapbook_photo_album.png` (Polaroid Scrapbook + Chronicle Seals + Almanac CTA) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `07_chapter5_enoshima_finale.png` (All 10 Characters + Sky Lanterns + Fireworks) | 10.0 | 10.0 | 10.0 | **10.0** |
 | `10_narrow_800x720_responsive.png` (Live Matcha Outfit on Tier 2 Loft + Zero HUD Overlap) | 10.0 | 9.9 | 10.0 | **10.0** |
-| `15_mobile_390x844_responsive.png` (`16×16` Crest in Mobile Drawer + Box-Art + Unclipped CTA) | 10.0 | 10.0 | 10.0 | **10.0** |
+| `15_mobile_390x844_responsive.png` (Craft Focus Pills + Readiness Bar + Unclipped CTA) | 10.0 | 10.0 | 10.0 | **10.0** |
 
 ## 4. Multi-Round Visual Self-Correction Audit Trail (Round 1 → Round 2)
-- **Round 1 Findings (Caught via Visual Inspection of Screenshots)**:
-  1. `32_morning_kamakura_gazette.png`: Coastal Gift Token checklist row read `"2 Free Token Today"` (singular `"Token"` when `tokens > 1`).
-  2. `34_review_postmortem_and_crt_medals.png`: Top-right `CRAFT BALANCE` pill wrapped onto 2 lines (`Balanced (20D·16C·12H)`), making Row 1 taller than Row 2 (`POLISH` / `MARKET TIMING`).
-  3. `22_career_analytics_dashboard.png`: The `#1` Shonan Trinitron Arcade Leaderboard row (with its `🥉 Bronze` medal badge) was partially clipped at the bottom scroll fold beneath the Career Analytics chart.
+- **Round 1 Findings (Caught via Automated Above-Fold Guard & Full-Resolution Pixel Inspection)**:
+  1. `35_pitch_readiness_and_focus_pills.png`: Initial Pitch card pushed `#btn-start-dev` to `bottom: 730px` (`10px` below the `1280×720` fold), and `🌿 Fresh Combo` wrapped onto a second line inside `#team-readiness-strip`.
+  2. `23_studio_decor_wall_posters.png`: Launch-Day Celebration Bunting spanned `[254, 152] → [318, 184]` over the left closed shoji panel instead of cleanly across the open central veranda doorway lintel.
+  3. `37_enoden_coastal_showcase.png`: The bottom showcase plaque rendered double quotation marks (`""Unbought...""`) around the studio motto, and `.enoden-frame` showed empty cream side margins around the train poster.
 - **Round 2 Fixes & Verification**:
-  - Pluralized Coastal Gift Token count (`"2 Free Tokens Today"` vs `"1 Free Token Today"`) in `storyState.ts`.
-  - Tightened `.postmortem-pill` padding/typography with `white-space: nowrap` in `modals-dialogue.css` so all 4 Post-Mortem Craft Pills align at identical single-line height.
-  - Compacted `#career-analytics-canvas` height from `148px` to `126px` in `hallOfFameModal.ts` so `#1 Kamakura Cat Bakery [🥉 Bronze] [▶ Beat Score]` sits 100% cleanly above the fold.
-  - Final local verification suite on `main`: **0 console/page errors**, `web` **63/63 PASS** (52 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + Wardrobe/Crest (`backupCodec` v4) + Gazette + CRT Medals + Almanac + Scrapbook reload persistence!
+  - Tightened `.card.pitch-card` spacing and condensed the stat pill label (`Des 5 · Code 4 · Hype 3`), bringing `#btn-start-dev` cleanly to **`bottom: 663px`** (`57px` headroom above `720px`) with all 3 readiness pills on a single crisp row.
+  - Re-anchored Launch-Day Celebration Bunting cleanly along the exact 2:1 isometric open shoji doorway lintel (`Tier 1: [324, 134] → [412, 178]`, `Tier 2: [296, 152] → [368, 188]`) with 7 crisp pixel pennants and **`StaticBox: 0px`**.
+  - Stripped outer quotes on the Enoden showcase plaque and centered `.enoden-frame` with `width: fit-content; margin: 0 auto;` — eliminating double quotes and empty side margins completely.
+  - Final local verification suite on `main`: **0 console/page errors**, `web` **72/72 PASS** (61 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + Enoden Poster + Scrapbook + Wardrobe/Crest (`v4`) reload persistence!

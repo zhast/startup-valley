@@ -614,6 +614,9 @@
 }
 
 .enoden-frame {
+  width: fit-content;
+  max-width: 100%;
+  margin: 0 auto;
   border-radius: 10px;
   overflow: hidden;
   border: 2px solid #b89f78;
