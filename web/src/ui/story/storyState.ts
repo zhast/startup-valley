@@ -1257,7 +1257,14 @@ export interface DayHighlightChip {
 
 export function getActiveLaunchProduct(history: any[] | null | undefined): any | null {
   if (!Array.isArray(history)) return null;
-  return history.find((p) => p && p.status === "released") ?? null;
+  let best: any | null = null;
+  for (const p of history) {
+    if (!p || p.status !== "released") continue;
+    if (!best || Number(p.releasedDay ?? 0) > Number(best.releasedDay ?? 0)) {
+      best = p;
+    }
+  }
+  return best;
 }
 
 export function buildDayHighlights(input: {

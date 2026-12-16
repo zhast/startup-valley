@@ -57,6 +57,7 @@ export interface DioramaCallbacks {
   onVisitorClick?: (visitorId: string) => void;
   onPortalTravel?: (targetScene: SceneId) => void;
   onFieldNoteClick?: (note: FieldNoteSpec) => void;
+  onLaunchCartridgeClick?: (poster: StudioPosterSpec) => void;
 }
 
 export class DioramaApp {
@@ -125,6 +126,11 @@ export class DioramaApp {
   constructor(callbacks: DioramaCallbacks) {
     this.callbacks = callbacks;
     this.bubbles.onSpawn = (kind) => this.audio.playBubble(kind);
+    this.decor.onLaunchCartridgeClick = (spec) => {
+      if (this.modalPaused || this.currentScene !== "studio") return;
+      this.audio.playUiClick();
+      this.callbacks.onLaunchCartridgeClick?.(spec);
+    };
     this.widgets = new WorldWidgetsController(this.audio, this.bubbles, VIRTUAL_W, {
       onFieldNoteClick: (spec) => this.callbacks.onFieldNoteClick?.(spec),
       onSparkClick: () => this.callbacks.onSparkClick?.(),
@@ -689,10 +695,21 @@ export class DioramaApp {
   }
   getPlacedStudioDecorIds(): StudioDecorId[] { return this.decor.getPlacedIds(); }
   isLaunchDayBuntingVisible(): boolean { return this.currentScene === "studio" && this.decor.isLaunchDayBuntingVisible(); }
-  getLaunchShowcaseState(): { verandaBox: boolean; monitorTopicId: string | null } {
+  getLaunchShowcaseState(): {
+    verandaBox: boolean;
+    monitorTopicId: string | null;
+    launchTitle: string | null;
+    launchProductId: string | null;
+    verandaBoxBounds: { x: number; y: number; w: number; h: number } | null;
+  } {
+    const inStudio = this.currentScene === "studio";
+    const spec = inStudio ? this.decor.getVerandaLaunchSpec() : null;
     return {
-      verandaBox: this.currentScene === "studio" && this.decor.hasVerandaLaunchBox(),
-      monitorTopicId: this.currentScene === "studio" ? this.ambient.getLaunchShowcaseTopic() : null,
+      verandaBox: inStudio && this.decor.hasVerandaLaunchBox(),
+      monitorTopicId: inStudio ? this.ambient.getLaunchShowcaseTopic() : null,
+      launchTitle: spec?.title ?? null,
+      launchProductId: spec?.productId ?? null,
+      verandaBoxBounds: inStudio ? this.decor.getVerandaLaunchBoxBounds() : null,
     };
   }
 

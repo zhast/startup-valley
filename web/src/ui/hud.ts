@@ -1001,6 +1001,7 @@ export class StudioHud {
       openDrawer: (tab) => this.openDrawer(tab),
       openGameShop: () => this.openGameShop(),
       openMatchaRitual: () => this.openMatchaRitual(),
+      openCrtPlaytest: (p) => this.openCrtPlaytest(p),
       travelToScene: (scene) => this.travelToScene(scene),
       refreshChrome: () => this.refreshChrome(),
       refreshMorningMail: () => {
@@ -1236,9 +1237,16 @@ export class StudioHud {
     this.openCharacterDialogue(charId);
   }
 
+  openActiveLaunchCrt(): boolean {
+    const active = getActiveLaunchProduct(this.state?.journey?.tycoon?.history);
+    if (!active) return false;
+    this.openCrtPlaytest(active);
+    return true;
+  }
+
   openCrtPlaytest(product?: any): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
-    const target = product ?? tycoon.history?.[0] ?? tycoon.developing ?? null;
+    const target = product ?? getActiveLaunchProduct(tycoon.history) ?? tycoon.history?.[0] ?? tycoon.developing ?? null;
     this.toggleDrawer(false);
     if (target) {
       const isDevBuild = Boolean(target.isDevBuild || target === tycoon.developing);

@@ -438,6 +438,12 @@ export class RetroCrtModal {
 
     this.overlay.classList.add("open");
     this.overlay.querySelector<HTMLButtonElement>("#btn-crt-action")?.focus({ preventScroll: true });
+    // Re-assert focus on the next frame so canvas pointer/touch settlement cannot blur the CRT primary control
+    window.requestAnimationFrame(() => {
+      if (this.isOpen()) {
+        this.overlay.querySelector<HTMLButtonElement>("#btn-crt-action")?.focus({ preventScroll: true });
+      }
+    });
     this.audio.playUiClick();
     if (this.bgmOn) this.audio.startCrtChiptune(spec.topicId);
 
@@ -467,7 +473,16 @@ export class RetroCrtModal {
     const restore = this.lastFocused;
     this.lastFocused = null;
     if (wasOpen) {
-      if (restore && restore.isConnected) restore.focus({ preventScroll: true });
+      const hiddenInsideClosedUi = Boolean(
+        restore?.closest?.(".studio-drawer:not(.open), .modal-overlay:not(.open), #portrait-dialogue:not(.open)"),
+      );
+      if (restore && restore.isConnected && !hiddenInsideClosedUi && (restore.getClientRects?.().length ?? 0) > 0) {
+        restore.focus({ preventScroll: true });
+      } else if (restore?.closest?.(".studio-drawer")) {
+        document.getElementById("btn-studio")?.focus({ preventScroll: true });
+      } else {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
       this.onPauseChange(false);
       closingSpec?.onClose?.(closingScore);
     }

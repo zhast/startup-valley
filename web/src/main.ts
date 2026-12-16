@@ -115,6 +115,9 @@ async function boot(): Promise<void> {
     onFieldNoteClick: (note) => {
       hud.discoverFieldNote(note.id);
     },
+    onLaunchCartridgeClick: () => {
+      hud.openActiveLaunchCrt();
+    },
   });
 
   hud = new StudioHud(hudMount, app, worker);

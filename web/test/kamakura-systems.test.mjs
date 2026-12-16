@@ -3790,3 +3790,85 @@ test("first launch payoff: formatDayLedgerDevSummary celebrates same-day launch 
   assert.ok(launchY <= 128, `Expected LAUNCHED! bubble bottom (${launchY}) to clear employee pill and desk pin (y=133)`);
   assert.equal(sceneDirector.computeShipLaunchBubbleY(212, []), 158);
 });
+
+test("veranda launch CRT entry: getActiveLaunchProduct picks newest active release & Haru dialogue exposes Matcha + contextual CRT only during Launch Week", () => {
+  const p1 = { id: "p1", name: "Fitness Template Pack", topicId: "fitness", typeId: "template_pack", status: "released", releasedDay: 3, salesDays: 3, review: { score: 7 } };
+  const p2 = { id: "p2", name: "Cooking Template Pack", topicId: "cooking", typeId: "template_pack", status: "released", releasedDay: 5, salesDays: 1, review: { score: 8 } };
+  const pExpired = { ...p1, status: "complete", salesDays: 4 };
+
+  japaneseTheme.saveCustomGameTitle("p1", "Wavebound: Shonan");
+  japaneseTheme.saveCustomGameTitle("p2", "Ramen Express DX");
+
+  assert.equal(storyEngine.getActiveLaunchProduct([]), null);
+  assert.equal(storyEngine.getActiveLaunchProduct([pExpired]), null);
+  assert.equal(storyEngine.getActiveLaunchProduct([p2, p1])?.id, "p2");
+  assert.equal(storyEngine.getActiveLaunchProduct([p1, p2])?.id, "p2", "Must pick newest releasedDay even if array order varies");
+
+  const runHaruDialogue = (history) => {
+    let openedPayload = null;
+    let dialogueClosed = false;
+    let crtOpenedWith = null;
+    let matchaOpened = false;
+    const host = {
+      state: {
+        clock: { day: 5 },
+        employees: [],
+        journey: {
+          company: { cashCents: 38000 },
+          tycoon: { history, calendar: { season: "spring" }, developing: null, townDay: { taken: false, costCents: 2000 } },
+        },
+      },
+      studioName: "Shonan Wave Works",
+      app: {
+        getWeather: () => "sunny",
+        getMood: () => "morning",
+        getDayPhase: () => "work",
+        getScene: () => "studio",
+        spawnHeartAt: () => {},
+        audio: { playCoin: () => {}, playTeaPour: () => {} },
+      },
+      dialogue: {
+        open: (p) => { openedPayload = p; },
+        close: () => { dialogueClosed = true; },
+      },
+      openMatchaRitual: () => { matchaOpened = true; },
+      openCrtPlaytest: (prod) => { crtOpenedWith = prod; },
+      toast: () => {},
+      toggleDrawer: () => {},
+      toastEl: { classList: { remove: () => {} } },
+      hudLayerEl: { classList: { add: () => {}, remove: () => {} } },
+      handleTownDay: async () => {},
+      openDrawer: () => {},
+    };
+    dialogueFlowsMod.openCharacterDialogueFlow(host, "haru");
+    return {
+      actions: openedPayload?.actions ?? [],
+      isClosed: () => dialogueClosed,
+      getCrt: () => crtOpenedWith,
+      isMatcha: () => matchaOpened,
+    };
+  };
+
+  // 1. Single active launch (Day 3/4): Matcha intact + contextual Play CRT for exact title
+  const single = runHaruDialogue([p1]);
+  assert.ok(single.actions.some((a) => a.label.includes("Whisk Studio Matcha")), "Veranda Matcha must stay available");
+  const crtAct1 = single.actions.find((a) => a.label.includes("Play") && a.label.includes("CRT"));
+  assert.ok(crtAct1, "Expected contextual CRT action during Launch Week");
+  assert.match(crtAct1.label, /Wavebound: Shonan/);
+  crtAct1.onClick();
+  assert.equal(single.isClosed(), true);
+  assert.equal(single.getCrt()?.id, "p1");
+
+  // 2. Two simultaneously eligible active releases: matches newest active launch (p2)
+  const dual = runHaruDialogue([p1, p2]);
+  const crtAct2 = dual.actions.find((a) => a.label.includes("Play") && a.label.includes("CRT"));
+  assert.ok(crtAct2);
+  assert.match(crtAct2.label, /Ramen Express DX/);
+  crtAct2.onClick();
+  assert.equal(dual.getCrt()?.id, "p2");
+
+  // 3. No active launch (expired Launch Week): Matcha still offered, zero CRT action
+  const expired = runHaruDialogue([pExpired]);
+  assert.ok(expired.actions.some((a) => a.label.includes("Whisk Studio Matcha")));
+  assert.equal(expired.actions.some((a) => a.label.includes("CRT")), false, "Must omit Play CRT after Launch Week expires");
+});

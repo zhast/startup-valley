@@ -13,6 +13,7 @@ import {
 import {
   computeAvatarDockStatus,
   getActiveChapterProgress,
+  getActiveLaunchProduct,
   getStudioCrest,
   hasMatchaInspiredToday,
   loadStoryState,
@@ -355,7 +356,7 @@ export function renderHudLaunchTicker(
   tycoon: any,
   stateRef: { posts: string[]; idx: number; timer: number | null },
 ): void {
-  const selling = (tycoon?.history ?? []).find((p: any) => p.status === "released");
+  const selling = getActiveLaunchProduct(tycoon?.history);
   if (!selling) {
     tickerEl.classList.remove("visible");
     if (stateRef.timer !== null) {

@@ -48,6 +48,7 @@ export interface DialogueFlowHost {
   openDrawer: (tab: "projects" | "team" | "upgrades" | "story") => void;
   openGameShop: () => void;
   openMatchaRitual?: () => void;
+  openCrtPlaytest?: (product?: any) => void;
   travelToScene: (scene: "studio" | "town" | "shrine" | "expo") => Promise<void>;
   refreshChrome: () => void;
   refreshMorningMail: () => void;
@@ -257,6 +258,18 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
       onClick: () => {
         host.dialogue.close();
         host.openMatchaRitual!();
+      },
+    });
+  }
+  if (charId === "haru" && activeLaunch && host.openCrtPlaytest) {
+    const rawTitle = displayProductName(activeLaunch);
+    const shortTitle = rawTitle.length > 20 ? `${rawTitle.slice(0, 19)}…` : rawTitle;
+    actions.push({
+      label: `🕹 Play "${shortTitle}" on CRT`,
+      variant: "primary",
+      onClick: () => {
+        host.dialogue.close();
+        host.openCrtPlaytest!(activeLaunch);
       },
     });
   }

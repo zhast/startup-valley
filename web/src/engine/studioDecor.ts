@@ -1,4 +1,4 @@
-import { Container, Graphics } from "pixi.js";
+import { Container, Graphics, Rectangle, Text, TextStyle } from "pixi.js";
 import { CARTRIDGE_SHELLS, getCartridgeDesign } from "../ui/boxArt";
 import type { StudioDecorId } from "../ui/storyEngine";
 import type { LightingMood } from "./types";
@@ -45,7 +45,9 @@ export class StudioDecorLayer {
   private posters: StudioPosterSpec[] = [];
   private launchDayActive = false;
   private launchPoster: StudioPosterSpec | null = null;
+  private verandaLaunchBoxBounds: { x: number; y: number; w: number; h: number } | null = null;
   private tier: 1 | 2 = 1;
+  onLaunchCartridgeClick?: (spec: StudioPosterSpec) => void;
 
   constructor() {
     this.wallLayer.sortableChildren = true;
@@ -53,7 +55,7 @@ export class StudioDecorLayer {
     this.propLayer.sortableChildren = true;
     this.propLayer.eventMode = "none";
     this.tabletopLayer.sortableChildren = true;
-    this.tabletopLayer.eventMode = "none";
+    this.tabletopLayer.eventMode = "passive";
   }
 
   clear(): void {
@@ -64,6 +66,7 @@ export class StudioDecorLayer {
     this.items.length = 0;
     this.lanternNodes = [];
     this.mikanGlow = null;
+    this.verandaLaunchBoxBounds = null;
   }
 
   getPlacedIds(): StudioDecorId[] {
@@ -76,6 +79,15 @@ export class StudioDecorLayer {
 
   hasVerandaLaunchBox(): boolean {
     return this.launchDayActive && Boolean(this.launchPoster ?? this.posters[0]);
+  }
+
+  getVerandaLaunchSpec(): StudioPosterSpec | null {
+    if (!this.launchDayActive) return null;
+    return this.launchPoster ?? this.posters[0] ?? null;
+  }
+
+  getVerandaLaunchBoxBounds(): { x: number; y: number; w: number; h: number } | null {
+    return this.verandaLaunchBoxBounds ? { ...this.verandaLaunchBoxBounds } : null;
   }
 
   sync(
@@ -371,6 +383,51 @@ export class StudioDecorLayer {
         bg.rect(bx + 9, by - 1, 2, 2).fill({ color: 0xffe484 });
         bg.rect(bx + 10, by - 2, 1, 1).fill({ color: 0xfffef5 });
         boxNode.addChild(bg);
+
+        // Hover-only tooltip (invisible by default — zero persistent badge or highlight!)
+        const shortLabel = activeSpec.title.length > 20 ? `${activeSpec.title.slice(0, 19)}…` : activeSpec.title;
+        const hoverTip = new Container();
+        hoverTip.eventMode = "none";
+        hoverTip.visible = false;
+        const tipTxt = new Text({
+          text: `▶ Play "${shortLabel}"`,
+          style: new TextStyle({
+            fontFamily: '"Courier New", monospace',
+            fontSize: 7,
+            fontWeight: "bold",
+            fill: 0xfff7e6,
+          }),
+        });
+        tipTxt.resolution = 2;
+        const tw = Math.ceil(tipTxt.width) + 8;
+        const th = 12;
+        const tipBg = new Graphics();
+        tipBg.roundRect(-tw / 2, -th, tw, th, 3).fill({ color: 0x3b2214, alpha: 0.94 }).stroke({ color: 0xffe08a, width: 1 });
+        tipTxt.x = Math.round(-tipTxt.width / 2);
+        tipTxt.y = -th + 2;
+        hoverTip.addChild(tipBg, tipTxt);
+        hoverTip.x = Math.round(bx + 5);
+        hoverTip.y = by - 5;
+        boxNode.addChild(hoverTip);
+
+        // Interactive hit region strictly around the veranda boxed cartridge (4px clear of seaside-deck pin at x=267..281)
+        const hitX = bx - 3;
+        const hitY = by - 3;
+        const hitW = 17;
+        const hitH = 19;
+        this.verandaLaunchBoxBounds = { x: hitX, y: hitY, w: hitW, h: hitH };
+        boxNode.eventMode = "static";
+        boxNode.cursor = "pointer";
+        boxNode.hitArea = new Rectangle(hitX, hitY, hitW, hitH);
+        boxNode.on("pointerover", () => { hoverTip.visible = true; });
+        boxNode.on("pointerout", () => { hoverTip.visible = false; });
+        boxNode.on("pointerdown", (e) => { e.stopPropagation(); });
+        boxNode.on("pointertap", (e) => {
+          e.stopPropagation();
+          hoverTip.visible = false;
+          this.onLaunchCartridgeClick?.(activeSpec);
+        });
+
         this.addTabletopItem(boxNode, 10);
       }
     }

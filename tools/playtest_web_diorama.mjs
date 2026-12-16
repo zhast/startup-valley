@@ -681,6 +681,58 @@ try {
     throw new Error(`Expected live post-ceremony studio celebration (bunting + veranda box + demo monitor + non-overlapping bubbles + Haru cheer), got: ${JSON.stringify(liveCelebrationCheck)}`);
   }
 
+  // Verify Direct Studio-World Entry to Playable CRT (Physical Veranda Cartridge 1-Click + Veranda Station Haru Matcha/CRT)!
+  const verandaCartridgePt = await page.evaluate(() => {
+    const canvas = document.querySelector("#stage-mount canvas");
+    const rect = canvas.getBoundingClientRect();
+    const scale = Math.max(rect.width / 640, rect.height / 360);
+    const offX = (rect.width - 640 * scale) / 2;
+    const offY = (rect.height - 360 * scale) / 2;
+    return {
+      cartX: Math.round(rect.left + offX + 293.5 * scale),
+      cartY: Math.round(rect.top + offY + 238 * scale),
+      pinX: Math.round(rect.left + offX + 274 * scale),
+      pinY: Math.round(rect.top + offY + 228 * scale),
+      expectedTitle: window.__SV_DIORAMA__.app.getLaunchShowcaseState().launchTitle || "",
+    };
+  });
+  await page.mouse.click(verandaCartridgePt.cartX, verandaCartridgePt.cartY);
+  await page.waitForSelector("#crt-demo-modal", { timeout: 5000 });
+  await page.waitForTimeout(120);
+  const directCrtCheck = await page.evaluate(() => ({
+    title: document.querySelector(".crt-title")?.textContent?.trim() || "",
+    activeElId: document.activeElement?.id || "",
+  }));
+  if (directCrtCheck.title !== verandaCartridgePt.expectedTitle || directCrtCheck.activeElId !== "btn-crt-action") {
+    throw new Error(`Direct veranda cartridge CRT check failed: ${JSON.stringify({ verandaCartridgePt, directCrtCheck })}`);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(160);
+  // Click adjacent Veranda Tea Table pin and confirm Matcha stays available alongside contextual Play CRT!
+  await page.mouse.click(verandaCartridgePt.pinX, verandaCartridgePt.pinY);
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+  const haruVerandaCheck = await page.evaluate(() => {
+    const btns = [...document.querySelectorAll("#dialogue-actions button")].map((b) => b.textContent?.trim() || "");
+    return {
+      btns,
+      hasMatcha: btns.some((t) => t.includes("Whisk Studio Matcha")),
+      hasPlayCrt: btns.some((t) => t.includes("Play") && t.includes("CRT")),
+    };
+  });
+  if (!haruVerandaCheck.hasMatcha || !haruVerandaCheck.hasPlayCrt) {
+    throw new Error(`Expected Haru veranda dialogue to expose both Matcha and Play CRT during Launch Week: ${JSON.stringify(haruVerandaCheck)}`);
+  }
+  await page.click('#dialogue-actions button:has-text("CRT")');
+  await page.waitForSelector("#crt-demo-modal", { timeout: 5000 });
+  await page.waitForTimeout(100);
+  const haruCrtTitle = await page.locator(".crt-title").textContent();
+  if ((haruCrtTitle || "").trim() !== verandaCartridgePt.expectedTitle) {
+    throw new Error(`Expected Haru CRT action to open "${verandaCartridgePt.expectedTitle}", got "${haruCrtTitle}"`);
+  }
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(160);
+  console.log("VERANDA_LAUNCH_CRT_ENTRY_PASS:", JSON.stringify({ expectedTitle: verandaCartridgePt.expectedTitle, directCrtCheck, haruVerandaCheck }));
+
   // Verify Calm Post-Launch Breathing Room: NO modal hijack right after Review Ceremony,
   // and #btn-story-journal pulses cleanly with @keyframes gentle-pulse (suppressed under Calm Motion)!
   const postLaunchCheck = await page.evaluate(() => {
