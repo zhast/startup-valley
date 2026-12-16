@@ -228,3 +228,201 @@ export async function renderKamakuraPostcardDataUrl(
 
   return { dataUrl: canvas.toDataURL("image/png"), meta };
 }
+
+// ---------------------------------------------------------------------------
+// Commemorative Enoden Coastal Line Train Poster Compositor (Native Parchment)
+// ---------------------------------------------------------------------------
+export interface EnodenPosterInput {
+  studioName: string;
+  year: number;
+  day: number;
+  season: SeasonId;
+  motto: string;
+  studioCrest?: StudioCrestId;
+  earnedSeasonalSeals?: SeasonId[];
+  topGame?: PostcardMetaInput["topGame"];
+  artworkUrl?: string;
+}
+
+export interface FormattedEnodenPosterMeta {
+  titleLine: string;
+  editionLine: string;
+  caption: string;
+  filename: string;
+}
+
+export function formatEnodenPosterMeta(input: EnodenPosterInput): FormattedEnodenPosterMeta {
+  const studio = (input.studioName || "Kamakura Lantern Works").trim();
+  const yr = Math.max(1, Number(input.year) || 1);
+  const seasonTxt = SEASON_LABEL[input.season] ?? "SPRING";
+  const slug = studio.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "kamakura-studio";
+  const titleLine = `${studio.toUpperCase()} × ENODEN LINE`;
+  const editionLine = `KAMAKURA ↔ ENOSHIMA · ${seasonTxt} · YEAR ${yr} COLLECTOR'S POSTER`;
+  const caption = input.topGame?.title
+    ? `Enoden Train Poster — "${input.topGame.title}" (${studio})`
+    : `Enoden Coastal Line Commemorative Poster (${studio})`;
+  const filename = `${slug}-enoden-poster-y${yr}.png`;
+  return { titleLine, editionLine, caption, filename };
+}
+
+export async function renderEnodenPosterDataUrl(
+  input: EnodenPosterInput,
+): Promise<{ dataUrl: string; meta: FormattedEnodenPosterMeta }> {
+  const meta = formatEnodenPosterMeta(input);
+  const W = 1040;
+  const H = 720;
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d")!;
+
+  // 1. Seamless warm Enoden parchment stock (#ebe4d4 matches artwork edges identically!)
+  ctx.fillStyle = "#2b5e47"; // Iconic Enoden tram green outer trim
+  ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#ebe4d4";
+  ctx.fillRect(8, 8, W - 16, H - 16);
+  ctx.strokeStyle = "#b89f78";
+  ctx.lineWidth = 2;
+  ctx.strokeRect(14, 14, W - 28, H - 28);
+
+  // 2. Vintage railway top masthead banner
+  ctx.fillStyle = "#254f3d";
+  ctx.fillRect(24, 22, W - 48, 56);
+  ctx.strokeStyle = "#d9b977";
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(27, 25, W - 54, 50);
+
+  // Studio Crest on left of railway banner
+  const crestUrl = renderStudioCrestDataUrl(input.studioCrest ?? "lantern");
+  await new Promise<void>((resolve) => {
+    const cImg = new Image();
+    cImg.onload = () => {
+      ctx.imageSmoothingEnabled = false;
+      ctx.fillStyle = "#ebe4d4";
+      ctx.fillRect(36, 30, 40, 40);
+      ctx.drawImage(cImg, 38, 32, 36, 36);
+      resolve();
+    };
+    cImg.onerror = () => resolve();
+    cImg.src = crestUrl;
+  });
+
+  ctx.fillStyle = "#fdf4dc";
+  ctx.font = "bold 21px Georgia, 'Times New Roman', serif";
+  ctx.fillText(meta.titleLine, 88, 49);
+  ctx.fillStyle = "#c9e8d7";
+  ctx.font = "bold 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.fillText(meta.editionLine, 88, 67);
+
+  // Ticket-punch badge on top right
+  ctx.fillStyle = "#f2c66d";
+  ctx.fillRect(W - 180, 34, 144, 32);
+  ctx.fillStyle = "#243a2c";
+  ctx.font = "bold 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+  ctx.textAlign = "center";
+  ctx.fillText(`ENODEN · SERIES Y${Math.max(1, input.year)}`, W - 108, 54);
+  ctx.textAlign = "left";
+
+  // 3. Centerpiece Enoden Station floating-island diorama blended seamlessly on #ebe4d4!
+  const artSrc = input.artworkUrl || "./art/enoden-station-diorama.jpg";
+  await new Promise<void>((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      ctx.imageSmoothingEnabled = true;
+      const drawW = 880;
+      const drawH = 495;
+      const dx = Math.round((W - drawW) / 2);
+      const dy = 86;
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+      resolve();
+    };
+    img.onerror = () => resolve();
+    img.src = artSrc;
+  });
+
+  // 4. Bottom commuter-poster plaque (Studio Motto + Seasonal Seals + Top Game Box-Art)
+  const footY = 590;
+  ctx.strokeStyle = "#c6ae87";
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(32, footY);
+  ctx.lineTo(W - 32, footY);
+  ctx.stroke();
+
+  ctx.fillStyle = "#2c1d13";
+  ctx.font = "bold 18px Georgia, 'Times New Roman', serif";
+  ctx.fillText(input.studioName || "Kamakura Lantern Works", 36, footY + 30);
+
+  ctx.fillStyle = "#5c3d24";
+  ctx.font = "italic 14px Georgia, 'Times New Roman', serif";
+  ctx.fillText(input.motto || "Handmade pixel worlds by the Shonan sea.", 36, footY + 54);
+
+  // Seasonal Postmark Seals row
+  const seals = Array.isArray(input.earnedSeasonalSeals) ? input.earnedSeasonalSeals.slice(0, 4) : [];
+  if (seals.length > 0) {
+    let sx = 36;
+    ctx.font = "bold 10.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+    for (const sid of seals) {
+      const def = SEASONAL_SEALS[sid];
+      if (!def) continue;
+      const lbl = `${def.icon} ${def.postmarkWord}`;
+      const w = Math.max(82, Math.ceil(ctx.measureText(lbl).width) + 18);
+      ctx.fillStyle = "#fff9ec";
+      ctx.fillRect(sx, footY + 68, w, 24);
+      ctx.strokeStyle = def.inkColor;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(sx, footY + 68, w, 24);
+      ctx.fillStyle = def.inkColor;
+      ctx.fillText(lbl, sx + 9, footY + 84);
+      sx += w + 8;
+    }
+  } else {
+    ctx.fillStyle = "#7a5b3b";
+    ctx.font = "bold 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+    ctx.fillText("KAMAKURA ↔ INAMURAGASAKI ↔ ENOSHIMA · COASTAL INDIE EXPRESS", 36, footY + 84);
+  }
+
+  // Top Shipped Game Pixel Box-Art stamp on bottom right
+  if (input.topGame) {
+    const boxUrl = renderBoxArtDataUrl({
+      productId: input.topGame.id,
+      topicId: input.topGame.topicId,
+      typeId: input.topGame.typeId,
+      title: input.topGame.title,
+      score: input.topGame.score,
+      shellId: input.topGame.shellId,
+      stickerId: input.topGame.stickerId,
+    });
+    await new Promise<void>((resolve) => {
+      const bImg = new Image();
+      bImg.onload = () => {
+        ctx.imageSmoothingEnabled = false;
+        const bx = W - 104;
+        const by = footY + 14;
+        ctx.fillStyle = "#fffaf0";
+        ctx.fillRect(bx - 5, by - 5, 74, 90);
+        ctx.strokeStyle = "#4d2d1b";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx - 5, by - 5, 74, 90);
+        ctx.drawImage(bImg, bx, by, 64, 80);
+        ctx.fillStyle = "#3a2212";
+        ctx.font = "bold 11px ui-monospace, SFMono-Regular, Menlo, monospace";
+        ctx.textAlign = "right";
+        ctx.fillText("FEATURED CARTRIDGE", bx - 16, by + 26);
+        ctx.font = "bold 14px Georgia, 'Times New Roman', serif";
+        ctx.fillText(input.topGame!.title.slice(0, 26), bx - 16, by + 46);
+        if (input.topGame!.score) {
+          ctx.fillStyle = "#2b6260";
+          ctx.font = "bold 12px ui-monospace, SFMono-Regular, Menlo, monospace";
+          ctx.fillText(`★ ${input.topGame!.score}/10 CRITIC SEAL`, bx - 16, by + 66);
+        }
+        ctx.textAlign = "left";
+        resolve();
+      };
+      bImg.onerror = () => resolve();
+      bImg.src = boxUrl;
+    });
+  }
+
+  return { dataUrl: canvas.toDataURL("image/png"), meta };
+}

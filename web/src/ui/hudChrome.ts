@@ -12,6 +12,7 @@ import {
   getActiveChapterProgress,
   getStudioCrest,
   loadStoryState,
+  shouldAllowGlobalShortcut,
   type StoryRuntimeContext,
 } from "./storyEngine";
 import { renderStudioCrestDataUrl } from "./studioCrest";
@@ -313,26 +314,43 @@ export function bindHudKeyboardShortcuts(opts: {
   closeTopmost: () => void;
 }): void {
   window.addEventListener("keydown", (e) => {
-    const tag = (e.target as HTMLElement | null)?.tagName;
-    if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
-    if (e.key === " " && !opts.isModalOpen() && !opts.isDialogueOpen() && !opts.isCrtOpen()) {
+    const target = e.target as HTMLElement | null;
+    if (
+      !shouldAllowGlobalShortcut({
+        key: e.key,
+        targetTag: target?.tagName,
+        isContentEditable: Boolean(target?.isContentEditable),
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+        modalOpen: opts.isModalOpen(),
+        dialogueOpen: opts.isDialogueOpen(),
+        crtOpen: opts.isCrtOpen(),
+      })
+    ) {
+      return;
+    }
+    const k = e.key.toLowerCase();
+    if (k === "escape") {
+      opts.closeTopmost();
+      return;
+    }
+    if (e.key === " ") {
       e.preventDefault();
       opts.togglePauseClock();
       return;
     }
-    const k = e.key.toLowerCase();
     if (k === "1") opts.openDrawer("projects");
     else if (k === "2") opts.openDrawer("team");
     else if (k === "3") opts.openDrawer("upgrades");
     else if (k === "4") opts.openDrawer("story");
     else if (k === "z") opts.toggleZoom();
-    else if (k === "m" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openWorldMap();
-    else if (k === "j" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openStoryJournal();
-    else if (k === "g" && !opts.isModalOpen() && !opts.isDialogueOpen() && !opts.isCrtOpen()) opts.openGazette?.();
-    else if (k === "t" && !opts.isModalOpen() && !opts.isDialogueOpen() && !opts.isCrtOpen()) opts.startStudioTour?.();
-    else if (e.key === "?" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openGuide();
-    else if (k === "p" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.togglePhotoMode(!opts.isPhotoMode());
-    else if (k === "escape") opts.closeTopmost();
+    else if (k === "m") opts.openWorldMap();
+    else if (k === "j") opts.openStoryJournal();
+    else if (k === "g") opts.openGazette?.();
+    else if (k === "t") opts.startStudioTour?.();
+    else if (e.key === "?") opts.openGuide();
+    else if (k === "p") opts.togglePhotoMode(!opts.isPhotoMode());
   });
 }
 

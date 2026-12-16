@@ -32,6 +32,7 @@ export function renderWorldMap(
     minuteOfDay?: number;
     isDeveloping?: boolean;
     onGoAndTalk?: (scene: SceneId, charId: string) => void;
+    onOpenEnodenShowcase?: () => void;
   },
 ): void {
   host.beginOpen();
@@ -117,6 +118,17 @@ export function renderWorldMap(
             })
             .join("")}
         </div>
+        ${
+          opts?.onOpenEnodenShowcase
+            ? `<div class="map-enoden-banner">
+                <div class="map-enoden-copy">
+                  <strong>🚃 Enoden Coastal Line — Illustrated Showcase & Train Poster</strong>
+                  <span>Admire the Shonan seaside railway diorama and stamp a collector's train poster for your studio!</span>
+                </div>
+                <button type="button" class="action-btn compact amber" id="btn-map-enoden-showcase">View Showcase →</button>
+              </div>`
+            : ""
+        }
       </div>
     </div>
   `;
@@ -144,6 +156,10 @@ export function renderWorldMap(
       host.close();
       opts.onGoAndTalk(targetScene, charId);
     });
+  });
+  host.overlay.querySelector("#btn-map-enoden-showcase")?.addEventListener("click", () => {
+    host.audio.playUiClick();
+    opts?.onOpenEnodenShowcase?.();
   });
 }
 

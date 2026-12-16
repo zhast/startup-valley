@@ -43,6 +43,7 @@ export function renderStoryJournal(
   activeFestival?: FestivalAtmosphereId,
   onSelectFestival?: (mode: FestivalAtmosphereId) => void,
   onOpenYearAlmanac?: () => void,
+  onOpenEnodenShowcase?: () => void,
 ): void {
   host.beginOpen();
 
@@ -181,9 +182,12 @@ export function renderStoryJournal(
             : ""
         }
 
-        <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+        <div class="section-label" style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
           <span>📷 Kamakura Photo Scrapbook (${scrapbookPhotos.length} / ${MAX_SCRAPBOOK_PHOTOS} Memories)</span>
-          ${onOpenYearAlmanac ? `<button type="button" class="action-btn compact amber" id="btn-open-year-almanac">📅 Year Almanac</button>` : ""}
+          <div style="display:flex;gap:6px;align-items:center">
+            ${onOpenEnodenShowcase ? `<button type="button" class="action-btn compact soft" id="btn-chronicle-enoden">🚃 Enoden Poster</button>` : ""}
+            ${onOpenYearAlmanac ? `<button type="button" class="action-btn compact amber" id="btn-open-year-almanac">📅 Year Almanac</button>` : ""}
+          </div>
         </div>
         ${scrapbookHtml}
 
@@ -269,14 +273,21 @@ export function renderStoryJournal(
       activeFestival,
       onSelectFestival,
       onOpenYearAlmanac,
+      onOpenEnodenShowcase,
     );
 
   const almanacBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-open-year-almanac");
   if (almanacBtn && onOpenYearAlmanac) {
     almanacBtn.addEventListener("click", () => {
       host.audio.playUiClick();
-      host.close();
       onOpenYearAlmanac();
+    });
+  }
+  const enodenBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-chronicle-enoden");
+  if (enodenBtn && onOpenEnodenShowcase) {
+    enodenBtn.addEventListener("click", () => {
+      host.audio.playUiClick();
+      onOpenEnodenShowcase();
     });
   }
 

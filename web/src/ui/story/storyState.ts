@@ -1257,3 +1257,26 @@ export function buildDayHighlights(input: {
   }
   return chips;
 }
+
+// ---------------------------------------------------------------------------
+// Cross-Modal Keyboard Shortcut Hygiene Guard
+// ---------------------------------------------------------------------------
+export function shouldAllowGlobalShortcut(input: {
+  key: string;
+  targetTag?: string | null;
+  isContentEditable?: boolean;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+  modalOpen: boolean;
+  dialogueOpen: boolean;
+  crtOpen: boolean;
+}): boolean {
+  const tag = (input.targetTag || "").toUpperCase();
+  if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA" || input.isContentEditable) return false;
+  if (input.ctrlKey || input.metaKey || input.altKey) return false;
+  const k = input.key.toLowerCase();
+  if (k === "escape") return true;
+  if (input.modalOpen || input.dialogueOpen || input.crtOpen) return false;
+  return true;
+}

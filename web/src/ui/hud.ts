@@ -656,14 +656,69 @@ export class StudioHud {
     });
 
     this.toggleDrawer(false);
-    this.modals.showMorningGazette(data, (action) => {
-      if (action === "matcha") this.openMatchaRitual();
-      else if (action === "gift") this.openGameShop();
-      else if (action === "shrine") {
-        void this.travelToScene("shrine").then(() => this.openShrineModal());
-      } else if (action === "field_notes") this.openWorldMap();
-      else if (action === "seasonal") this.openDrawer("story");
-    });
+    this.modals.showMorningGazette(
+      data,
+      (action) => {
+        if (action === "matcha") this.openMatchaRitual();
+        else if (action === "gift") this.openGameShop();
+        else if (action === "shrine") {
+          void this.travelToScene("shrine").then(() => this.openShrineModal());
+        } else if (action === "field_notes") this.openWorldMap();
+        else if (action === "seasonal") this.openDrawer("story");
+      },
+      () => this.openEnodenShowcase(),
+    );
+  }
+
+  openEnodenShowcase(): void {
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const clock = this.state?.clock ?? { day: 1 };
+    const day = Number(clock.day ?? 1);
+    const year = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(day / 28)));
+    const season = (tycoon?.calendar?.season as SeasonId) || this.app.getSeason() || "spring";
+    const storyState = loadStoryState();
+    const motto = computeStudioMotto(storyState.storyFlags);
+    const history: any[] = tycoon.history ?? [];
+    const top = history.reduce<any | null>((b, p) => (!b || (p.review?.score ?? 0) > (b.review?.score ?? 0) ? p : b), null);
+    this.toggleDrawer(false);
+    this.modals.showEnodenShowcase(
+      {
+        studioName: this.studioName,
+        year,
+        day,
+        season,
+        motto,
+        studioCrest: getStudioCrest(),
+        earnedSeasonalSeals: storyState.earnedSeasonalSeals,
+        topGame: top
+          ? {
+              id: String(top.id || ""),
+              title: displayProductName(top),
+              topicId: String(top.topicId || "gaming"),
+              typeId: String(top.typeId || "course"),
+              score: Number(top.review?.score ?? 0),
+            }
+          : null,
+      },
+      async (posterDataUrl, caption, filename) => {
+        const thumbDataUrl = await compressPostcardThumbnail(posterDataUrl);
+        const { photos } = pinScrapbookPhoto({
+          thumbDataUrl,
+          caption,
+          studioName: this.studioName,
+          season,
+          year,
+          day,
+          locationName: "Enoden Coastal Line",
+          festivalAtmosphere: "none",
+          motto,
+          filename,
+          earnedSeals: storyState.earnedSeasonalSeals,
+        });
+        this.toast(`📌 Pinned Enoden Commemorative Poster to Scrapbook (${photos.length}/${MAX_SCRAPBOOK_PHOTOS})!`);
+        return { ok: true, count: photos.length, max: MAX_SCRAPBOOK_PHOTOS };
+      },
+    );
   }
 
   getStudioName(): string {
@@ -784,6 +839,7 @@ export class StudioHud {
         this.updatePhotoModeBtns(this.app.getSeason(), fest);
       },
       () => this.openYearAlmanac(),
+      () => this.openEnodenShowcase(),
     );
   }
 
@@ -855,6 +911,7 @@ export class StudioHud {
         minuteOfDay,
         isDeveloping: Boolean(tycoon?.developing),
         onGoAndTalk: (scene, charId) => void this.goAndTalkToNpc(scene, charId),
+        onOpenEnodenShowcase: () => this.openEnodenShowcase(),
       },
     );
   }

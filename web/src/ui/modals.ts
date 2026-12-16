@@ -14,7 +14,9 @@ import type {
   YearAlmanacData,
 } from "./storyEngine";
 import { renderMorningGazette } from "./modals/gazetteModal";
+import { renderEnodenShowcaseModal } from "./modals/enodenShowcaseModal";
 import { renderMatchaRitualModal } from "./modals/matchaRitualModal";
+import type { EnodenPosterInput } from "./postcard";
 import {
   renderAwardsCeremony,
   renderDayLedger,
@@ -69,7 +71,9 @@ export class StudioModals {
       audio: this.audio,
       isOpen: () => this.isOpen(),
       beginOpen: () => {
+        const preservedFocus = this.isOpen() ? this.lastFocused : null;
         this.close();
+        if (preservedFocus && preservedFocus.isConnected) this.lastFocused = preservedFocus;
         this.onPauseChange(true);
       },
       present: (label) => this.presentModal(label),
@@ -106,7 +110,7 @@ export class StudioModals {
   }
 
   private presentModal(explicitLabel?: string): void {
-    if (!this.overlay.classList.contains("open") && document.activeElement instanceof HTMLElement && !this.overlay.contains(document.activeElement)) {
+    if (!this.lastFocused && document.activeElement instanceof HTMLElement && !this.overlay.contains(document.activeElement)) {
       this.lastFocused = document.activeElement;
     }
     const card = this.applyDialogAttrs(explicitLabel);
@@ -176,6 +180,7 @@ export class StudioModals {
       minuteOfDay?: number;
       isDeveloping?: boolean;
       onGoAndTalk?: (scene: SceneId, charId: string) => void;
+      onOpenEnodenShowcase?: () => void;
     },
   ): void {
     renderWorldMap(this.host, currentScene, tier, studioName, npcLocations, onTravel, opts);
@@ -222,8 +227,9 @@ export class StudioModals {
     activeFestival?: FestivalAtmosphereId,
     onSelectFestival?: (mode: FestivalAtmosphereId) => void,
     onOpenYearAlmanac?: () => void,
+    onOpenEnodenShowcase?: () => void,
   ): void {
-    renderStoryJournal(this.host, ctx, onReplayChapter, onReplayHeart, activeSeason, onPreviewSeason, onLaunchPierJam, activeFestival, onSelectFestival, onOpenYearAlmanac);
+    renderStoryJournal(this.host, ctx, onReplayChapter, onReplayHeart, activeSeason, onPreviewSeason, onLaunchPierJam, activeFestival, onSelectFestival, onOpenYearAlmanac, onOpenEnodenShowcase);
   }
 
   showPostcardPreview(
@@ -278,7 +284,19 @@ export class StudioModals {
   showMorningGazette(
     data: MorningGazetteData,
     onJumpAction: (action: GazetteActionId) => void,
+    onOpenEnodenShowcase?: () => void,
   ): void {
-    renderMorningGazette(this.host, data, onJumpAction);
+    renderMorningGazette(this.host, data, onJumpAction, onOpenEnodenShowcase);
+  }
+
+  showEnodenShowcase(
+    input: EnodenPosterInput,
+    onPinToScrapbook?: (
+      posterDataUrl: string,
+      caption: string,
+      filename: string,
+    ) => Promise<{ ok: boolean; count: number; max: number }> | { ok: boolean; count: number; max: number },
+  ): void {
+    renderEnodenShowcaseModal(this.host, input, onPinToScrapbook);
   }
 }

@@ -273,7 +273,20 @@ select:focus-visible,
 
 @media (max-width: 768px) {
   .almanac-hero-grid,
-  .almanac-stats-row {
+  .almanac-stats-row,
+  .enoden-actions-row {
     grid-template-columns: 1fr;
+  }
+  .enoden-plaque,
+  .map-enoden-banner {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .craft-focus-row {
+    gap: 4px;
+  }
+  .craft-focus-pill {
+    font-size: 9.5px;
+    padding: 4px 2px;
   }
 }

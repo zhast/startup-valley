@@ -10,8 +10,10 @@ export function renderMorningGazette(
   host: ModalHost,
   data: MorningGazetteData,
   onJumpAction: (action: GazetteActionId) => void,
+  onOpenEnodenShowcase?: () => void,
 ): void {
   host.beginOpen();
+  const mentionsEnoden = /enoden/i.test(`${data.headline} ${data.subhead}`);
 
   const trendsTxt =
     data.trendingTopics.length > 0
@@ -62,6 +64,11 @@ export function renderMorningGazette(
           <div class="gazette-trend-bar">${trendsTxt}</div>
           <div class="gazette-headline" id="gazette-headline">${data.headline}</div>
           <div class="gazette-subhead">${data.subhead}</div>
+          ${
+            mentionsEnoden && onOpenEnodenShowcase
+              ? `<div style="margin-top:6px"><button type="button" class="action-btn compact soft" id="btn-gazette-enoden">🚃 View Enoden Line Showcase & Train Poster →</button></div>`
+              : ""
+          }
         </div>
 
         <div class="section-label">☀️ Today's Cozy Studio Routine (One-Click Hub)</div>
@@ -83,6 +90,10 @@ export function renderMorningGazette(
   };
   host.overlay.querySelector("#btn-gazette-close")!.addEventListener("click", closeFn);
   host.overlay.querySelector("#btn-gazette-done")!.addEventListener("click", closeFn);
+  host.overlay.querySelector("#btn-gazette-enoden")?.addEventListener("click", () => {
+    host.audio.playUiClick();
+    onOpenEnodenShowcase?.();
+  });
 
   host.overlay.querySelectorAll<HTMLButtonElement>(".btn-gazette-jump").forEach((btn) => {
     btn.addEventListener("click", () => {
