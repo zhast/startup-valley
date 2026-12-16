@@ -4596,3 +4596,43 @@ test("buildBoardResearchSummary surfaces trending locked themes first, live RP a
   assert.equal(allDone.badgeTone, "great");
   assert.equal(allDone.guidanceLine, "All themes & genres unlocked!");
 });
+
+test("shouldShrineInputEscapeDismiss allows local Escape on Shrine wish input while respecting IME composition and preserving global INPUT guard", () => {
+  // Plain Escape inside #inp-ema-wish closes Shrine without submitting
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "Escape" }), true);
+  assert.equal(
+    storyEngine.shouldShrineInputEscapeDismiss({
+      key: "Escape",
+      isComposing: false,
+      keyCode: 27,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+    }),
+    true,
+  );
+  // Active IME composition or legacy keyCode 229 MUST NOT dismiss
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "Escape", isComposing: true }), false);
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "Escape", keyCode: 229 }), false);
+  // Modified shortcuts and non-Escape keys (including Enter and [E]) MUST NOT dismiss
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "Escape", ctrlKey: true }), false);
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "Escape", metaKey: true }), false);
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "Escape", altKey: true }), false);
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "Enter" }), false);
+  assert.equal(storyEngine.shouldShrineInputEscapeDismiss({ key: "e" }), false);
+  // Global shortcut guard remains UNCHANGED for ordinary non-Shrine <input> controls
+  assert.equal(
+    storyEngine.shouldAllowGlobalShortcut({
+      key: "Escape",
+      targetTag: "INPUT",
+      isContentEditable: false,
+      ctrlKey: false,
+      metaKey: false,
+      altKey: false,
+      modalOpen: false,
+      dialogueOpen: false,
+      crtOpen: false,
+    }),
+    false,
+  );
+});

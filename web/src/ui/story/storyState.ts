@@ -1688,6 +1688,26 @@ export function shouldAllowGlobalShortcut(input: {
   return true;
 }
 
+/**
+ * Local Escape guard for the optional Shrine ema wish input (`#inp-ema-wish`).
+ * Allows predictable Escape dismissal without altering global non-Shrine inputs,
+ * while strictly ignoring active IME composition (`isComposing`, `keyCode === 229`,
+ * or tracked `compositionstart`/`compositionend`) and modified shortcuts.
+ */
+export function shouldShrineInputEscapeDismiss(input: {
+  key: string;
+  isComposing?: boolean;
+  keyCode?: number;
+  ctrlKey?: boolean;
+  metaKey?: boolean;
+  altKey?: boolean;
+}): boolean {
+  if (input.key !== "Escape") return false;
+  if (input.isComposing || input.keyCode === 229) return false;
+  if (input.ctrlKey || input.metaKey || input.altKey) return false;
+  return true;
+}
+
 export type EscapeDismissTarget = "crt" | "modal" | "dialogue" | "tools" | "tour" | "photo" | "drawer" | "none";
 
 /**

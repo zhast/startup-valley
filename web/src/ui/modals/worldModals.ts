@@ -19,6 +19,7 @@ import {
   pullDailyDevCapsule,
   REGIONAL_GIFTS,
   setNiboshiTreatsOwned,
+  shouldShrineInputEscapeDismiss,
   syncDailyGiftToken,
 } from "../storyEngine";
 import { escAttr, fmtMoney, type ModalHost } from "./modalShell";
@@ -384,7 +385,7 @@ export function renderShrineModal(
         </div>
         <div class="btn-grid-2">
           <button class="action-btn amber" id="btn-ring-bell">🔔 Toss 5¥ & Ring Cedar Bell</button>
-          <button class="action-btn soft" id="btn-shrine-done">Bow & Return</button>
+          <button class="action-btn soft" id="btn-shrine-done" data-initial-focus>Bow & Return</button>
         </div>
       </div>
     </div>
@@ -392,19 +393,54 @@ export function renderShrineModal(
 
   host.present();
   host.audio.playUiClick();
+  const doneBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-shrine-done")!;
+  const wishInp = host.overlay.querySelector<HTMLInputElement>("#inp-ema-wish")!;
+  // If opened via canvas pointerdown, mouseup may blur focus to document.body; restore
+  // focus onto Bow & Return on the next frame unless the player already focused a control.
+  const focusRaf = window.requestAnimationFrame(() => {
+    if (host.isOpen() && doneBtn.isConnected && (!document.activeElement || document.activeElement === document.body)) {
+      doneBtn.focus({ preventScroll: true });
+    }
+  });
+  host.registerCleanup(() => window.cancelAnimationFrame(focusRaf));
+
+  let isComposingWish = false;
+  wishInp.addEventListener("compositionstart", () => {
+    isComposingWish = true;
+  });
+  wishInp.addEventListener("compositionend", () => {
+    isComposingWish = false;
+  });
+  wishInp.addEventListener("keydown", (e) => {
+    if (
+      shouldShrineInputEscapeDismiss({
+        key: e.key,
+        isComposing: e.isComposing || isComposingWish,
+        keyCode: e.keyCode,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        altKey: e.altKey,
+      })
+    ) {
+      e.preventDefault();
+      e.stopPropagation();
+      host.audio.playUiClick();
+      host.close();
+    }
+  });
+
   host.overlay.querySelector("#btn-shrine-close")!.addEventListener("click", () => {
     host.audio.playUiClick();
     host.close();
   });
-  host.overlay.querySelector("#btn-shrine-done")!.addEventListener("click", () => {
+  doneBtn.addEventListener("click", () => {
     host.audio.playUiClick();
     host.close();
   });
   host.overlay.querySelector("#btn-ring-bell")!.addEventListener("click", () => onRingBell());
   host.overlay.querySelector("#btn-save-ema")!.addEventListener("click", () => {
-    const inp = host.overlay.querySelector<HTMLInputElement>("#inp-ema-wish")!;
-    const saved = saveEmaWish(inp.value);
-    inp.value = saved;
+    const saved = saveEmaWish(wishInp.value);
+    wishInp.value = saved;
     host.audio.playCoin();
     onSaveWish(saved);
   });

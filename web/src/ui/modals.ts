@@ -191,6 +191,7 @@ export class StudioModals {
     const card = this.applyDialogAttrs(explicitLabel);
     this.overlay.classList.add("open");
     const focusTarget =
+      card?.querySelector<HTMLElement>("[data-initial-focus]:not([disabled])") ??
       card?.querySelector<HTMLElement>("input:not([disabled]), button:not([disabled]):not(.drawer-close), select:not([disabled])") ??
       card;
     focusTarget?.focus({ preventScroll: true });

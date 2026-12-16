@@ -2707,11 +2707,28 @@ try {
   const day29DuringShrine = await page.evaluate((prevLen) => ({
     awardsOpen: Boolean(document.getElementById("awards-ceremony-modal")),
     addedCount: window.__SV_DIORAMA__.hud.getPostWakeExecutions().length - prevLen,
+    initialFocusId: document.activeElement?.id || "",
+    savedWishBefore: window.localStorage.getItem("sv_kamakura_ema_wish_v1") || "",
   }), execsBeforeDay29);
   if (day29DuringShrine.awardsOpen || day29DuringShrine.addedCount !== 0) {
     throw new Error(`Day-29 Year-End Awards fired prematurely while Shrine was open: ${JSON.stringify(day29DuringShrine)}`);
   }
-  await page.click("#btn-shrine-done");
+  if (day29DuringShrine.initialFocusId !== "btn-shrine-done") {
+    throw new Error(`Expected #shrine-modal initial focus on #btn-shrine-done (not #inp-ema-wish): ${JSON.stringify(day29DuringShrine)}`);
+  }
+  // Verify IME composing Escape inside #inp-ema-wish does NOT dismiss, then real Escape dismisses
+  // without submitting the unsent draft and triggers chained Day-29 Year-End Awards EXACTLY ONCE!
+  await page.focus("#inp-ema-wish");
+  await page.fill("#inp-ema-wish", "Unsent Day 29 draft");
+  await page.evaluate(() => {
+    const inp = document.getElementById("inp-ema-wish");
+    inp?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, isComposing: true }));
+  });
+  await page.waitForTimeout(120);
+  if (!(await page.locator("#shrine-modal").count())) {
+    throw new Error("IME composing Escape inside #inp-ema-wish unexpectedly closed #shrine-modal");
+  }
+  await page.keyboard.press("Escape");
   await page.waitForSelector("#awards-ceremony-modal", { timeout: 8000 });
   await page.waitForTimeout(1100);
   const day29AwardsCheck = await page.evaluate((prevLen) => {
@@ -2720,10 +2737,17 @@ try {
       awardsOpen: Boolean(document.getElementById("awards-ceremony-modal")),
       addedCount: execs.length - prevLen,
       latest: execs[execs.length - 1] || null,
+      savedWishAfterEsc: window.localStorage.getItem("sv_kamakura_ema_wish_v1") || "",
     };
   }, execsBeforeDay29);
-  if (!day29AwardsCheck.awardsOpen || day29AwardsCheck.addedCount !== 1 || day29AwardsCheck.latest?.day !== 29 || day29AwardsCheck.latest?.outcome !== "awards") {
-    throw new Error(`Real Day-29 Year-End Awards via Gazette -> Shrine failed: ${JSON.stringify(day29AwardsCheck)}`);
+  if (
+    !day29AwardsCheck.awardsOpen ||
+    day29AwardsCheck.addedCount !== 1 ||
+    day29AwardsCheck.latest?.day !== 29 ||
+    day29AwardsCheck.latest?.outcome !== "awards" ||
+    day29AwardsCheck.savedWishAfterEsc !== day29DuringShrine.savedWishBefore
+  ) {
+    throw new Error(`Real Day-29 Year-End Awards via Gazette -> Shrine Escape failed: ${JSON.stringify(day29AwardsCheck)}`);
   }
   await page.click("#btn-awards-done");
   await page.waitForTimeout(200);
@@ -2935,6 +2959,10 @@ try {
     !day2ShrineWhisper.includes(expectedWhisperFragment)
   ) {
     throw new Error(`Day-2 Shrine Whisper regression FAILED! Expected "${expectedWhisperFragment}", got "${day2ShrineWhisper}"`);
+  }
+  const day2ShrineFocusId = await page.evaluate(() => document.activeElement?.id || "");
+  if (day2ShrineFocusId !== "btn-shrine-done") {
+    throw new Error(`Day-2 Shrine initial focus expected #btn-shrine-done, got "${day2ShrineFocusId}"`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "41_day2_gazette_to_shrine_whisper.png") });
   await page.click("#btn-shrine-done");
