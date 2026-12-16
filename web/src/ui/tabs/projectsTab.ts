@@ -1063,6 +1063,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     for (const prod of shipped.slice(0, 8)) {
       const pCard = document.createElement("div");
       pCard.className = "card";
+      pCard.dataset.productId = String(prod.id ?? "");
+      pCard.tabIndex = -1;
       const origName = displayProductName(prod);
       const baseScore = Number(prod.review?.score ?? 0);
       const patched = Boolean(prod.patch?.applied);

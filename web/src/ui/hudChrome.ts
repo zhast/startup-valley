@@ -94,7 +94,7 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
       <div class="scene-fade" id="scene-fade"></div>
       <div class="hud-bottom-left" id="avatar-dock"></div>
       <div class="active-build-pill" id="active-build-pill" title="Click to open Projects"></div>
-      <div class="launch-ticker" id="launch-ticker" title="Click to inspect active launch sales"></div>
+      <div class="launch-ticker" id="launch-ticker" role="button" tabindex="-1" title="Click to inspect active launch sales"></div>
       <div class="photo-mode-bar" id="photo-mode-bar">
         <button class="photo-mode-pill" id="btn-photo-lighting">☀ Sunny</button>
         <button class="photo-mode-pill" id="btn-photo-season">🌸 Spring</button>
@@ -359,6 +359,9 @@ export function renderHudLaunchTicker(
   const selling = getActiveLaunchProduct(tycoon?.history);
   if (!selling) {
     tickerEl.classList.remove("visible");
+    tickerEl.tabIndex = -1;
+    tickerEl.removeAttribute("data-product-id");
+    tickerEl.removeAttribute("aria-label");
     if (stateRef.timer !== null) {
       window.clearInterval(stateRef.timer);
       stateRef.timer = null;
@@ -368,6 +371,7 @@ export function renderHudLaunchTicker(
   const day = Math.max(1, Number(selling.salesDays ?? 1));
   const total = Math.max(1, Number(selling.salesDaysTotal ?? 4));
   const score = Number(selling.review?.score ?? 7);
+  const title = displayProductName(selling);
   const curve = score >= 8 ? [12, 22, 18, 14] : score >= 6 ? [10, 18, 14, 9] : [8, 13, 9, 6];
   const bars = curve
     .slice(0, total)
@@ -378,10 +382,14 @@ export function renderHudLaunchTicker(
     .join("");
   stateRef.posts = buildKamakuraFanPosts(selling);
   const quote = stateRef.posts[stateRef.idx % stateRef.posts.length];
+  tickerEl.dataset.productId = String(selling.id ?? "");
+  tickerEl.tabIndex = 0;
+  tickerEl.setAttribute("aria-label", `Inspect ${title} launch sales (${fmtMoney(selling.salesCents ?? 0)}, Day ${day}/${total})`);
+  tickerEl.title = `Inspect "${title}" on Released Games Shelf`;
   tickerEl.innerHTML = `
     <div class="ticker-bars">${bars}</div>
     <div class="ticker-info">
-      <div class="ticker-title">📈 ${displayProductName(selling)} · ★ ${score}/10</div>
+      <div class="ticker-title">📈 ${title} · ★ ${score}/10</div>
       <div class="ticker-meta">Sales Day ${day}/${total} · ${fmtMoney(selling.salesCents ?? 0)} · +${selling.fans ?? 0}★</div>
       <div class="ticker-fan-quote" id="ticker-fan-quote">${quote}</div>
     </div>

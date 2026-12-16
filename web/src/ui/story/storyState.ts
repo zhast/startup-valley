@@ -1267,6 +1267,26 @@ export function getActiveLaunchProduct(history: any[] | null | undefined): any |
   return best;
 }
 
+/**
+ * Resolves the exact authoritative `product.id` that `#launch-ticker` represents.
+ * Never invents a release: if the ticker named an explicit product id that is no
+ * longer actively selling (`status === "released"`), returns `null` so callers
+ * cleanly fall back to the top of the Projects drawer.
+ */
+export function resolveLaunchTickerTargetId(
+  tickerProductId: string | null | undefined,
+  history: any[] | null | undefined,
+): string | null {
+  if (!Array.isArray(history) || history.length === 0) return null;
+  const trimmed = typeof tickerProductId === "string" ? tickerProductId.trim() : "";
+  if (trimmed) {
+    const matched = history.find((p) => p && p.status === "released" && String(p.id ?? "") === trimmed);
+    return matched ? String(matched.id) : null;
+  }
+  const active = getActiveLaunchProduct(history);
+  return active && active.id != null && String(active.id).trim() ? String(active.id) : null;
+}
+
 export function buildDayHighlights(input: {
   day: number;
   matchaDone: boolean;

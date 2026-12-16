@@ -70,6 +70,7 @@ import {
   markSparkCardResolved,
   recordFieldNoteDiscovery,
   resolveEscapeDismissTarget,
+  resolveLaunchTickerTargetId,
   SEASONAL_SEALS,
   setFounderOutfit,
   setPendingSparkProductId,
@@ -123,6 +124,8 @@ export class StudioHud {
   private state: any = null;
   private drawerOpen = false;
   private activeTab: DrawerTab = "projects";
+  private drawerReturnFocusEl: HTMLElement | null = null;
+  private shelfHighlightTimer: number | null = null;
   private toastTimer: number | null = null;
   private lastClockSyncMinute = 480;
   private playtestedIds = new Set<string>();
@@ -338,13 +341,20 @@ export class StudioHud {
     });
     this.tickerEl.addEventListener("click", () => {
       this.app.audio.playUiClick();
-      this.openDrawer("projects");
+      this.openActiveLaunchInDrawer(this.tickerEl);
+    });
+    this.tickerEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        this.app.audio.playUiClick();
+        this.openActiveLaunchInDrawer(this.tickerEl);
+      }
     });
     this.root.querySelector("#btn-studio")!.addEventListener("click", () => {
       this.toggleToolsPopover(false);
       this.toggleDrawer(!this.drawerOpen);
     });
-    this.root.querySelector("#btn-drawer-close")!.addEventListener("click", () => this.toggleDrawer(false));
+    this.root.querySelector("#btn-drawer-close")!.addEventListener("click", () => this.toggleDrawer(false, true));
     this.endDayBtn.addEventListener("click", () => {
       this.toggleToolsPopover(false);
       this.app.audio.playUiClick();
@@ -426,7 +436,7 @@ export class StudioHud {
         else if (target === "tools") this.toggleToolsPopover(false, true);
         else if (target === "tour") this.stopStudioTour();
         else if (target === "photo") this.togglePhotoMode(false);
-        else if (target === "drawer") this.toggleDrawer(false);
+        else if (target === "drawer") this.toggleDrawer(false, true);
       },
     });
   }
@@ -513,6 +523,7 @@ export class StudioHud {
   }
 
   openDrawer(tab: DrawerTab): void {
+    this.drawerReturnFocusEl = null;
     this.toggleToolsPopover(false);
     this.activeTab = tab;
     this.dialogue.close();
@@ -520,7 +531,38 @@ export class StudioHud {
     this.drawerBodyEl.scrollTop = 0;
   }
 
-  toggleDrawer(open: boolean): void {
+  openActiveLaunchInDrawer(restoreFocusEl?: HTMLElement | null): boolean {
+    const targetId = resolveLaunchTickerTargetId(
+      this.tickerEl.dataset.productId,
+      this.state?.journey?.tycoon?.history,
+    );
+    this.openDrawer("projects");
+    this.drawerReturnFocusEl = restoreFocusEl ?? this.tickerEl;
+    if (!targetId) return false;
+    const cards = Array.from(this.drawerBodyEl.querySelectorAll<HTMLElement>(".card[data-product-id]"));
+    const targetCard = cards.find((el) => el.dataset.productId === targetId) ?? null;
+    if (!targetCard) return false;
+
+    const bodyRect = this.drawerBodyEl.getBoundingClientRect();
+    const cardRect = targetCard.getBoundingClientRect();
+    const maxScroll = Math.max(0, this.drawerBodyEl.scrollHeight - this.drawerBodyEl.clientHeight);
+    const desiredTop = Math.max(0, Math.min(maxScroll, this.drawerBodyEl.scrollTop + (cardRect.top - bodyRect.top) - 12));
+    const reduced = this.app.isCalmMotion() || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+    this.drawerBodyEl.scrollTo({ top: desiredTop, behavior: reduced ? "auto" : "smooth" });
+
+    for (const c of cards) c.classList.remove("shelf-card-highlight");
+    targetCard.classList.add("shelf-card-highlight");
+    if (this.shelfHighlightTimer !== null) window.clearTimeout(this.shelfHighlightTimer);
+    this.shelfHighlightTimer = window.setTimeout(() => {
+      targetCard.classList.remove("shelf-card-highlight");
+      this.shelfHighlightTimer = null;
+    }, 2600);
+
+    targetCard.focus({ preventScroll: true });
+    return true;
+  }
+
+  toggleDrawer(open: boolean, restoreFocus = false): void {
     if (open) this.toggleToolsPopover(false);
     if (this.drawerOpen !== open) this.app.audio.playDrawer(open);
     this.drawerOpen = open;
@@ -532,6 +574,17 @@ export class StudioHud {
     if (open) {
       this.renderDrawer();
       this.drawerBodyEl.scrollTop = 0;
+    } else {
+      const returnEl = this.drawerReturnFocusEl;
+      this.drawerReturnFocusEl = null;
+      if (restoreFocus && returnEl) {
+        const usable =
+          returnEl.isConnected &&
+          returnEl.tabIndex >= 0 &&
+          (returnEl !== this.tickerEl || this.tickerEl.classList.contains("visible"));
+        if (usable) returnEl.focus({ preventScroll: true });
+        else this.root.querySelector<HTMLElement>("#btn-studio")?.focus({ preventScroll: true });
+      }
     }
   }
 
@@ -1616,6 +1669,11 @@ export class StudioHud {
       this.crt.close();
       this.dialogue.close();
       this.modals.close();
+      this.drawerReturnFocusEl = null;
+      if (this.shelfHighlightTimer !== null) {
+        window.clearTimeout(this.shelfHighlightTimer);
+        this.shelfHighlightTimer = null;
+      }
       this.toggleDrawer(false);
       if (this.tickerState.timer !== null) {
         window.clearInterval(this.tickerState.timer);

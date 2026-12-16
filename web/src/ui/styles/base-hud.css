@@ -511,6 +511,7 @@ html, body {
   display: none;
   align-items: center;
   gap: 10px;
+  max-width: min(390px, calc(100vw - 32px));
   padding: 8px 12px;
   background: rgba(250, 243, 228, 0.94);
   backdrop-filter: blur(6px);
@@ -521,6 +522,12 @@ html, body {
   cursor: pointer;
   z-index: 24;
   transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.launch-ticker:focus-visible {
+  outline: 2.5px solid #c98636;
+  outline-offset: 2px;
+  border-color: #2f6460;
 }
 
 .launch-ticker.visible {
@@ -565,12 +572,17 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 1px;
+  min-width: 0;
 }
 
 .ticker-title {
   font-size: 12px;
   font-weight: 800;
   color: #2c1d13;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
 }
 
 .ticker-meta {

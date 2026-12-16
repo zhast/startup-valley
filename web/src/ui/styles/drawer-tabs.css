@@ -98,6 +98,29 @@
   display: flex;
   flex-direction: column;
   gap: 7px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.card.shelf-card-highlight,
+.card[data-product-id]:focus {
+  border-color: #c98636;
+  box-shadow: 0 0 0 2px rgba(201, 134, 54, 0.34);
+  outline: none;
+}
+
+.card[data-product-id]:focus-visible {
+  outline: 2px solid #2f6460;
+  outline-offset: 1px;
+}
+
+html.calm-motion .card {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .card {
+    transition: none;
+  }
 }
 
 .card-title {

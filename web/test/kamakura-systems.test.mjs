@@ -3872,3 +3872,24 @@ test("veranda launch CRT entry: getActiveLaunchProduct picks newest active relea
   assert.ok(expired.actions.some((a) => a.label.includes("Whisk Studio Matcha")));
   assert.equal(expired.actions.some((a) => a.label.includes("CRT")), false, "Must omit Play CRT after Launch Week expires");
 });
+
+test("launch ticker navigation: resolveLaunchTickerTargetId matches active release and falls back deterministically without inventing a release", () => {
+  const p1 = { id: "p1", name: "Fitness Template Pack", topicId: "fitness", typeId: "template_pack", status: "released", releasedDay: 3, salesDays: 3 };
+  const p2 = { id: "p2", name: "Cooking Template Pack", topicId: "cooking", typeId: "template_pack", status: "released", releasedDay: 5, salesDays: 1 };
+  const p1Expired = { ...p1, status: "complete", salesDays: 4 };
+
+  // Single active launch
+  assert.equal(storyEngine.resolveLaunchTickerTargetId("p1", [p1]), "p1");
+  // Two simultaneous active releases: explicit ticker id wins when still actively selling
+  assert.equal(storyEngine.resolveLaunchTickerTargetId("p2", [p2, p1]), "p2");
+  assert.equal(storyEngine.resolveLaunchTickerTargetId("p2", [p1, p2]), "p2");
+  // Unset ticker id falls back deterministically to newest active release
+  assert.equal(storyEngine.resolveLaunchTickerTargetId(null, [p1, p2]), "p2");
+  // Stale/expired ticker id NEVER invents or jumps to a different release
+  assert.equal(storyEngine.resolveLaunchTickerTargetId("p1", [p2, p1Expired]), null);
+  assert.equal(storyEngine.resolveLaunchTickerTargetId("ghost", [p2]), null);
+  // No active release / empty history -> null deterministic fallback
+  assert.equal(storyEngine.resolveLaunchTickerTargetId("p1", [p1Expired]), null);
+  assert.equal(storyEngine.resolveLaunchTickerTargetId(null, [p1Expired]), null);
+  assert.equal(storyEngine.resolveLaunchTickerTargetId(null, []), null);
+});

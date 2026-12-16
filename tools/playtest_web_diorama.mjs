@@ -733,6 +733,63 @@ try {
   await page.waitForTimeout(160);
   console.log("VERANDA_LAUNCH_CRT_ENTRY_PASS:", JSON.stringify({ expectedTitle: verandaCartridgePt.expectedTitle, directCrtCheck, haruVerandaCheck }));
 
+  // Verify Launch Sales Ticker contextual navigation: keyboard focus + Enter lands directly on the exact visible
+  // selling release card in Released Games Shelf, and Escape returns focus cleanly to #launch-ticker!
+  const tickerNavCheck = await page.evaluate(() => {
+    const el = document.getElementById("launch-ticker");
+    el?.focus();
+    return {
+      visible: el?.classList.contains("visible") ?? false,
+      role: el?.getAttribute("role"),
+      tabIndex: el?.tabIndex ?? -1,
+      productId: el?.dataset?.productId ?? null,
+      focused: document.activeElement?.id === "launch-ticker",
+    };
+  });
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(360);
+  const tickerLanding = await page.evaluate((pid) => {
+    const body = document.getElementById("drawer-body");
+    const br = body?.getBoundingClientRect();
+    const card = [...document.querySelectorAll("#drawer-body .card[data-product-id]")].find((c) => c.dataset.productId === pid);
+    const cr = card?.getBoundingClientRect();
+    const crtBtn = card ? [...card.querySelectorAll("button")].find((b) => (b.textContent || "").includes("Play on CRT")) : null;
+    const crtRect = crtBtn?.getBoundingClientRect();
+    return {
+      drawerOpen: document.querySelector(".studio-drawer")?.classList.contains("open") ?? false,
+      scrollTop: Math.round(body?.scrollTop ?? 0),
+      cardFound: Boolean(card),
+      cardVisible: Boolean(br && cr && cr.top >= br.top - 4 && cr.bottom <= br.bottom + 4),
+      crtBtnVisible: Boolean(br && crtRect && crtRect.top >= br.top - 4 && crtRect.bottom <= br.bottom + 4),
+      highlighted: Boolean(card?.classList.contains("shelf-card-highlight")),
+      focusedOnCard: Boolean(card && document.activeElement === card),
+    };
+  }, tickerNavCheck.productId);
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(180);
+  const tickerEscFocus = await page.evaluate(() => ({
+    drawerOpen: document.querySelector(".studio-drawer")?.classList.contains("open") ?? false,
+    activeElId: document.activeElement?.id || "",
+  }));
+  if (
+    !tickerNavCheck.visible ||
+    tickerNavCheck.role !== "button" ||
+    tickerNavCheck.tabIndex !== 0 ||
+    !tickerNavCheck.productId ||
+    !tickerNavCheck.focused ||
+    !tickerLanding.drawerOpen ||
+    !tickerLanding.cardFound ||
+    !tickerLanding.cardVisible ||
+    !tickerLanding.crtBtnVisible ||
+    !tickerLanding.highlighted ||
+    !tickerLanding.focusedOnCard ||
+    tickerEscFocus.drawerOpen ||
+    tickerEscFocus.activeElId !== "launch-ticker"
+  ) {
+    throw new Error(`Launch ticker contextual navigation check failed: ${JSON.stringify({ tickerNavCheck, tickerLanding, tickerEscFocus })}`);
+  }
+  console.log("LAUNCH_TICKER_CONTEXTUAL_SCROLL_PASS:", JSON.stringify({ tickerNavCheck, tickerLanding, tickerEscFocus }));
+
   // Verify Calm Post-Launch Breathing Room: NO modal hijack right after Review Ceremony,
   // and #btn-story-journal pulses cleanly with @keyframes gentle-pulse (suppressed under Calm Motion)!
   const postLaunchCheck = await page.evaluate(() => {
