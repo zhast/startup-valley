@@ -106,7 +106,14 @@ export class CharacterActor {
         this.hoverTag.visible = false;
         this.sprite.tint = 0xffffff;
       });
+      let downX = 0;
+      let downY = 0;
       this.root.on("pointerdown", (ev) => {
+        downX = ev.clientX;
+        downY = ev.clientY;
+      });
+      this.root.on("pointertap", (ev) => {
+        if (Math.hypot(ev.clientX - downX, ev.clientY - downY) > 10) return;
         ev.stopPropagation();
         onClick();
       });

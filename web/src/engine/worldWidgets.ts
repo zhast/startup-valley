@@ -189,6 +189,7 @@ export class WorldWidgetsController {
   private activeSparkNode: Container | null = null;
   private activePortal: WalkOffPortal | null = null;
   private portalPromptNode: Container | null = null;
+  private portalPromptWidth = 0;
   private portalHoldSec = 0;
   private portalCooldownSec = 0;
   private sparkTimer = 0;
@@ -305,11 +306,28 @@ export class WorldWidgetsController {
       this.portalPromptNode = null;
     }
     this.activePortal = null;
+    this.portalPromptWidth = 0;
     this.portalHoldSec = 0;
   }
 
+  private positionPortalPrompt(portal: WalkOffPortal, viewBounds?: [number, number]): void {
+    if (!this.portalPromptNode || this.portalPromptWidth <= 0) return;
+    const w = this.portalPromptWidth;
+    const boundMin = viewBounds ? Math.max(8, viewBounds[0] + 6) : 8;
+    const boundMax = viewBounds ? Math.min(this.virtualWidth - 8, viewBounds[1] - 6) : this.virtualWidth - 8;
+    const half = w / 2;
+    this.portalPromptNode.x = Math.round(
+      boundMax - boundMin >= w
+        ? Math.max(boundMin + half, Math.min(boundMax - half, portal.promptX))
+        : (boundMin + boundMax) / 2,
+    );
+  }
+
   private showPortal(portal: WalkOffPortal, viewBounds?: [number, number]): void {
-    if (this.activePortal?.id === portal.id && this.portalPromptNode) return;
+    if (this.activePortal?.id === portal.id && this.portalPromptNode) {
+      this.positionPortalPrompt(portal, viewBounds);
+      return;
+    }
     this.clearPortal();
     this.activePortal = portal;
     const node = buildPortalPromptNode(
@@ -320,8 +338,10 @@ export class WorldWidgetsController {
       },
       viewBounds,
     );
+    this.portalPromptWidth = Math.max(40, Math.round(node.width));
     this.layer.addChild(node);
     this.portalPromptNode = node;
+    this.positionPortalPrompt(portal, viewBounds);
   }
 
   private triggerPortal(target: SceneId): void {

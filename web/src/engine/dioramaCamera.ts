@@ -1,5 +1,5 @@
 import type { Container } from "pixi.js";
-import { computeCoverProjection } from "./sceneDirector";
+import { computeClampedCameraTarget, computeCoverProjection } from "./sceneDirector";
 
 /**
  * Smooth pixel-snapped isometric camera + mouse/touch drag pan controller
@@ -14,6 +14,7 @@ export class DioramaCamera {
   zoomCurrent = 1.0;
   private tourTarget: { x: number; y: number; zoom: number } | null = null;
 
+  private canvas: HTMLCanvasElement | null = null;
   private draggingPan = false;
   private dragStartX = 0;
   private dragStartY = 0;
@@ -28,6 +29,7 @@ export class DioramaCamera {
   }
 
   attachPointerPan(canvas: HTMLCanvasElement, isPaused: () => boolean): void {
+    this.canvas = canvas;
     canvas.addEventListener("pointerdown", (e) => {
       if (isPaused()) return;
       this.draggingPan = true;
@@ -44,16 +46,31 @@ export class DioramaCamera {
       if (this.dragMoved) {
         const rect = canvas.getBoundingClientRect();
         const proj = computeCoverProjection(rect, this.virtualW, this.virtualH);
-        const invScale = 1 / Math.max(0.01, proj.scale * Math.max(1, this.zoomCurrent));
-        this.panOffsetX = Math.max(-240, Math.min(240, this.panOffsetX - dx * invScale));
-        this.panOffsetY = Math.max(-140, Math.min(140, this.panOffsetY - dy * invScale));
+        const zoom = Math.max(1, this.zoomCurrent);
+        const invScale = 1 / Math.max(0.01, proj.scale * zoom);
+        const clamped = computeClampedCameraTarget({
+          rect,
+          virtualW: this.virtualW,
+          virtualH: this.virtualH,
+          zoom,
+          targetX: this.camX,
+          targetY: this.camY,
+          panOffsetX: 0,
+          panOffsetY: 0,
+        });
+        const limitX = zoom <= 1.01 ? clamped.maxPanX : Math.max(240, clamped.maxPanX);
+        const limitY = zoom <= 1.01 ? clamped.maxPanY : Math.max(140, clamped.maxPanY);
+        this.panOffsetX = Math.max(-limitX, Math.min(limitX, this.panOffsetX - dx * invScale));
+        this.panOffsetY = Math.max(-limitY, Math.min(limitY, this.panOffsetY - dy * invScale));
         this.dragStartX = e.clientX;
         this.dragStartY = e.clientY;
       }
     });
-    window.addEventListener("pointerup", () => {
+    const endDrag = () => {
       this.draggingPan = false;
-    });
+    };
+    window.addEventListener("pointerup", endDrag);
+    window.addEventListener("pointercancel", endDrag);
   }
 
   resetPan(): void {
@@ -99,22 +116,42 @@ export class DioramaCamera {
   }
 
   snapTo(root: Container, x: number, y: number): void {
-    const halfW = this.virtualW / 2 / this.zoomCurrent;
-    const halfH = this.virtualH / 2 / this.zoomCurrent;
-    this.camX = Math.max(halfW, Math.min(this.virtualW - halfW, x));
-    this.camY = Math.max(halfH, Math.min(this.virtualH - halfH, y - 16));
+    const rect = this.canvas?.getBoundingClientRect() ?? null;
+    const { tx, ty } = computeClampedCameraTarget({
+      rect,
+      virtualW: this.virtualW,
+      virtualH: this.virtualH,
+      zoom: this.zoomCurrent,
+      targetX: x,
+      targetY: y,
+      panOffsetX: this.panOffsetX,
+      panOffsetY: this.panOffsetY,
+      tourTarget: this.tourTarget,
+    });
+    this.camX = tx;
+    this.camY = ty;
     this.apply(root);
   }
 
   update(root: Container, targetXIn: number, targetYIn: number, dt: number): void {
     this.zoomCurrent += (this.zoomTarget - this.zoomCurrent) * Math.min(1, dt * 8);
-    const halfW = this.virtualW / 2 / this.zoomCurrent;
-    const halfH = this.virtualH / 2 / this.zoomCurrent;
-    const desiredX = this.tourTarget ? this.tourTarget.x : targetXIn + this.panOffsetX;
-    const desiredY = this.tourTarget ? this.tourTarget.y : targetYIn - 16 + this.panOffsetY;
-    const tx = Math.max(halfW, Math.min(this.virtualW - halfW, desiredX));
-    const ty = Math.max(halfH, Math.min(this.virtualH - halfH, desiredY));
-    const speed = this.tourTarget ? 5.2 : 7;
+    const rect = this.canvas?.getBoundingClientRect() ?? null;
+    const { tx, ty, maxPanX, maxPanY } = computeClampedCameraTarget({
+      rect,
+      virtualW: this.virtualW,
+      virtualH: this.virtualH,
+      zoom: this.zoomCurrent,
+      targetX: targetXIn,
+      targetY: targetYIn,
+      panOffsetX: this.panOffsetX,
+      panOffsetY: this.panOffsetY,
+      tourTarget: this.tourTarget,
+    });
+    if (this.zoomCurrent <= 1.01) {
+      this.panOffsetX = Math.max(-maxPanX, Math.min(maxPanX, this.panOffsetX));
+      this.panOffsetY = Math.max(-maxPanY, Math.min(maxPanY, this.panOffsetY));
+    }
+    const speed = this.tourTarget ? 5.2 : this.draggingPan ? 16 : 7;
     this.camX += (tx - this.camX) * Math.min(1, dt * speed);
     this.camY += (ty - this.camY) * Math.min(1, dt * speed);
     this.apply(root);

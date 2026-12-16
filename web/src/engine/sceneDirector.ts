@@ -767,3 +767,58 @@ export function coverStageToClientPoint(
     y: rect.top + p.offsetY + stageY * p.scale,
   };
 }
+
+export interface CameraClampInput {
+  rect?: CoverRect | null;
+  virtualW: number;
+  virtualH: number;
+  zoom: number;
+  targetX: number;
+  targetY: number;
+  panOffsetX: number;
+  panOffsetY: number;
+  tourTarget?: { x: number; y: number } | null;
+}
+
+export interface CameraClampResult {
+  tx: number;
+  ty: number;
+  maxPanX: number;
+  maxPanY: number;
+}
+
+/**
+ * Computes cover-aware clamped camera target bounds so narrow/cropped touch viewports
+ * can drag-pan cleanly across the full virtual diorama without showing out-of-bounds void,
+ * while preserving exact default centered framing at `panOffset = 0` and zero change on 16:9 desktop.
+ */
+export function computeClampedCameraTarget(input: CameraClampInput): CameraClampResult {
+  const zoom = Math.max(1, input.zoom || 1);
+  const proj =
+    input.rect && input.rect.width > 0 && input.rect.height > 0
+      ? computeCoverProjection(input.rect, input.virtualW, input.virtualH)
+      : null;
+  const visStageW = proj ? proj.visibleStageMaxX - proj.visibleStageMinX : input.virtualW;
+  const visStageH = proj ? proj.visibleStageMaxY - proj.visibleStageMinY : input.virtualH;
+  const visHalfW = Math.min(input.virtualW / 2, visStageW / 2 / zoom);
+  const visHalfH = Math.min(input.virtualH / 2, visStageH / 2 / zoom);
+  const maxPanX = Math.max(0, input.virtualW / 2 - visHalfW);
+  const maxPanY = Math.max(0, input.virtualH / 2 - visHalfH);
+
+  let desiredX: number;
+  let desiredY: number;
+  if (input.tourTarget) {
+    desiredX = input.tourTarget.x;
+    desiredY = input.tourTarget.y;
+  } else if (zoom <= 1.01) {
+    desiredX = input.virtualW / 2 + input.panOffsetX;
+    desiredY = input.virtualH / 2 + input.panOffsetY;
+  } else {
+    desiredX = input.targetX + input.panOffsetX;
+    desiredY = input.targetY - 16 + input.panOffsetY;
+  }
+
+  const tx = Math.max(visHalfW, Math.min(input.virtualW - visHalfW, desiredX));
+  const ty = Math.max(visHalfH, Math.min(input.virtualH - visHalfH, desiredY));
+  return { tx, ty, maxPanX, maxPanY };
+}

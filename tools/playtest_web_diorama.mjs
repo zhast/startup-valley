@@ -3425,6 +3425,45 @@ try {
     throw new Error(`Mobile 390x844 active-build-pill overlapped avatar-dock: ${JSON.stringify(mobileOverlapCheck)}`);
   }
 
+  // Verify 390x844 touch drag-pan moves the cropped portrait camera smoothly across the diorama
+  // without causing accidental scene transitions or opening drawers!
+  const mobileTouchPanCheck = await touchPage.evaluate(async () => {
+    const { app } = window.__SV_DIORAMA__;
+    const canvas = document.querySelector("#stage-mount canvas");
+    const beforeX = Math.round(app.cameraRoot?.x ?? 0);
+    const mk = (type, x, y) =>
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        pointerId: 7,
+        pointerType: "touch",
+        isPrimary: true,
+        clientX: x,
+        clientY: y,
+        buttons: type === "pointerup" ? 0 : 1,
+      });
+    canvas.dispatchEvent(mk("pointerdown", 320, 420));
+    for (let i = 1; i <= 8; i++) {
+      window.dispatchEvent(mk("pointermove", 320 - i * 32, 420));
+      await new Promise((r) => setTimeout(r, 18));
+    }
+    window.dispatchEvent(mk("pointerup", 64, 420));
+    await new Promise((r) => setTimeout(r, 260));
+    return {
+      beforeX,
+      afterX: Math.round(app.cameraRoot?.x ?? 0),
+      scene: app.getScene(),
+      drawerOpen: Boolean(document.getElementById("studio-drawer")?.classList.contains("open")),
+    };
+  });
+  if (
+    mobileTouchPanCheck.afterX >= mobileTouchPanCheck.beforeX - 40 ||
+    mobileTouchPanCheck.scene !== "studio" ||
+    mobileTouchPanCheck.drawerOpen
+  ) {
+    throw new Error(`Mobile 390x844 touch drag-pan failed: ${JSON.stringify(mobileTouchPanCheck)}`);
+  }
+
   // Desktop 1280x720 + contrasting 1440x540 ultrawide resize + walk-up [E] + Day-2 Matcha beacon pill click!
   await page.evaluate(async () => {
     await window.__SV_DIORAMA__.hud.resetStudio();

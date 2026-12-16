@@ -318,9 +318,9 @@ export class DioramaApp {
       this.ambient.getSeason(),
     );
 
-    loaded.baseSprite.on("pointerdown", (ev) => {
+    loaded.baseSprite.on("pointertap", (ev) => {
       if (!this.loaded || !this.founder || this.modalPaused || this.camera.dragMoved) return;
-      this.camera.resetPan();
+      if (this.camera.zoomCurrent > 1.05) this.camera.resetPan();
       const worldPt = this.cameraRoot.toLocal(ev.global);
       const path = findWalkPath([this.founder.x, this.founder.y], [worldPt.x, worldPt.y], this.loaded.manifest.walkablePolygons);
       this.founder.setPath(path);

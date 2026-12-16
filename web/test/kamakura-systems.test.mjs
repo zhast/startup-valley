@@ -4642,3 +4642,89 @@ test("shouldShrineInputEscapeDismiss allows local Escape on Shrine wish input wh
     false,
   );
 });
+
+test("sceneDirector: computeClampedCameraTarget enables cover-cropped portrait drag-pan without out-of-bounds void or desktop shift", () => {
+  // 16:9 desktop (1280x720) at zoom 1.0: zero pan allowed, stays exact center (320, 180)
+  const desk = sceneDirector.computeClampedCameraTarget({
+    rect: { left: 0, top: 0, width: 1280, height: 720 },
+    virtualW: 640,
+    virtualH: 360,
+    zoom: 1,
+    targetX: 480,
+    targetY: 220,
+    panOffsetX: 180,
+    panOffsetY: -60,
+  });
+  assert.equal(desk.maxPanX, 0);
+  assert.equal(desk.maxPanY, 0);
+  assert.equal(desk.tx, 320);
+  assert.equal(desk.ty, 180);
+
+  // 390x844 portrait phone at zoom 1.0: centered when unpanned, full 0..640 pan range with zero void!
+  const mobCenter = sceneDirector.computeClampedCameraTarget({
+    rect: { left: 0, top: 0, width: 390, height: 844 },
+    virtualW: 640,
+    virtualH: 360,
+    zoom: 1,
+    targetX: 406,
+    targetY: 212,
+    panOffsetX: 0,
+    panOffsetY: 0,
+  });
+  assert.equal(mobCenter.tx, 320);
+  assert.equal(mobCenter.ty, 180);
+  assert.ok(mobCenter.maxPanX > 230 && mobCenter.maxPanX < 240, `expected ~236.8 maxPanX, got ${mobCenter.maxPanX}`);
+
+  const mobPanRight = sceneDirector.computeClampedCameraTarget({
+    rect: { left: 0, top: 0, width: 390, height: 844 },
+    virtualW: 640,
+    virtualH: 360,
+    zoom: 1,
+    targetX: 406,
+    targetY: 212,
+    panOffsetX: 500,
+    panOffsetY: 0,
+  });
+  assert.ok(Math.abs(mobPanRight.tx - (320 + mobCenter.maxPanX)) < 0.01);
+  // Visible right edge = tx + visHalfW = 640 (zero black bars!)
+  assert.ok(Math.abs(mobPanRight.tx + (320 - mobCenter.maxPanX) - 640) < 0.01);
+
+  const mobPanLeft = sceneDirector.computeClampedCameraTarget({
+    rect: { left: 0, top: 0, width: 390, height: 844 },
+    virtualW: 640,
+    virtualH: 360,
+    zoom: 1,
+    targetX: 406,
+    targetY: 212,
+    panOffsetX: -500,
+    panOffsetY: 0,
+  });
+  assert.ok(Math.abs(mobPanLeft.tx - (320 - mobCenter.maxPanX)) < 0.01);
+
+  // 360x640 narrow portrait phone at zoom 1.0: maxPanX ~ 218.75
+  const mob360 = sceneDirector.computeClampedCameraTarget({
+    rect: { left: 0, top: 0, width: 360, height: 640 },
+    virtualW: 640,
+    virtualH: 360,
+    zoom: 1,
+    targetX: 388,
+    targetY: 236,
+    panOffsetX: 250,
+    panOffsetY: 0,
+  });
+  assert.ok(mob360.maxPanX > 215 && mob360.maxPanX < 222);
+  assert.ok(Math.abs(mob360.tx - (320 + mob360.maxPanX)) < 0.01);
+
+  // Zoomed-in desktop (1.5x) follows targetX cleanly within bounds
+  const zoomed = sceneDirector.computeClampedCameraTarget({
+    rect: { left: 0, top: 0, width: 1280, height: 720 },
+    virtualW: 640,
+    virtualH: 360,
+    zoom: 1.5,
+    targetX: 520,
+    targetY: 240,
+    panOffsetX: 0,
+    panOffsetY: 0,
+  });
+  assert.ok(zoomed.tx > 400 && zoomed.tx <= 640 - 320 / 1.5 + 0.01);
+});
