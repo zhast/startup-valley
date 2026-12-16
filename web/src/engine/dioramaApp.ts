@@ -9,6 +9,7 @@ import { computeWindGust } from "./livingWorldFilter";
 import {
   clientToCoverStagePoint,
   computeCoverProjection,
+  computeShipLaunchBubbleY,
   computeWorkBubbleKind,
   coverStageToClientPoint,
   dioramaSlugFor,
@@ -967,11 +968,15 @@ export class DioramaApp {
     this.audio.playCoin();
     const [viewMinX, viewMaxX] = this.getVisibleWorldXBounds();
     const clampBubbleX = (x: number) => Math.max(viewMinX + 46, Math.min(viewMaxX - 46, x));
+    const empBubbleYs: number[] = [];
     for (const emp of this.employees.values()) {
-      this.bubbles.spawn(clampBubbleX(emp.x), emp.y - 38, "ship", opts?.isFirstLaunch ? "We shipped! ♥" : "Shipped! ★", true);
+      const empY = emp.y - 38;
+      empBubbleYs.push(empY);
+      this.bubbles.spawn(clampBubbleX(emp.x), empY, "ship", opts?.isFirstLaunch ? "We shipped! ♥" : "Shipped! ★", true);
     }
     if (this.founder) {
-      this.bubbles.spawn(clampBubbleX(this.founder.x), this.founder.y - 54, "hype", "LAUNCHED!", true);
+      const launchY = computeShipLaunchBubbleY(this.founder.y, empBubbleYs);
+      this.bubbles.spawn(clampBubbleX(this.founder.x), launchY, "hype", "LAUNCHED!", true);
     }
     const shortTitle = opts?.title ? (opts.title.length > 24 ? `${opts.title.slice(0, 23)}…` : opts.title) : null;
     const cheerLine = shortTitle

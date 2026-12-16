@@ -3784,4 +3784,9 @@ test("first launch payoff: formatDayLedgerDevSummary celebrates same-day launch 
   assert.match(pm1.minaTip, /Clear that 1 remaining bug before shipping/);
   const pm2 = japaneseTheme.computeLaunchPostMortem({ ...shipped, bugs: 2 }, { trendTopicIds: ["fitness"], rivalTopicId: null });
   assert.match(pm2.minaTip, /Clear those 2 remaining bugs before shipping/);
+
+  // Desktop overlap regression: seated employee (y=198 -> bubbleY=160) vs standing founder (y=212 -> base 158)
+  const launchY = sceneDirector.computeShipLaunchBubbleY(212, [160]);
+  assert.ok(launchY <= 128, `Expected LAUNCHED! bubble bottom (${launchY}) to clear employee pill and desk pin (y=133)`);
+  assert.equal(sceneDirector.computeShipLaunchBubbleY(212, []), 158);
 });

@@ -517,6 +517,22 @@ export function computeStaggeredBubblePos(
   };
 }
 
+/**
+ * Computes the spawn Y for the Founder's "LAUNCHED!" celebration bubble so it
+ * always sits cleanly above all employee "We shipped! ♥" bubbles and clears
+ * the studio desk station pin (pill height 11px + clearance = 32px) on both
+ * desktop and mobile.
+ */
+export function computeShipLaunchBubbleY(
+  founderY: number,
+  employeeBubbleYs: readonly number[],
+): number {
+  const baseY = founderY - 54;
+  if (employeeBubbleYs.length === 0) return Math.max(24, baseY);
+  const minEmpY = Math.min(...employeeBubbleYs);
+  return Math.max(24, Math.min(baseY, minEmpY - 32));
+}
+
 // ---------------------------------------------------------------------------
 // Diegetic World Next-Action Beacon & Walk-Up Station Proximity (Stardew-feel)
 // ---------------------------------------------------------------------------

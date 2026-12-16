@@ -640,12 +640,31 @@ try {
   await page.waitForTimeout(280);
   const liveCelebrationCheck = await page.evaluate(() => {
     const app = window.__SV_DIORAMA__.app;
-    const bubbles = app?.bubbles?.layer?.children?.length ?? 0;
+    const bubbleNodes = app?.bubbles?.layer?.children ?? [];
+    const bubbles = bubbleNodes.length;
+    const bubbleRects = bubbleNodes.map((node) => {
+      const b = node.getBounds();
+      const txtChild = node.children?.find((c) => typeof c.text === "string");
+      return { text: txtChild?.text ?? "", x: b.x, y: b.y, right: b.x + b.width, bottom: b.y + b.height };
+    });
+    const launchedRect = bubbleRects.find((r) => r.text === "LAUNCHED!");
+    const shippedRect = bubbleRects.find((r) => r.text.includes("shipped") || r.text.includes("Shipped"));
+    const celebrationBubbleOverlap = Boolean(
+      launchedRect &&
+      shippedRect &&
+      launchedRect.x < shippedRect.right &&
+      launchedRect.right > shippedRect.x &&
+      launchedRect.y < shippedRect.bottom &&
+      launchedRect.bottom > shippedRect.y,
+    );
     const haru = app?.npcs?.get?.("haru");
     return {
       bunting: app.isLaunchDayBuntingVisible(),
       launchShowcase: app.getLaunchShowcaseState(),
       bubbles,
+      launchedRect,
+      shippedRect,
+      celebrationBubbleOverlap,
       haruBarkVisible: Boolean(haru?.barkBox?.visible),
     };
   });
@@ -654,9 +673,12 @@ try {
     !liveCelebrationCheck.launchShowcase?.verandaBox ||
     !liveCelebrationCheck.launchShowcase?.monitorTopicId ||
     liveCelebrationCheck.bubbles <= 0 ||
+    !liveCelebrationCheck.launchedRect ||
+    !liveCelebrationCheck.shippedRect ||
+    liveCelebrationCheck.celebrationBubbleOverlap ||
     !liveCelebrationCheck.haruBarkVisible
   ) {
-    throw new Error(`Expected live post-ceremony studio celebration (bunting + veranda box + demo monitor + bubbles + Haru cheer), got: ${JSON.stringify(liveCelebrationCheck)}`);
+    throw new Error(`Expected live post-ceremony studio celebration (bunting + veranda box + demo monitor + non-overlapping bubbles + Haru cheer), got: ${JSON.stringify(liveCelebrationCheck)}`);
   }
 
   // Verify Calm Post-Launch Breathing Room: NO modal hijack right after Review Ceremony,
