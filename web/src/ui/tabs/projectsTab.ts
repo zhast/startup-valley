@@ -390,7 +390,10 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     tacticsDetails.open = guidance.tacticsOpen;
     const tactSummary = document.createElement("summary");
     tactSummary.id = "build-tactics-summary";
-    tactSummary.textContent = guidance.tacticsSummaryLabel;
+    tactSummary.innerHTML =
+      armedTactics.length > 0
+        ? `<span>🧰 Producer Tactics</span><span class="pitch-advanced-meta">${armedTactics.join(" · ")}</span>`
+        : `<span>🧰 Producer Tactics</span><span class="pitch-advanced-meta">Optional</span>`;
     tacticsDetails.appendChild(tactSummary);
     tacticsDetails.addEventListener("toggle", () => {
       ctx.setBuildTacticsOpen(tacticsDetails.open);
@@ -514,6 +517,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       focusLabel: selFocusObj?.label || "Balanced",
       sizeLabel: selSizeObj?.label || "Standard",
       priceLabel: selPriceObj?.label || "Standard",
+      pricePercent: Number(pitch.selectedPrice ?? 100),
     });
     pitch.selectedEngine = pitchDisclosure.recommendedEngineId;
 
@@ -623,7 +627,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       </div>
       <details class="pitch-advanced" id="pitch-advanced-details" ${pitchDisclosure.advancedOpen ? "open" : ""}>
         <summary id="pitch-advanced-summary">
-          <span>🎛 Fine-Tune Strategy &amp; Box Art</span>
+          <span style="white-space:nowrap">🎛 Strategy &amp; Box</span>
           <span class="pitch-advanced-meta">${pitchDisclosure.summaryLine}</span>
         </summary>
         <div class="pitch-advanced-body">
@@ -750,6 +754,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
             focusLabel: fObj?.label || "Balanced",
             sizeLabel: sObj?.label || "Standard",
             priceLabel: pObj?.label || "Standard",
+            pricePercent: Number(pitch.selectedPrice ?? 100),
           });
           meta.textContent = nextDisc.summaryLine;
         }

@@ -2334,3 +2334,213 @@ test("japaneseTheme: legacy & malformed calendars (empty favoredTopics + populat
   assert.equal(badOmikuji.hint.includes("[object Object]"), false);
   assert.match(badOmikuji.hint, /Watch the Board for seasonal festivals/);
 });
+
+// ============================================================================
+// 20. Calm Stardew-Loop Simplification: Pitch, Build Guidance, Deferral & v1-v5
+// ============================================================================
+test("pitchDisclosure: collapses strategy/box-art drawer by default & auto-equips owned Kuma2D engine", () => {
+  const firstGame = storyEngine.computePitchDisclosureDefaults({
+    shippedCount: 0,
+    engineOwned: false,
+    engineId: "kuma2d",
+    userToggledAdvanced: null,
+    userEngineChoice: null,
+    focusLabel: "Balanced",
+    sizeLabel: "Catalog",
+    priceLabel: "Catalog",
+    pricePercent: 100,
+  });
+  assert.equal(firstGame.advancedOpen, false);
+  assert.equal(firstGame.recommendedEngineId, "");
+  assert.equal(firstGame.summaryLine, "Balanced · Standard · Hand-Rolled");
+
+  const returningWithEngine = storyEngine.computePitchDisclosureDefaults({
+    shippedCount: 2,
+    engineOwned: true,
+    engineId: "kuma2d",
+    userToggledAdvanced: null,
+    userEngineChoice: null,
+    focusLabel: "Design",
+    sizeLabel: "Mini (-1d)",
+    priceLabel: "+20% Deluxe",
+  });
+  assert.equal(returningWithEngine.advancedOpen, false);
+  assert.equal(returningWithEngine.recommendedEngineId, "kuma2d");
+  assert.equal(returningWithEngine.summaryLine, "Design · Mini (-1d) · Kuma2D · +20% Deluxe");
+
+  // Respects explicit opt-out back to Hand-Rolled and explicit toggle open
+  const optedOut = storyEngine.computePitchDisclosureDefaults({
+    shippedCount: 2,
+    engineOwned: true,
+    engineId: "kuma2d",
+    userToggledAdvanced: true,
+    userEngineChoice: "",
+    focusLabel: "Balanced",
+    sizeLabel: "Standard",
+    priceLabel: "Standard",
+  });
+  assert.equal(optedOut.advancedOpen, true);
+  assert.equal(optedOut.recommendedEngineId, "");
+  assert.equal(optedOut.summaryLine, "Balanced · Standard · Hand-Rolled");
+});
+
+test("buildGuidance: chooses contextual primary action, honest bug warning & surfaces armed tactics on summary", () => {
+  const readyWithBugs = storyEngine.computeBuildCardGuidance({
+    ready: true,
+    devDays: 3,
+    devDaysRequired: 3,
+    bugsCount: 2,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    armedTactics: ["Side-Quest ✓"],
+    pivotOpen: false,
+    userToggledTactics: null,
+  });
+  assert.equal(readyWithBugs.primaryAction, "ship");
+  assert.equal(readyWithBugs.recommendationTone, "amber");
+  assert.match(readyWithBugs.recommendationBanner || "", /2 bugs left/i);
+  assert.match(readyWithBugs.tacticsSummaryLabel, /Side-Quest ✓/);
+  assert.equal(readyWithBugs.tacticsOpen, false);
+
+  const day2PendingSpark = storyEngine.computeBuildCardGuidance({
+    ready: false,
+    devDays: 1,
+    devDaysRequired: 3,
+    bugsCount: 0,
+    bugsFixing: false,
+    hasPendingSpark: true,
+    armedTactics: [],
+    pivotOpen: false,
+  });
+  assert.equal(day2PendingSpark.primaryAction, "work_end_day");
+  assert.equal(day2PendingSpark.recommendationTone, "great");
+  assert.match(day2PendingSpark.recommendationBanner || "", /creative direction spark/i);
+
+  const pivotActive = storyEngine.computeBuildCardGuidance({
+    ready: false,
+    devDays: 2,
+    devDaysRequired: 3,
+    bugsCount: 0,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    armedTactics: ["Day Held ✓"],
+    pivotOpen: true,
+  });
+  assert.equal(pivotActive.tacticsOpen, true);
+  assert.match(pivotActive.tacticsSummaryLabel, /Day Held ✓/);
+});
+
+test("postWake: Days 1-3 Game #1 defers Mid-Build Spark into lossless invitation without auto-interrupting", () => {
+  assert.equal(storyEngine.shouldDeferEarlyMidBuildSpark({ day: 2, shippedCount: 0 }), true);
+  assert.equal(storyEngine.shouldDeferEarlyMidBuildSpark({ day: 3, shippedCount: 0 }), true);
+  assert.equal(storyEngine.shouldDeferEarlyMidBuildSpark({ day: 4, shippedCount: 0 }), false);
+  assert.equal(storyEngine.shouldDeferEarlyMidBuildSpark({ day: 2, shippedCount: 1 }), false);
+
+  const events = [];
+  const timers = [];
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 2,
+    studioName: "Kamakura Calm Studio",
+    tycoon: { calendar: { year: 1 }, history: [], developing: { id: "p1", devDays: 1, ready: false } },
+    cashDelta: 0,
+    liveLaunchTitle: null,
+    schedule: (fn) => timers.push(fn),
+    getStoryState: () => ({ annualAwardYearsSeen: [] }),
+    host: {
+      state: { journey: { tycoon: { history: [], developing: { id: "p1", devDays: 1, ready: false } } } },
+      app: { burstDailySalesCelebration: () => events.push("sales") },
+      modals: { scheduleAfterAllClosed: (fn) => fn() },
+      isAnyModalOpen: () => false,
+      isDialogueOpen: () => false,
+      checkCareerMilestones: () => 0,
+      openAwardsCeremony: () => false,
+      maybeTriggerStoryChapter: () => false,
+      openMidBuildSparkCard: () => {
+        events.push("spark_forced_modal");
+        return true;
+      },
+      offerDeferredMidBuildSpark: (pid) => {
+        events.push(`spark_deferred:${pid}`);
+        return true;
+      },
+      openMorningGazette: () => events.push("gazette"),
+      onPostWakeExecuted: (info) => events.push(`done:${info.outcome}`),
+      toast: () => {},
+    },
+  });
+
+  wake.wakeNormal();
+  while (timers.length) timers.shift()();
+  assert.deepEqual(events, ["spark_deferred:p1", "done:spark_deferred"]);
+});
+
+test("backupCodec: full v1, v2, v3, v4 & v5 backup migration preserves studio data & global user prefs", () => {
+  const versions = [
+    {
+      schema: "kamakura-studio-backup-v1",
+      exportedAt: "2026-01-01T00:00:00Z",
+      studioName: "V1 Pier Workshop",
+      studioSummary: { day: 3, cashCents: 18000, fans: 4, shippedGames: 1, officeLevel: 1 },
+      localMeta: {
+        storyState: { seenChapters: [1], decisions: [], storyFlags: {} },
+        hearts: { haru: 2 },
+      },
+    },
+    {
+      schema: "kamakura-studio-backup-v2",
+      exportedAt: "2026-02-01T00:00:00Z",
+      studioName: "V2 Lantern Loft",
+      studioSummary: { day: 8, cashCents: 42000, fans: 14, shippedGames: 2, officeLevel: 1 },
+      localMeta: {
+        storyState: { seenChapters: [1, 2], discoveredFieldNotes: ["fn_studio_boat"], unlockedDecor: ["wall_posters"] },
+        hearts: { mira: 3 },
+        gameTitles: { p1: "Wave Runner" },
+      },
+    },
+    {
+      schema: "kamakura-studio-backup-v3",
+      exportedAt: "2026-03-01T00:00:00Z",
+      studioName: "V3 Sakura Postcard",
+      studioSummary: { day: 14, cashCents: 65000, fans: 28, shippedGames: 3, officeLevel: 2 },
+      localMeta: {
+        storyState: { seenChapters: [1, 2, 3], earnedSeasonalSeals: ["spring"], matchaRitualDay: 6 },
+        scrapbook: [{ id: "ph1", caption: "Sunset Pier", thumbDataUrl: "data:image/jpeg;base64,aa", locationName: "Studio", year: 1, day: 6 }],
+      },
+    },
+    {
+      schema: "kamakura-studio-backup-v4",
+      exportedAt: "2026-04-01T00:00:00Z",
+      studioName: "V4 Matcha Identity",
+      studioSummary: { day: 20, cashCents: 91000, fans: 45, shippedGames: 4, officeLevel: 2 },
+      localMeta: {
+        storyState: { seenChapters: [1, 2, 3, 4], founderOutfit: "matcha", studioCrest: "wave" },
+        cartridgeDesigns: { p1: { shellId: "enoden", stickerId: "indie" } },
+      },
+    },
+    {
+      schema: "kamakura-studio-backup-v5",
+      exportedAt: "2026-05-01T00:00:00Z",
+      studioName: "V5 Trivia Archive",
+      studioSummary: { day: 29, cashCents: 140000, fans: 72, shippedGames: 5, officeLevel: 2 },
+      localMeta: {
+        storyState: { seenChapters: [1, 2, 3, 4, 5], collectedDevCapsules: ["cap_01", "cap_02"], founderOutfit: "sakura", studioCrest: "mikan" },
+        emaWish: "Ship a 10/10 cozy classic!",
+      },
+    },
+  ];
+
+  for (const rawObj of versions) {
+    const target = new MemoryStorage();
+    // Seed global accessibility/audio preferences BEFORE import — migration must NEVER wipe them!
+    target.setItem("sv_kamakura_calm_motion_v1", "1");
+    target.setItem("sv_kamakura_volume_v1", "0.72");
+
+    const parsed = backupCodec.parseAndValidateBackup(JSON.stringify(rawObj));
+    const applied = backupCodec.applyStudioBackup(parsed, target);
+    assert.equal(applied.studioName, rawObj.studioName);
+    assert.equal(target.getItem("sv_kamakura_calm_motion_v1"), "1");
+    assert.equal(target.getItem("sv_kamakura_volume_v1"), "0.72");
+    const restoredStory = JSON.parse(target.getItem("sv_kamakura_story_v1") || "{}");
+    assert.ok(Array.isArray(restoredStory.seenChapters) && restoredStory.seenChapters.includes(1));
+  }
+});

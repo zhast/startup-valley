@@ -173,7 +173,7 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
     <div class="seasonal-seals-ribbon" aria-label="Earned Seasonal Postmark Seals">${ribbonHtml}</div>
     <div class="board-chronicle-strip">
       <div class="board-chronicle-meta">
-        <strong>📖 Ch. ${chapInfo.chapter}/${totalChaps}: ${chapInfo.title}</strong>
+        <strong>📖 ${chapInfo.title} (${chapInfo.chapter}/${totalChaps})</strong>
         <span>${computeStudioMotto(stStory.storyFlags)}</span>
       </div>
     </div>
@@ -222,13 +222,20 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   const engCanBuy = Boolean(eng && !eng.owned && (eng.enabled ?? eng.affordable));
   const hasRdContent = lockedTopics.length > 0 || lockedTypes.length > 0 || Boolean(eng);
   if (hasRdContent) {
-    const autoOpenRd = rp > 0 || historyList.length > 0 || Boolean(eng?.owned) || engCanBuy;
+    const minResearchCost = [...lockedTopics, ...lockedTypes].reduce(
+      (m: number, item: any) => Math.min(m, Number(item.researchCost ?? Infinity)),
+      Infinity,
+    );
+    const canAffordResearch = Number.isFinite(minResearchCost) && rp >= minResearchCost;
+    const autoOpenRd = canAffordResearch || historyList.length > 0 || Boolean(eng?.owned) || engCanBuy;
     const rdDetails = document.createElement("details");
     rdDetails.className = "board-rd-card";
     rdDetails.id = "board-rd-details";
     rdDetails.open = autoOpenRd;
     const summaryMeta = autoOpenRd
       ? `${rp} RP${eng?.owned ? " · Kuma2D ✓" : ""}`
+      : rp > 0
+      ? `${rp} RP · Unlocks at ${minResearchCost} RP`
       : "Unlocks with RP after Game #1";
     rdDetails.innerHTML = `
       <summary>

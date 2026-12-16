@@ -1544,9 +1544,10 @@ export class StudioHud {
   }
 
   private getLifecycleHost(): HudLifecycleHost {
+    const self = this;
     return {
-      state: this.state,
-      studioName: this.studioName,
+      get state() { return self.state; },
+      get studioName() { return self.studioName; },
       app: this.app,
       worker: this.worker,
       modals: this.modals,

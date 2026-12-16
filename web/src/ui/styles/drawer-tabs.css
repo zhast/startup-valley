@@ -479,17 +479,17 @@
 
 .pitch-advanced-meta {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 9.5px;
   font-weight: 700;
   color: #6b492c;
   background: rgba(255, 250, 238, 0.85);
   border: 1px solid rgba(140, 96, 58, 0.3);
   border-radius: 999px;
-  padding: 1px 7px;
+  padding: 1px 6px;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 175px;
+  max-width: 195px;
 }
 
 .pitch-advanced-body,

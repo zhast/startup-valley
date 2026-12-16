@@ -1416,6 +1416,7 @@ export interface PitchDisclosureDefaultsInput {
   focusLabel: string;
   sizeLabel: string;
   priceLabel: string;
+  pricePercent?: number;
 }
 
 export interface PitchDisclosureDefaults {
@@ -1433,8 +1434,14 @@ export function computePitchDisclosureDefaults(input: PitchDisclosureDefaultsInp
       ? input.engineId
       : "";
   const engineTxt = recommendedEngineId ? "Kuma2D" : "Hand-Rolled";
-  const parts = [input.focusLabel || "Balanced", input.sizeLabel || "Standard", engineTxt];
-  if (input.priceLabel && input.priceLabel !== "Standard") {
+  const cleanSize =
+    !input.sizeLabel || input.sizeLabel === "Catalog" ? "Standard" : input.sizeLabel;
+  const parts = [input.focusLabel || "Balanced", cleanSize, engineTxt];
+  const isCustomPrice =
+    typeof input.pricePercent === "number"
+      ? input.pricePercent !== 100
+      : Boolean(input.priceLabel && input.priceLabel !== "Standard" && input.priceLabel !== "Catalog");
+  if (isCustomPrice && input.priceLabel) {
     parts.push(input.priceLabel);
   }
   return {
@@ -1484,7 +1491,7 @@ export function computeBuildCardGuidance(input: BuildCardGuidanceInput): BuildCa
   const tacticsSummaryLabel =
     armed.length > 0
       ? `🧰 Producer Tactics · ${armed.join(" · ")}`
-      : "🧰 Producer Tactics (Sprint, Publisher, Hold, Pivot…)";
+      : "🧰 Producer Tactics";
   const tacticsOpen = input.pivotOpen || Boolean(input.userToggledTactics);
 
   return {

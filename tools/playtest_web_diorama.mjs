@@ -157,7 +157,37 @@ try {
   await page.waitForTimeout(240);
   console.log("CHAPTER_1_PASS:", ch1Speakers.join(" -> "));
 
-  // Verify Studio Guide modal (? button)
+  // Verify Calm 5-Button Top-Right HUD + Utility Popover keyboard Escape/focus restore + Studio Guide!
+  const calmHudCheck = await page.evaluate(() => {
+    const topRightBtns = document.querySelectorAll(".hud-top-right > button, .hud-top-right > .hud-tools-wrap > button");
+    const statsTxt = document.getElementById("hud-stats")?.textContent || "";
+    const popoverHidden = document.getElementById("hud-tools-popover")?.hasAttribute("hidden") ?? false;
+    return { topRightCount: topRightBtns.length, hidesRpOnDay1: !statsTxt.includes("RP"), popoverHidden };
+  });
+  if (calmHudCheck.topRightCount !== 5 || !calmHudCheck.hidesRpOnDay1 || !calmHudCheck.popoverHidden) {
+    throw new Error(`Calm 5-button HUD check failed: ${JSON.stringify(calmHudCheck)}`);
+  }
+  await page.click("#btn-hud-tools");
+  await page.waitForTimeout(100);
+  const popOpened = await page.evaluate(() => ({
+    expanded: document.getElementById("btn-hud-tools")?.getAttribute("aria-expanded"),
+    visible: !document.getElementById("hud-tools-popover")?.hasAttribute("hidden"),
+  }));
+  if (popOpened.expanded !== "true" || !popOpened.visible) {
+    throw new Error(`Utility popover did not open cleanly: ${JSON.stringify(popOpened)}`);
+  }
+  // Escape closes popover and restores focus to #btn-hud-tools
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(100);
+  const popClosedFocus = await page.evaluate(() => ({
+    hidden: document.getElementById("hud-tools-popover")?.hasAttribute("hidden") ?? false,
+    activeId: document.activeElement?.id || "",
+  }));
+  if (!popClosedFocus.hidden || popClosedFocus.activeId !== "btn-hud-tools") {
+    throw new Error(`Utility popover Escape focus restore failed: ${JSON.stringify(popClosedFocus)}`);
+  }
+  // Open Guide cleanly via Utility Popover!
+  await page.click("#btn-hud-tools");
   await page.click("#btn-guide");
   await page.waitForSelector("#studio-guide-modal", { timeout: 5000 });
   const guideTxt = await page.locator("#studio-guide-modal").textContent();
@@ -166,7 +196,7 @@ try {
   }
   await page.click("#btn-guide-done");
   await page.waitForTimeout(180);
-  console.log("STUDIO_GUIDE_PASS");
+  console.log("CALM_HUD_AND_STUDIO_GUIDE_PASS:", JSON.stringify({ ...calmHudCheck, popClosedFocus }));
 
   // =========================================================================
   // 1. ANIMATED MOTION DIFF PROOF ON ALL 5 SCENES (4 BOATS + ORGANIC SURF + 0px STATIC!)
@@ -255,21 +285,40 @@ try {
   if (!(await page.locator("img#pitch-box-preview.box-art-img").count())) {
     throw new Error("Expected live pixel Box-Art preview in Tactile Chip Pitch!");
   }
-  // Select Custom Cartridge Shell (Enoden Tram Green), Collector Sticker (60FPS), & Tactile Craft Focus Pill (Design) + verify Team Craft Readiness & above fold!
+  // Verify Game #1 streamlined progressive pitch starts collapsed with #btn-start-dev comfortably above fold!
+  const calmPitchFold = await page.evaluate(() => {
+    const db = document.getElementById("drawer-body");
+    if (db) db.scrollTop = 0;
+    const adv = document.getElementById("pitch-advanced-details");
+    const btn = document.getElementById("btn-start-dev")?.getBoundingClientRect();
+    return {
+      advOpenDefault: Boolean(adv?.hasAttribute("open")),
+      top: btn ? Math.round(btn.top) : -1,
+      bottom: btn ? Math.round(btn.bottom) : 9999,
+      vh: window.innerHeight,
+    };
+  });
+  if (calmPitchFold.advOpenDefault || calmPitchFold.bottom > calmPitchFold.vh) {
+    throw new Error(`Streamlined Game #1 pitch should start collapsed & above fold: ${JSON.stringify(calmPitchFold)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "42_calm_day1_pitch_and_hud.png") });
+  // Expand Fine-Tune Strategy & Box Art drawer, pick Custom Cartridge Shell (Enoden), Sticker (60FPS) & Craft Focus (Design)!
+  await page.click("#pitch-advanced-summary");
+  await page.waitForTimeout(140);
   await page.locator('.cart-shell-dot[data-shell="enoden"]').click();
   await page.locator('.cart-sticker-pill[data-sticker="fps60"]').click();
   await page.locator('#pitch-focus-pills .craft-focus-pill[data-focus="design"]').click();
   await page.waitForTimeout(160);
   const pitchFold = await page.evaluate(() => {
-    const db = document.getElementById("drawer-body");
-    if (db) db.scrollTop = 0;
     const btn = document.getElementById("btn-start-dev")?.getBoundingClientRect();
     const boxImg = document.getElementById("pitch-box-preview")?.getAttribute("src") || "";
     const readinessTxt = document.getElementById("team-readiness-strip")?.textContent?.trim() || "";
     const focusPillsCount = document.querySelectorAll("#pitch-focus-pills .craft-focus-pill").length;
     const designPressed =
       document.querySelector('#pitch-focus-pills .craft-focus-pill[data-focus="design"]')?.getAttribute("aria-pressed") === "true";
+    const metaTxt = document.querySelector(".pitch-advanced-meta")?.textContent?.trim() || "";
     return {
+      calmBottom: 0,
       top: btn ? Math.round(btn.top) : -1,
       bottom: btn ? Math.round(btn.bottom) : 9999,
       vh: window.innerHeight,
@@ -277,21 +326,29 @@ try {
       readinessTxt,
       focusPillsCount,
       designPressed,
+      metaTxt,
     };
   });
-  if (!pitchFold.hasBoxArt || pitchFold.focusPillsCount !== 4 || !pitchFold.designPressed || !pitchFold.readinessTxt.includes("Des")) {
-    throw new Error(`Expected 4 Craft Focus pills & Team Craft Readiness strip in Pitch: ${JSON.stringify(pitchFold)}`);
-  }
-  if (pitchFold.bottom > pitchFold.vh) {
-    throw new Error(`#btn-start-dev clipped below fold at 1280x720 with Craft Focus + Readiness Bar: ${JSON.stringify(pitchFold)}`);
+  if (!pitchFold.hasBoxArt || pitchFold.focusPillsCount !== 4 || !pitchFold.designPressed || !pitchFold.readinessTxt.includes("Des") || !pitchFold.metaTxt.includes("Design")) {
+    throw new Error(`Expected 4 Craft Focus pills, summary update & Team Craft Readiness strip in Pitch: ${JSON.stringify(pitchFold)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "02_studio_boxart_pitch.png") });
   await page.screenshot({ path: resolve(OUT_DIR, "19_custom_cartridge_designer.png") });
   await page.screenshot({ path: resolve(OUT_DIR, "35_pitch_readiness_and_focus_pills.png") });
-  console.log("PITCH_READINESS_AND_FOCUS_PILLS_PASS:", JSON.stringify(pitchFold));
+  console.log("PITCH_READINESS_AND_FOCUS_PILLS_PASS:", JSON.stringify({ calmPitchFold, ...pitchFold }));
 
   await page.click("#btn-start-dev");
   await page.waitForTimeout(240);
+  // Verify Contextual Active Build Card starts calm with Producer Tactics collapsed!
+  const buildCardCheck = await page.evaluate(() => ({
+    tacticsOpenDefault: Boolean(document.getElementById("build-tactics-details")?.hasAttribute("open")),
+    hasPrimaryWorkBtn: Boolean(document.getElementById("btn-work-end-day")),
+    endDayTopLabel: document.getElementById("btn-end-day")?.textContent?.trim() || "",
+  }));
+  if (buildCardCheck.tacticsOpenDefault || !buildCardCheck.hasPrimaryWorkBtn || buildCardCheck.endDayTopLabel !== "Work & End Day") {
+    throw new Error(`Contextual Active Build Card check failed: ${JSON.stringify(buildCardCheck)}`);
+  }
+  await page.screenshot({ path: resolve(OUT_DIR, "43_contextual_build_card.png") });
   // Verify chosen Craft Focus ("design") genuinely persisted into authoritative worker developing state!
   const workerFocusCheck = await page.evaluate(async () => {
     const boot = await window.__SV_DIORAMA__.worker.bootstrap();
@@ -378,13 +435,14 @@ try {
     await page.waitForTimeout(240);
     // Dismiss any auto-triggered mid-build spark card cleanly
     if (await page.locator("#portrait-dialogue.open").count()) {
-      await page.locator(".dialogue-actions button").first().click();
+      // Pick Choice B (non-scope-extending focus choice) so devDaysRequired stays 2 for the exact Summer-1 rollover check
+      await page.locator(".dialogue-actions button").last().click();
       await page.waitForTimeout(180);
     }
   }
 
   // Squash any remaining bugs cleanly so Game #1 ships with 0 bugs (earning Spring Debut Craft!)
-  const fixBtn = page.locator("button", { hasText: /Squash Bugs/i });
+  const fixBtn = page.locator("#btn-squash-bugs");
   if ((await fixBtn.count()) > 0 && !(await fixBtn.first().isDisabled())) {
     await fixBtn.first().click();
     await page.waitForTimeout(180);
@@ -393,7 +451,8 @@ try {
     await page.click("#btn-ledger-wake");
     await page.waitForTimeout(240);
     if (await page.locator("#portrait-dialogue.open").count()) {
-      await page.locator(".dialogue-actions button").first().click();
+      // Pick Choice B (non-scope-extending focus choice) so devDaysRequired stays 2 for the exact Summer-1 rollover check
+      await page.locator(".dialogue-actions button").last().click();
       await page.waitForTimeout(180);
     }
   }
@@ -457,8 +516,20 @@ try {
   await page.screenshot({ path: resolve(OUT_DIR, "34_review_postmortem_and_crt_medals.png") });
   console.log("LAUNCH_POSTMORTEM_PASS:", JSON.stringify(pmCheck));
   await page.click("#btn-ceremony-continue");
+  await page.waitForTimeout(280);
 
-  // Auto Chapter 2 (Coastal Rivalry Choice)
+  // Verify Calm Post-Launch Breathing Room: NO modal hijack right after Review Ceremony,
+  // and #btn-story-journal pulses cleanly with "📖 Ch. 2 •" ready to launch on player click!
+  const postLaunchCheck = await page.evaluate(() => ({
+    dialogueHijacked: Boolean(document.querySelector("#portrait-dialogue.open")),
+    pendingClass: document.getElementById("btn-story-journal")?.classList.contains("story-pending") ?? false,
+    pillTxt: document.getElementById("btn-story-journal")?.textContent?.trim() || "",
+  }));
+  if (postLaunchCheck.dialogueHijacked || !postLaunchCheck.pendingClass || !postLaunchCheck.pillTxt.includes("Ch. 2")) {
+    throw new Error(`Post-launch lossless Chapter 2 deferral check failed: ${JSON.stringify(postLaunchCheck)}`);
+  }
+  // Click pulsing 📖 Ch. 2 • pill to play Chapter 2 (Coastal Rivalry Choice) cleanly!
+  await page.click("#btn-story-journal");
   const ch2Speakers = await advanceMultiSpeakerCutscene(
     page,
     4,
@@ -1566,6 +1637,7 @@ try {
   ) {
     throw new Error(`Real expo-stage hotspot click Pier Encore failed: ${JSON.stringify(hotspotEncore)}`);
   }
+  await page.click("#btn-hud-tools");
   await page.click("#btn-jukebox");
   await page.waitForSelector("#jukebox-modal", { timeout: 5000 });
   await page.locator('.jukebox-track-btn[data-track="lofi_rain"]').click();
@@ -1646,8 +1718,8 @@ try {
   await page.waitForTimeout(360);
   console.log("RENS_JUKEBOX_VOLUME_AND_PIER_ENCORE_PASS:", JSON.stringify({ hotspotEncore, dialogueEncore, ...jukeboxCheck }));
 
-  // Verify Calm Motion Mode toggle + ARIA attributes inside ? Studio Guide!
-  await page.click("#btn-guide");
+  // Verify Calm Motion Mode toggle + ARIA attributes via keyboard `?` shortcut (works even when popover closed)!
+  await page.keyboard.press("?");
   await page.waitForSelector("#studio-guide-modal", { timeout: 5000 });
   await page.click("#btn-toggle-calm-motion");
   await page.waitForTimeout(140);
@@ -1728,14 +1800,29 @@ try {
   await assertZeroHudOverlap(page, "800x720");
   await page.screenshot({ path: resolve(OUT_DIR, "10_narrow_800x720_responsive.png") });
 
-  // Mobile 390x844 responsive + bottom-sheet Studio Drawer verification!
+  // Mobile 390x844 responsive + touch utility popover + bottom-sheet Studio Drawer verification!
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(280);
   await assertZeroHudOverlap(page, "390x844");
+  // Verify utility popover opens cleanly inside 390px viewport without horizontal clipping!
+  await page.click("#btn-hud-tools");
+  await page.waitForTimeout(140);
+  const mobilePopRect = await page.evaluate(() => {
+    const r = document.getElementById("hud-tools-popover")?.getBoundingClientRect();
+    return r ? { left: Math.round(r.left), right: Math.round(r.right), vw: window.innerWidth } : null;
+  });
+  if (!mobilePopRect || mobilePopRect.left < 0 || mobilePopRect.right > mobilePopRect.vw) {
+    throw new Error(`Mobile 390x844 utility popover clipped horizontally: ${JSON.stringify(mobilePopRect)}`);
+  }
+  await page.click("#btn-hud-tools");
+  await page.waitForTimeout(120);
   await page.click("#btn-studio");
   await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
   await page.click('.drawer-tab[data-tab="projects"]');
+  // Collapse advanced drawer so we test the streamlined mobile pitch above fold
   await page.evaluate(() => {
+    const adv = document.getElementById("pitch-advanced-details");
+    if (adv) adv.removeAttribute("open");
     const db = document.getElementById("drawer-body");
     if (db) db.scrollTop = 0;
   });
@@ -2128,13 +2215,21 @@ try {
     throw new Error(`Expected coincident Ready+Payday on Spring 28 before slip, got: ${JSON.stringify(day26BeforeSlip[2])}`);
   }
 
-  // (B) Arm real slip via Projects UI ("Hold Day (+1d Buffer)" -> tycoon.slipDay())!
+  // (B) Arm real slip via Projects UI ("Hold Day (+1d Buffer)" inside collapsible Producer Tactics -> tycoon.slipDay())!
   await page.click('.drawer-tab[data-tab="projects"]');
   await page.waitForTimeout(160);
+  if (!(await page.evaluate(() => Boolean(document.getElementById("build-tactics-details")?.hasAttribute("open"))))) {
+    await page.click("#build-tactics-summary");
+    await page.waitForTimeout(120);
+  }
   const slipBtn = page.locator("button", { hasText: /Hold Day/i });
-  if ((await slipBtn.count()) === 0) throw new Error('Expected "Hold Day (+1d Buffer)" button in Projects tab!');
+  if ((await slipBtn.count()) === 0) throw new Error('Expected "Hold Day (+1d Buffer)" button inside Producer Tactics!');
   await slipBtn.first().click();
   await page.waitForTimeout(220);
+  const tacticsSummaryAfterSlip = await page.evaluate(() => document.getElementById("build-tactics-summary")?.textContent?.trim() || "");
+  if (!tacticsSummaryAfterSlip.includes("Day Held ✓")) {
+    throw new Error(`Expected armed Day Held ✓ badge on Producer Tactics summary, got: "${tacticsSummaryAfterSlip}"`);
+  }
   const slipArmedState = await page.evaluate(async () => {
     const boot = await window.__SV_DIORAMA__.worker.bootstrap();
     return {
@@ -2173,7 +2268,8 @@ try {
     await page.click("#btn-ledger-wake");
     await page.waitForTimeout(260);
     if (await page.locator("#portrait-dialogue.open").count()) {
-      await page.locator(".dialogue-actions button").first().click();
+      // Pick Choice B (non-scope-extending focus choice) so devDaysRequired stays 2 for the exact Summer-1 rollover check
+      await page.locator(".dialogue-actions button").last().click();
       await page.waitForTimeout(180);
     }
     const authSnap = await page.evaluate(async () => {
@@ -2449,27 +2545,92 @@ try {
   }
   await page.screenshot({ path: resolve(OUT_DIR, "41_day2_gazette_to_shrine_whisper.png") });
   await page.click("#btn-shrine-done");
+  await page.waitForTimeout(420);
+  // Verify Days 1-3 Breathing Room: after closing Day 2 Shrine, NO forced Mid-Build Spark dialogue hijacked the screen;
+  // instead the lossless clickable 💡 Idea! pill & Projects button appeared!
+  const day2CalmSparkCheck = await page.evaluate(() => {
+    const execs = window.__SV_DIORAMA__.hud.getPostWakeExecutions();
+    return {
+      dialogueAutoHijacked: Boolean(document.querySelector("#portrait-dialogue.open")),
+      hasPillSparkBtn: Boolean(document.getElementById("btn-pill-spark")),
+      latestOutcome: execs[execs.length - 1]?.outcome || null,
+    };
+  });
+  if (day2CalmSparkCheck.dialogueAutoHijacked || !day2CalmSparkCheck.hasPillSparkBtn || day2CalmSparkCheck.latestOutcome !== "spark_deferred") {
+    throw new Error(`Day-2 Game #1 lossless spark deferral failed in real Chromium: ${JSON.stringify(day2CalmSparkCheck)}`);
+  }
+  // Click the lossless 💡 Idea! chip on the bottom-right pill -> verify Creative Direction Spark opens cleanly ONCE!
+  await page.click("#btn-pill-spark");
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+  await page.waitForTimeout(180);
+  const deferredSparkBanner = await page.evaluate(() => document.getElementById("dialogue-chapter-banner")?.textContent?.trim() || "");
+  if (!deferredSparkBanner.includes("Creative Direction Spark")) {
+    throw new Error(`Clicking deferred #btn-pill-spark did not open Creative Direction Spark: "${deferredSparkBanner}"`);
+  }
+  await page.locator(".dialogue-actions button").first().click();
   await page.waitForTimeout(260);
   await dismissAnyDialogue();
-  // Also verify Board tab Hot Trends text matches exact theme names without [object Object]
+  // Also verify Board tab Hot Trends text matches exact theme names without [object Object] AND R&D drawer starts cleanly collapsed on Day 2!
   if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
   await page.waitForSelector("#studio-drawer.open", { timeout: 5000 });
   await page.click('.drawer-tab[data-tab="story"]');
   await page.waitForTimeout(180);
-  const boardTrendText = await page.evaluate(() => document.getElementById("drawer-body")?.textContent || "");
+  const boardCheck = await page.evaluate(() => ({
+    text: document.getElementById("drawer-body")?.textContent || "",
+    rdOpenDefault: Boolean(document.getElementById("board-rd-details")?.hasAttribute("open")),
+  }));
   if (
-    boardTrendText.includes("[object Object]") ||
-    !expectedDay2ThemeNames.every((nm) => boardTrendText.includes(nm))
+    boardCheck.text.includes("[object Object]") ||
+    !expectedDay2ThemeNames.every((nm) => boardCheck.text.includes(nm)) ||
+    boardCheck.rdOpenDefault
   ) {
-    throw new Error(`Board tab Hot Trends mismatch: expected ${JSON.stringify(expectedDay2ThemeNames)}`);
+    throw new Error(`Board tab Day-2 check failed: expected=${JSON.stringify(expectedDay2ThemeNames)}, rdOpen=${boardCheck.rdOpenDefault}`);
   }
-  console.log("DAY2_GAZETTE_TO_SHRINE_WHISPER_PASS:", JSON.stringify({
+  await page.screenshot({ path: resolve(OUT_DIR, "44_decluttered_day2_board.png") });
+  console.log("DAY2_GAZETTE_TO_SHRINE_WHISPER_AND_CALM_LOOP_PASS:", JSON.stringify({
     day: day2GazetteAndAuth.day,
     season: day2GazetteAndAuth.season,
     expectedDay2ThemeNames,
     trendBar: day2GazetteAndAuth.trendBar,
     day2ShrineWhisper,
+    day2CalmSparkCheck,
+    rdCollapsedOnDay2: !boardCheck.rdOpenDefault,
   }));
+
+  // =========================================================================
+  // 8f. REAL CHROMIUM v1..v5 BACKUP MIGRATION + TOUCH CONTEXT CHECK!
+  //     Verifies historical v1, v2, v3, v4 & v5 JSON backups import cleanly
+  //     inside live browser HUD while preserving Calm Motion & Master Volume!
+  // =========================================================================
+  const migrationAudit = await page.evaluate(() => {
+    const { hud, app } = window.__SV_DIORAMA__;
+    const samples = [
+      { schema: "kamakura-studio-backup-v1", exportedAt: "2026-01-01T00:00:00Z", studioName: "V1 Pier Studio", studioSummary: { day: 3, cashCents: 18000, fans: 4, shippedGames: 1, officeLevel: 1 }, localMeta: { storyState: { seenChapters: [1] } } },
+      { schema: "kamakura-studio-backup-v2", exportedAt: "2026-02-01T00:00:00Z", studioName: "V2 Lantern Loft", studioSummary: { day: 8, cashCents: 42000, fans: 14, shippedGames: 2, officeLevel: 1 }, localMeta: { storyState: { seenChapters: [1, 2], discoveredFieldNotes: ["fn_studio_boat"] } } },
+      { schema: "kamakura-studio-backup-v3", exportedAt: "2026-03-01T00:00:00Z", studioName: "V3 Sakura Postcard", studioSummary: { day: 14, cashCents: 65000, fans: 28, shippedGames: 3, officeLevel: 2 }, localMeta: { storyState: { seenChapters: [1, 2, 3], earnedSeasonalSeals: ["spring"] } } },
+      { schema: "kamakura-studio-backup-v4", exportedAt: "2026-04-01T00:00:00Z", studioName: "V4 Matcha Identity", studioSummary: { day: 20, cashCents: 91000, fans: 45, shippedGames: 4, officeLevel: 2 }, localMeta: { storyState: { seenChapters: [1, 2, 3, 4], founderOutfit: "matcha", studioCrest: "wave" } } },
+      { schema: "kamakura-studio-backup-v5", exportedAt: "2026-05-01T00:00:00Z", studioName: "V5 Trivia Archive", studioSummary: { day: 29, cashCents: 140000, fans: 72, shippedGames: 5, officeLevel: 2 }, localMeta: { storyState: { seenChapters: [1, 2, 3, 4, 5], collectedDevCapsules: ["cap_01"] } } },
+    ];
+    const importedNames = [];
+    for (const s of samples) {
+      hud.importStudioBackupJson(JSON.stringify(s));
+      importedNames.push(hud.getStudioName());
+    }
+    return {
+      importedNames,
+      calmPreserved: app.isCalmMotion() && localStorage.getItem("sv_kamakura_calm_motion_v1") === "1",
+      volumePreserved: app.audio.getMasterVolume() === 0.65 && localStorage.getItem("sv_kamakura_volume_v1") === "0.65",
+    };
+  });
+  if (
+    migrationAudit.importedNames.length !== 5 ||
+    migrationAudit.importedNames[4] !== "V5 Trivia Archive" ||
+    !migrationAudit.calmPreserved ||
+    !migrationAudit.volumePreserved
+  ) {
+    throw new Error(`Real Chromium v1..v5 backup migration audit failed: ${JSON.stringify(migrationAudit)}`);
+  }
+  console.log("CHROMIUM_BACKUP_V1_TO_V5_MIGRATION_PASS:", JSON.stringify(migrationAudit));
 
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);
 

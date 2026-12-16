@@ -81,8 +81,8 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
                 <button type="button" class="hud-tool-item" id="btn-audio" title="Toggle studio soundscape">${muted ? "🔇 Muted" : "🔊 Sound"}</button>
                 <button type="button" class="hud-tool-item" id="btn-jukebox" title="Ren's Coastal Jukebox">♪ Jukebox</button>
                 <button type="button" class="hud-tool-item" id="btn-guide" title="Studio Guide &amp; Controls (?)">? Guide</button>
-                <button type="button" class="hud-tool-item" id="btn-photo-mode" title="Photo Mode &amp; Postcards (P)">📷 Photo</button>
-                <button type="button" class="hud-tool-item" id="btn-studio-tour" title="Studio Highlights Tour (T)">🎬 Tour</button>
+                <button type="button" class="hud-tool-item" id="btn-hud-photo" title="Photo Mode &amp; Postcards (P)">📷 Photo</button>
+                <button type="button" class="hud-tool-item" id="btn-hud-tour" title="Studio Highlights Tour (T)">🎬 Tour</button>
               </div>
             </div>
           </div>
@@ -143,8 +143,8 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
     audioBtn: root.querySelector("#btn-audio")!,
     jukeboxBtn: root.querySelector("#btn-jukebox")!,
     guideBtn: root.querySelector("#btn-guide")!,
-    photoModeBtn: root.querySelector("#btn-photo-mode")!,
-    studioTourBtn: root.querySelector("#btn-studio-tour")!,
+    photoModeBtn: root.querySelector("#btn-hud-photo")!,
+    studioTourBtn: root.querySelector("#btn-hud-tour")!,
     mailBtn: root.querySelector("#btn-mail")!,
     mapBtn: root.querySelector("#btn-map")!,
     studioBtn: root.querySelector("#btn-studio")!,
