@@ -533,6 +533,16 @@ export class StudioAudio {
     this.softTone(980, now + 0.16, 0.20, 0.06, "sine");
   }
 
+  /** Playful ascending kitty trill ("Mrrp!") + soft feather-swish for Mikan's Feather-Toy Pounce! */
+  playCatPlayChirp(): void {
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
+    this.softTone(135, now, 0.22, 0.055, "triangle");
+    this.softTone(660, now + 0.03, 0.09, 0.065, "sine");
+    this.softTone(880, now + 0.09, 0.11, 0.07, "sine");
+    this.softTone(1174.66, now + 0.16, 0.15, 0.065, "triangle");
+  }
+
   playTeaPour(): void {
     if (!this.canPlaySfx()) return;
     const now = this.ctx!.currentTime;

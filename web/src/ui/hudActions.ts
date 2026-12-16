@@ -36,10 +36,19 @@ export async function executeEarlyAccess(host: HudLifecycleHost, productId: stri
       (boot?.journey?.tycoon?.history ?? []).find((p: any) => p.id === productId) ??
       boot?.journey?.tycoon?.history?.[0];
     if (shipped) {
-      host.modals.showReviewCeremony(shipped, () => {
-        host.toast(`Shipped "${displayProductName(shipped)}" in Early Access!`);
-        window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);
-      });
+      const tyc = boot?.journey?.tycoon ?? {};
+      const market = {
+        trendTopicIds: (tyc.calendar?.trendTopicIds ?? []) as string[],
+        rivalTopicId: tyc.rival?.topicId ?? null,
+      };
+      host.modals.showReviewCeremony(
+        shipped,
+        () => {
+          host.toast(`Shipped "${displayProductName(shipped)}" in Early Access!`);
+          window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);
+        },
+        market,
+      );
     }
   } catch (e: any) {
     host.toast(sanitizeText(e.message || "Early Access unavailable"));
@@ -58,10 +67,19 @@ export async function executeRelease(host: HudLifecycleHost, productId: string):
       (boot?.journey?.tycoon?.history ?? []).find((p: any) => p.id === productId) ??
       boot?.journey?.tycoon?.history?.[0];
     if (shipped) {
-      host.modals.showReviewCeremony(shipped, () => {
-        host.toast(`"${displayProductName(shipped)}" is now selling! Check the Games Shelf for patches & sequels.`);
-        window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);
-      });
+      const tyc = boot?.journey?.tycoon ?? {};
+      const market = {
+        trendTopicIds: (tyc.calendar?.trendTopicIds ?? []) as string[],
+        rivalTopicId: tyc.rival?.topicId ?? null,
+      };
+      host.modals.showReviewCeremony(
+        shipped,
+        () => {
+          host.toast(`"${displayProductName(shipped)}" is now selling! Check the Games Shelf for patches & sequels.`);
+          window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);
+        },
+        market,
+      );
     } else {
       host.toast("Game shipped! Launch sales are rolling in!");
       window.setTimeout(() => host.maybeTriggerStoryChapter(), 180);

@@ -87,6 +87,8 @@ export class DioramaApp {
   private hiredIds = new Set<string>();
   private ownedUpgradeIds = new Set<string>();
   private lastCatPetAt = 0;
+  private catInteractCount = 0;
+  private niboshiOwned = false;
 
   // Flowing Stardew-style clock
   private minuteOfDay = 480; // 08:00
@@ -332,13 +334,15 @@ export class DioramaApp {
       await this.syncHiredEmployees([...this.hiredIds]);
       this.setOwnedUpgradeIds([...this.ownedUpgradeIds]);
       this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan, this.activeTopicId);
-      this.ambient.setNiboshiTreatsOwned(loadStoryState().niboshiTreatsOwned);
+      this.niboshiOwned = loadStoryState().niboshiTreatsOwned;
+      this.ambient.setNiboshiTreatsOwned(this.niboshiOwned);
     }
     this.refreshFieldNotes(getDiscoveredFieldNotes());
     return loaded.manifest;
   }
 
   setNiboshiTreatsOwned(owned: boolean): void {
+    this.niboshiOwned = owned;
     this.ambient.setNiboshiTreatsOwned(owned);
     if (owned && this.currentScene === "studio" && this.loaded?.manifest.catSpot) {
       this.ambient.triggerCatHeartBurst();
@@ -605,14 +609,21 @@ export class DioramaApp {
   petCat(): boolean {
     if (!this.loaded) return false;
     const now = performance.now();
-    if (now - this.lastCatPetAt < 1200) return false;
+    if (now - this.lastCatPetAt < 1000) return false;
     this.lastCatPetAt = now;
     const cs = this.loaded.manifest.catSpot;
     const cx = cs ? cs.x + cs.w * 0.5 : 476;
     const cy = cs ? cs.y + 4 : 216;
-    this.audio.playPurr();
-    this.ambient.triggerCatHeartBurst();
-    this.bubbles.spawn(cx, cy, "heart", "♥ Purr!", true);
+    const step = this.catInteractCount++;
+    if (this.niboshiOwned && step % 2 === 1) {
+      this.audio.playCatPlayChirp();
+      this.ambient.triggerCatPounceBurst();
+      this.bubbles.spawn(cx, cy, "heart", "Mrrp! Pounce! ✨", true);
+    } else {
+      this.audio.playPurr();
+      this.ambient.triggerCatHeartBurst();
+      this.bubbles.spawn(cx, cy, "heart", step % 2 === 0 ? "Purr~ ♥" : "Mrrp! ♥", true);
+    }
     return true;
   }
 

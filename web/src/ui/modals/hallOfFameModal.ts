@@ -11,6 +11,7 @@ import {
 import {
   CAREER_MILESTONES,
   getArcadeLeaderboard,
+  getCrtMedalTier,
   getRumoredCombos,
   groupFranchiseLineages,
   KAMAKURA_FIELD_NOTES,
@@ -347,20 +348,24 @@ export function renderTrophyHall(
     arcadeBoard.length > 0
       ? `<div class="section-label">🕹 Shonan Trinitron Arcade High Scores (${arcadeBoard.length})</div>
          <div class="arcade-board-grid" id="arcade-leaderboard-grid">
-           ${arcadeBoard
-             .map(
-               (row, idx) => `
+            ${arcadeBoard
+              .map((row, idx) => {
+                const medal = getCrtMedalTier(row.hiScore);
+                const medalHtml = medal
+                  ? `<span class="arcade-medal-chip tier-${medal.id}" title="${escAttr(medal.label)}">${medal.shortLabel}</span>`
+                  : `<span class="arcade-medal-chip tier-none">Unranked</span>`;
+                return `
                <div class="arcade-row">
                  <span class="arcade-rank">#${idx + 1}</span>
                  <div class="arcade-meta">
-                   <div class="arcade-title">${row.title} ${row.isJam ? `<span class="badge">⚡ Jam</span>` : ""}</div>
+                   <div class="arcade-title">${row.title} ${row.isJam ? `<span class="badge">⚡ Jam</span>` : ""} ${medalHtml}</div>
                    <div class="arcade-sub">${row.modeBadge} · HI-SCORE <strong>${String(row.hiScore).padStart(4, "0")}</strong></div>
                  </div>
                  ${onPlayCrt ? `<button type="button" class="action-btn compact amber btn-arcade-beat" data-arcade-id="${escAttr(row.id)}">▶ Beat Score</button>` : ""}
                </div>
-             `,
-             )
-             .join("")}
+             `;
+              })
+              .join("")}
          </div>`
       : "";
 

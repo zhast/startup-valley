@@ -8,6 +8,7 @@ import {
 } from "../boxArt";
 import {
   buildKamakuraFanPosts,
+  computeLaunchPostMortem,
   displayProductName,
   generateCozyGameTitle,
   sanitizeText,
@@ -695,6 +696,11 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         .join("");
 
       const fanQuote = buildKamakuraFanPosts(prod)[0] ?? "";
+      const shelfMarket = {
+        trendTopicIds: (tycoon.calendar?.trendTopicIds ?? []) as string[],
+        rivalTopicId: tycoon.rival?.topicId ?? null,
+      };
+      const pm = computeLaunchPostMortem(prod, shelfMarket);
       pCard.innerHTML = `
         <div class="shelf-card-row">
           <span class="box-art-wrap ${isGoldBoxArt(baseScore) ? "gold-foil" : ""}">
@@ -716,6 +722,18 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
             ${fanQuote ? `<div class="card-sub" style="font-style:italic;margin:0">💬 ${fanQuote}</div>` : ""}
           </div>
         </div>
+        <details class="shelf-postmortem">
+          <summary>📋 Launch Post-Mortem & Mina's Tip</summary>
+          <div class="postmortem-pills compact">
+            ${pm.pills
+              .map(
+                (p) =>
+                  `<span class="postmortem-pill tone-${p.tone}"><span class="pm-lbl">${p.label}</span> <strong>${p.value}</strong></span>`,
+              )
+              .join("")}
+          </div>
+          <div class="shelf-pm-tip">💡 ${pm.minaTip}</div>
+        </details>
       `;
 
       const actionsRow = document.createElement("div");
@@ -865,7 +883,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         revBtn.textContent = "Reviews";
         revBtn.addEventListener("click", () => {
           ctx.app.audio.playUiClick();
-          ctx.modals.showReviewCeremony(prod);
+          ctx.modals.showReviewCeremony(prod, undefined, shelfMarket);
         });
         actionsRow.appendChild(revBtn);
       }

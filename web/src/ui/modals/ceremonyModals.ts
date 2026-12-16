@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { isGoldBoxArt, renderBoxArtDataUrl } from "../boxArt";
 import {
+  computeLaunchPostMortem,
   contractClientName,
   displayProductName,
   eventDisplay,
@@ -12,6 +13,7 @@ import {
   topicName,
   typeName,
   type MorningMailItem,
+  type PostMortemMarketContext,
 } from "../japaneseTheme";
 import {
   computeAwardBracket,
@@ -26,13 +28,19 @@ import {
 import { renderStudioCrestDataUrl, STUDIO_CRESTS, type StudioCrestId } from "../studioCrest";
 import { escAttr, fmtMoney, type DayLedgerData, type ModalHost } from "./modalShell";
 
-export function renderReviewCeremony(host: ModalHost, product: any, onDone?: () => void): void {
+export function renderReviewCeremony(
+  host: ModalHost,
+  product: any,
+  onDone?: () => void,
+  market?: PostMortemMarketContext,
+): void {
   host.beginOpen();
 
   const title = displayProductName(product);
   const theme = topicName(product.topicId, product.topicName);
   const genre = typeName(product.typeId, product.typeName);
   const review = product.review ?? { score: 7, reviewers: [] };
+  const postMortem = computeLaunchPostMortem(product, market);
   const rawReviewers: Array<{ name: string; score: number; blurb: string }> =
     review.reviewers?.length > 0
       ? review.reviewers
@@ -103,6 +111,20 @@ export function renderReviewCeremony(host: ModalHost, product: any, onDone?: () 
               ? `<div class="ceremony-contract-line">Commission Bonus (${contractClientName(contract.client)}): <strong class="pos-val">+${fmtMoney(contract.bonusCents)}</strong></div>`
               : ""
           }
+          <div class="postmortem-box" id="review-postmortem">
+            <div class="postmortem-pills">
+              ${postMortem.pills
+                .map(
+                  (p) =>
+                    `<span class="postmortem-pill tone-${p.tone}"><span class="pm-lbl">${p.label}</span> <strong>${p.value}</strong></span>`,
+                )
+                .join("")}
+            </div>
+            <div class="postmortem-tip">
+              <img class="postmortem-mina-ava" src="${staffPortrait("mira")}" alt="Mina" />
+              <span><strong>Mina's Studio Note:</strong> ${postMortem.minaTip}</span>
+            </div>
+          </div>
         </div>
         <button class="action-btn amber" id="btn-ceremony-continue" disabled>Waiting for Critics…</button>
       </div>

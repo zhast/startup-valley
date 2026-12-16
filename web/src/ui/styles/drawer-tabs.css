@@ -796,3 +796,31 @@
   background: #fff4d4;
   color: #6b3d07;
 }
+
+/* Phase 3: Collapsible Post-Mortem Breakdown on Released Games Shelf */
+.shelf-postmortem {
+  margin-top: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid #dac5a5;
+  background: #fbf4e6;
+  font-size: 10.5px;
+}
+
+.shelf-postmortem summary {
+  cursor: pointer;
+  font-weight: 800;
+  color: #4d331d;
+  user-select: none;
+}
+
+.shelf-postmortem[open] summary {
+  margin-bottom: 6px;
+}
+
+.shelf-pm-tip {
+  margin-top: 6px;
+  font-size: 10.5px;
+  color: #5b3c20;
+  line-height: 1.35;
+}

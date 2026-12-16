@@ -473,3 +473,69 @@
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 8px;
 }
+
+/* Phase 3: CRT Arcade Medal Tiers */
+.crt-medal-pill {
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  background: rgba(255, 245, 220, 0.12);
+  border: 1px solid rgba(255, 224, 150, 0.35);
+  color: #e6d4b5;
+}
+
+.crt-medal-pill.tier-bronze {
+  background: #5c3318;
+  border-color: #df9b62;
+  color: #ffdfc2;
+}
+
+.crt-medal-pill.tier-silver {
+  background: #2f4252;
+  border-color: #b7d2e8;
+  color: #edf6ff;
+}
+
+.crt-medal-pill.tier-gold {
+  background: #6b4606;
+  border-color: #ffd54f;
+  color: #fff3b0;
+}
+
+.arcade-medal-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  margin-left: 4px;
+  vertical-align: middle;
+}
+
+.arcade-medal-chip.tier-bronze {
+  background: #6b3d1e;
+  color: #ffe2c8;
+  border: 1px solid #d49059;
+}
+
+.arcade-medal-chip.tier-silver {
+  background: #364b5c;
+  color: #eaf4ff;
+  border: 1px solid #a8c4db;
+}
+
+.arcade-medal-chip.tier-gold {
+  background: #784f08;
+  color: #fff3b0;
+  border: 1px solid #ffd54f;
+}
+
+.arcade-medal-chip.tier-none {
+  background: rgba(255, 255, 255, 0.08);
+  color: #9cb4bf;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}

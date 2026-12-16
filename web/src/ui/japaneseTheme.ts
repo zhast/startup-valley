@@ -1189,3 +1189,108 @@ export function drawDailyOmikuji(day: number, favoredTopicNames: string[]): { ra
   return { ...pick, hint };
 }
 
+// ---------------------------------------------------------------------------
+// Actionable Launch Review Post-Mortem Breakdown (Pure Authoritative Read)
+// ---------------------------------------------------------------------------
+export interface PostMortemPill {
+  id: "fit" | "craft" | "polish" | "market";
+  label: string;
+  value: string;
+  tone: "great" | "good" | "amber" | "danger";
+}
+
+export interface LaunchPostMortem {
+  pills: PostMortemPill[];
+  minaTip: string;
+}
+
+export interface PostMortemMarketContext {
+  trendTopicIds?: string[] | null;
+  rivalTopicId?: string | null;
+}
+
+export function computeLaunchPostMortem(
+  product: any,
+  market?: PostMortemMarketContext,
+): LaunchPostMortem {
+  const score = Number(product?.review?.score ?? 0);
+  const fit = String(product?.fit ?? "good");
+  const d = Math.max(0, Number(product?.design ?? 0));
+  const c = Math.max(0, Number(product?.tech ?? 0));
+  const h = Math.max(0, Number(product?.hype ?? 0));
+  const totalCraft = d + c + h;
+  const maxStat = Math.max(d, c, h, 1);
+  const minStat = Math.min(d, c, h);
+
+  const fitMap: Record<string, { value: string; tone: PostMortemPill["tone"] }> = {
+    great: { value: "★ Great", tone: "great" },
+    good:  { value: "○ Good", tone: "good" },
+    okay:  { value: "△ Okay", tone: "amber" },
+    bad:   { value: "× Tough", tone: "danger" },
+  };
+  const fitPillInfo = fitMap[fit] ?? { value: "○ Good", tone: "good" as const };
+
+  let craftVal = `${d}D · ${c}C · ${h}H`;
+  let craftTone: PostMortemPill["tone"] = "good";
+  if (totalCraft >= 24 && minStat >= maxStat * 0.45) {
+    craftVal = `Balanced (${d}D·${c}C·${h}H)`;
+    craftTone = "great";
+  } else if (totalCraft < 12) {
+    craftVal = `Early Craft (${d}D·${c}C·${h}H)`;
+    craftTone = "amber";
+  } else {
+    const lead = d >= c && d >= h ? "Design-Led" : c >= d && c >= h ? "Tech-Led" : "Hype-Led";
+    craftVal = `${lead} (${d}D·${c}C·${h}H)`;
+    craftTone = minStat < maxStat * 0.35 ? "amber" : "good";
+  }
+
+  const bugCount =
+    typeof product?.bugs === "number"
+      ? Math.max(0, product.bugs)
+      : Math.max(0, Number(product?.bugs?.count ?? 0));
+  const polishPill: PostMortemPill =
+    bugCount === 0
+      ? { id: "polish", label: "Polish", value: "✓ 0 Bugs Clean!", tone: "great" }
+      : bugCount === 1
+      ? { id: "polish", label: "Polish", value: "🐞 1 Bug Left", tone: "amber" }
+      : { id: "polish", label: "Polish", value: `🐞 ${bugCount} Bugs Left`, tone: "danger" };
+
+  const trendIds = market?.trendTopicIds ?? [];
+  const topicId = String(product?.topicId ?? "");
+  const isTrendHit = Boolean(topicId && trendIds.includes(topicId));
+  const isRivalClash = Boolean(topicId && market?.rivalTopicId && market.rivalTopicId === topicId);
+  const marketPill: PostMortemPill = isTrendHit
+    ? { id: "market", label: "Market Timing", value: "🔥 +20% Trend", tone: "great" }
+    : isRivalClash
+    ? { id: "market", label: "Market Timing", value: "⚠ −10% Rival", tone: "danger" }
+    : { id: "market", label: "Market Timing", value: "🌿 Neutral", tone: "good" };
+
+  const pills: PostMortemPill[] = [
+    { id: "fit", label: "Combo Fit", value: fitPillInfo.value, tone: fitPillInfo.tone },
+    { id: "craft", label: "Craft Balance", value: craftVal, tone: craftTone },
+    polishPill,
+    marketPill,
+  ];
+
+  // Actionable 1-line Mina Studio Tip prioritized by highest impact toward 9-10/10 Gold Foil
+  let minaTip: string;
+  if (score >= 9) {
+    minaTip = "Gold Foil hit! Spin up a Sequel or enter the Golden Cartridge Awards while Kamakura fans are buzzing!";
+  } else if (bugCount > 0) {
+    minaTip = `Clear those ${bugCount} remaining bug${bugCount === 1 ? "" : "s"} before shipping (or swat desk bugs!) to keep critics from docking polish points.`;
+  } else if (fit === "bad" || fit === "okay") {
+    minaTip = "Explore glinting Kamakura Field Notes to uncover 💡 Great Combo rumors before picking your next Theme × Genre!";
+  } else if (isRivalClash) {
+    minaTip = "Kitsune Softworks clashed with this theme (-10%)—check the Morning Gazette or Board to dodge their seasonal pick next launch!";
+  } else if (totalCraft < 22) {
+    const weakest = d <= c && d <= h ? "Design" : c <= d && c <= h ? "Tech" : "Hype";
+    minaTip = `Boost ${weakest} with studio upgrades, crew training, or Focus shifts to push your next cartridge toward 9–10/10!`;
+  } else if (!isTrendHit) {
+    minaTip = "Pair a ★ Great combo with a 🔥 Seasonal Trend (+20%) or an Engine upgrade to break into 9–10/10 Gold Foil!";
+  } else {
+    minaTip = "Strong launch craft! Add a Stretch Feature or recruit & train teammates to chase a 10/10 Kamakura classic!";
+  }
+
+  return { pills, minaTip };
+}
+

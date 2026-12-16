@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { StudioAudio } from "../engine/audio";
 import type { FestivalAtmosphereId, SceneId, SeasonId } from "../engine/types";
-import type { MorningMailItem } from "./japaneseTheme";
+import type { MorningMailItem, PostMortemMarketContext } from "./japaneseTheme";
 import type {
   AwardTrophyRecord,
   ChapterNum,
@@ -139,8 +139,8 @@ export class StudioModals {
     this.onPauseChange(false);
   }
 
-  showReviewCeremony(product: any, onDone?: () => void): void {
-    renderReviewCeremony(this.host, product, onDone);
+  showReviewCeremony(product: any, onDone?: () => void, market?: PostMortemMarketContext): void {
+    renderReviewCeremony(this.host, product, onDone, market);
   }
 
   showDayLedger(data: DayLedgerData, onWakeUp?: () => void): void {

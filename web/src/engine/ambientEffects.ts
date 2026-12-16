@@ -148,6 +148,8 @@ export class AmbientEffects {
   private birds: CoastalBird[] = [];
   private cloudShadows: CloudShadow[] = [];
   private catHearts: CatHeart[] = [];
+  private catPounceSparks: Array<{ x: number; y: number; vx: number; vy: number; age: number; life: number; color: number }> = [];
+  private catPounceTimer = 0;
   private skyLanterns: SkyLantern[] = [];
   private fireworks: FireworkBurst[] = [];
   private fireflies: SummerFirefly[] = [];
@@ -202,6 +204,8 @@ export class AmbientEffects {
     this.catSpot = catSpot;
     this.catVisible = Boolean(catSpot && !catSpot.requiresUpgrade);
     this.catHearts = [];
+    this.catPounceSparks = [];
+    this.catPounceTimer = 0;
     this.pondRipples = [];
     this.koiFeedTarget = null;
     this.skyLanterns = [];
@@ -456,6 +460,37 @@ export class AmbientEffects {
         vy: -14 - (i % 3) * 4,
         age: 0,
         life: 1.25 + (i % 2) * 0.25,
+      });
+    }
+  }
+
+  /** Joyful Feather-Toy Pounce Sparkle when Niboshi Treats are owned (strictly clear of StaticBox!). */
+  triggerCatPounceBurst(): void {
+    if (!this.catSpot) return;
+    const cx = this.catSpot.x + this.catSpot.w * 0.5;
+    const cy = this.catSpot.y + 4;
+    this.catPounceTimer = 0.9;
+    const colors = [0xffe066, 0xff8a7a, 0xfff7e0, 0x8ef2d4];
+    for (let i = 0; i < 10; i++) {
+      const ang = (i / 10) * Math.PI * 2;
+      this.catPounceSparks.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(ang) * (16 + (i % 3) * 6),
+        vy: Math.sin(ang) * 10 - 12,
+        age: 0,
+        life: 0.72 + (i % 2) * 0.18,
+        color: colors[i % colors.length],
+      });
+    }
+    for (let i = 0; i < 4; i++) {
+      this.catHearts.push({
+        x: cx + (i - 1.5) * 5,
+        y: cy - 3,
+        vx: (i - 1.5) * 6,
+        vy: -18 - (i % 2) * 4,
+        age: 0,
+        life: 1.15,
       });
     }
   }
@@ -852,10 +887,46 @@ export class AmbientEffects {
       this.drawPixelHeart(this.fxGfx, h.x, h.y, 0xe85d75, Math.min(0.95, a));
     }
 
+    // Render playful Feather-Toy Pounce Sparkles
+    for (let i = this.catPounceSparks.length - 1; i >= 0; i--) {
+      const sp = this.catPounceSparks[i];
+      sp.age += dt;
+      if (sp.age >= sp.life) {
+        this.catPounceSparks.splice(i, 1);
+        continue;
+      }
+      sp.x += sp.vx * dt;
+      sp.y += sp.vy * dt;
+      sp.vy += 26 * dt;
+      const a = Math.max(0, 1 - sp.age / sp.life);
+      this.fxGfx.rect(Math.round(sp.x), Math.round(sp.y), 2, 2).fill({ color: sp.color, alpha: a });
+    }
+    if (this.catPounceTimer > 0) this.catPounceTimer = Math.max(0, this.catPounceTimer - dt);
+
     if (this.sceneId !== "studio" || !this.catSpot || !this.catVisible) return;
 
     const cx = Math.round(this.catSpot.x + this.catSpot.w * 0.5);
     const cy = Math.round(this.catSpot.y + 4);
+
+    // Subtle periodic ear-twitch pixel frame every ~4.6s while resting
+    const earCycle = this.elapsed % 4.6;
+    if (earCycle < 0.34 && this.catPounceTimer <= 0) {
+      const lift = earCycle < 0.17 ? 1 : 0;
+      this.fxGfx.rect(cx - 4, cy - 2 - lift, 2, 1).fill({ color: 0xe38f3d, alpha: 0.92 });
+      this.fxGfx.rect(cx + 1, cy - 2 - lift, 2, 1).fill({ color: 0xe38f3d, alpha: 0.92 });
+      this.fxGfx.rect(cx - 3, cy - 1 - lift, 1, 1).fill({ color: 0xf7b2a8, alpha: 0.85 });
+    }
+
+    // Playful feather-toy wand & happy paw-hop burst during Niboshi pounce
+    if (this.catPounceTimer > 0) {
+      const p = 1 - this.catPounceTimer / 0.9;
+      const hop = Math.round(Math.sin(p * Math.PI * 2) * 3);
+      const wandX = cx - 9 + Math.round(Math.sin(p * Math.PI * 3) * 4);
+      const wandY = cy - 6 - Math.abs(hop);
+      this.fxGfx.rect(wandX, wandY, 4, 1).fill({ color: 0xff8c69, alpha: 0.95 });
+      this.fxGfx.rect(wandX + 1, wandY - 1, 2, 1).fill({ color: 0xffe478, alpha: 0.95 });
+      this.fxGfx.rect(cx - 2, cy + 2 - Math.abs(hop), 4, 2).fill({ color: 0xf7cf86, alpha: 0.92 });
+    }
 
     // Gentle rhythmic sleeping pixel Zzz rising softly from Mikan while resting
     for (let i = 0; i < 2; i++) {

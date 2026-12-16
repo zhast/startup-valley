@@ -1,7 +1,14 @@
 import type { StudioAudio } from "../engine/audio";
 import { isGoldBoxArt, renderBoxArtDataUrl } from "./boxArt";
 import { topicName, typeName } from "./japaneseTheme";
-import { getCrtGenreMode, getCrtHighScore, recordCrtHighScore, type CrtGenreModeId } from "./storyEngine";
+import {
+  getCrtGenreMode,
+  getCrtHighScore,
+  getCrtMedalTier,
+  recordCrtHighScore,
+  type CrtGenreModeId,
+  type CrtMedalTier,
+} from "./storyEngine";
 
 export interface CrtCartridgeSpec {
   id: string;
@@ -229,6 +236,7 @@ export class RetroCrtModal {
   private ctx: CanvasRenderingContext2D | null = null;
   private scoreEl: HTMLElement | null = null;
   private hiScoreEl: HTMLElement | null = null;
+  private medalEl: HTMLElement | null = null;
   private bgmBtn: HTMLButtonElement | null = null;
   private bgmOn = true;
 
@@ -236,6 +244,9 @@ export class RetroCrtModal {
   private genreMode: CrtGenreModeId = "action";
   private score = 0;
   private hiScore = 0;
+  private startingHiScore = 0;
+  private brokeRecordThisRun = false;
+  private newRecordBannerTimer = 0;
   private combo = 1;
   private hitStopTimer = 0;
   private heroY = 0; // Action mode: height above ground
@@ -283,6 +294,14 @@ export class RetroCrtModal {
     return this.genreMode;
   }
 
+  getMedalTier(): CrtMedalTier | null {
+    return getCrtMedalTier(Math.max(this.score, this.hiScore));
+  }
+
+  private getWaveSpeedMult(): number {
+    return this.score >= 40 ? 1 + Math.min(0.65, (this.score - 40) * 0.0045) : 1;
+  }
+
   open(spec: CrtCartridgeSpec): void {
     const prevFocus = document.activeElement instanceof HTMLElement && !this.overlay.contains(document.activeElement)
       ? document.activeElement
@@ -298,6 +317,9 @@ export class RetroCrtModal {
     const scoreKey = spec.id || `${spec.topicId}:${spec.typeId}`;
     this.score = 0;
     this.hiScore = getCrtHighScore(scoreKey);
+    this.startingHiScore = this.hiScore;
+    this.brokeRecordThisRun = false;
+    this.newRecordBannerTimer = 0;
     this.combo = 1;
     this.hitStopTimer = 0;
     this.heroY = 0;
@@ -368,6 +390,7 @@ export class RetroCrtModal {
           </div>
           <div class="crt-bezel-foot">
             <span class="crt-brand-plate">SHONAN TRINITRON · ${modeSpec.badge} MODE</span>
+            <span class="crt-medal-pill${getCrtMedalTier(this.hiScore) ? ` tier-${getCrtMedalTier(this.hiScore)!.id}` : ""}" id="crt-medal-badge">${this.formatMedalLabel(this.hiScore)}</span>
             <span class="crt-led-dot" title="Power On"></span>
           </div>
         </div>
@@ -387,6 +410,7 @@ export class RetroCrtModal {
     if (this.ctx) this.ctx.imageSmoothingEnabled = false;
     this.scoreEl = this.overlay.querySelector<HTMLElement>("#crt-score-val");
     this.hiScoreEl = this.overlay.querySelector<HTMLElement>("#crt-hiscore-val");
+    this.medalEl = this.overlay.querySelector<HTMLElement>("#crt-medal-badge");
     this.bgmBtn = this.overlay.querySelector<HTMLButtonElement>("#btn-crt-bgm");
 
     this.overlay.querySelector("#btn-crt-close")!.addEventListener("click", () => this.close());
@@ -572,15 +596,31 @@ export class RetroCrtModal {
     if (el) el.textContent = `×${this.combo}`;
   }
 
+  private formatMedalLabel(bestScore: number): string {
+    const tier = getCrtMedalTier(bestScore);
+    if (tier) return `${tier.icon} ${tier.id.toUpperCase()} (${tier.minScore}+)`;
+    return "🥉 30 · 🥈 60 · 🥇 100";
+  }
+
   private addScore(points: number): void {
     if (!this.activeSpec) return;
     this.score += points;
     const key = this.activeSpec.id || `${this.activeSpec.topicId}:${this.activeSpec.typeId}`;
     if (this.score > this.hiScore) {
       this.hiScore = recordCrtHighScore(key, this.score);
+      if (!this.brokeRecordThisRun && (this.startingHiScore > 0 || this.score >= 30)) {
+        this.brokeRecordThisRun = true;
+        this.newRecordBannerTimer = 2.6;
+        this.audio.playMilestoneFanfare();
+      }
     }
     if (this.scoreEl) this.scoreEl.textContent = String(this.score).padStart(4, "0");
     if (this.hiScoreEl) this.hiScoreEl.textContent = String(this.hiScore).padStart(4, "0");
+    if (this.medalEl) {
+      const tier = getCrtMedalTier(this.hiScore);
+      this.medalEl.textContent = this.formatMedalLabel(this.hiScore);
+      this.medalEl.className = `crt-medal-pill${tier ? ` tier-${tier.id}` : ""}`;
+    }
   }
 
   private readonly loop = (ts: number): void => {
@@ -595,13 +635,16 @@ export class RetroCrtModal {
   private update(dt: number): void {
     this.elapsed += dt;
     if (this.actionFlash > 0) this.actionFlash = Math.max(0, this.actionFlash - dt);
+    if (this.newRecordBannerTimer > 0) this.newRecordBannerTimer = Math.max(0, this.newRecordBannerTimer - dt);
     if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - dt);
       return;
     }
 
+    const waveMult = this.getWaveSpeedMult();
+
     if (this.genreMode === "puzzle") {
-      const speed = 3.2 + Math.min(2.2, this.score * 0.004);
+      const speed = (3.2 + Math.min(2.2, this.score * 0.004)) * waveMult;
       this.puzzleCursor += this.puzzleDir * speed * dt;
       if (this.puzzleCursor >= 4) {
         this.puzzleCursor = 4;
@@ -611,7 +654,7 @@ export class RetroCrtModal {
         this.puzzleDir = 1;
       }
     } else if (this.genreMode === "rhythm") {
-      this.rhythmSpawnTimer -= dt;
+      this.rhythmSpawnTimer -= dt * waveMult;
       if (this.rhythmSpawnTimer <= 0) {
         this.rhythmSpawnTimer = 0.85;
         const kinds: Array<"tea" | "note" | "heart"> = ["tea", "note", "heart"];
@@ -619,7 +662,7 @@ export class RetroCrtModal {
       }
       for (let i = this.rhythmItems.length - 1; i >= 0; i--) {
         const it = this.rhythmItems[i];
-        it.x -= 48 * dt;
+        it.x -= 48 * waveMult * dt;
         if (it.x < -12 || it.hit) this.rhythmItems.splice(i, 1);
       }
     } else {
@@ -633,14 +676,14 @@ export class RetroCrtModal {
         }
       }
 
-      this.spawnTimer -= dt;
+      this.spawnTimer -= dt * waveMult;
       if (this.spawnTimer <= 0) {
         this.spawnTimer = 1.05 + (Math.sin(this.elapsed * 3.1) * 0.25 + 0.25);
         const isBonus = Math.floor(this.elapsed * 2.7) % 2 === 0;
         this.entities.push({
           x: CRT_W + 12,
           y: isBonus ? GROUND_Y - 12 - (Math.floor(this.elapsed * 7) % 14) : GROUND_Y,
-          vx: -44 - Math.min(22, this.score * 0.04),
+          vx: (-44 - Math.min(22, this.score * 0.04)) * waveMult,
           kind: isBonus ? "bonus" : "obstacle",
           seed: Math.floor(this.elapsed * 100),
         });
@@ -770,7 +813,26 @@ export class RetroCrtModal {
       }
     }
 
-    // 7. Bottom pixel banner strip with Game Title
+    // 7. Celebratory "★ NEW HI-SCORE!" pixel banner + wave speed badge
+    if (this.newRecordBannerTimer > 0 && Math.floor(this.elapsed * 9) % 2 === 0) {
+      ctx.fillStyle = "#5c2e04";
+      ctx.fillRect(32, 16, 96, 12);
+      ctx.strokeStyle = "#ffd95e";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(32.5, 16.5, 95, 11);
+      ctx.fillStyle = "#ffe978";
+      ctx.font = "bold 7px monospace";
+      ctx.fillText("★ NEW HI-SCORE! ★", 41, 24);
+    } else if (this.score >= 40) {
+      const mult = this.getWaveSpeedMult().toFixed(1);
+      ctx.fillStyle = "rgba(18, 12, 24, 0.7)";
+      ctx.fillRect(CRT_W - 44, 15, 40, 10);
+      ctx.fillStyle = "#8ff5d4";
+      ctx.font = "bold 6px monospace";
+      ctx.fillText(`SPD ×${mult}`, CRT_W - 41, 22);
+    }
+
+    // 8. Bottom pixel banner strip with Game Title
     ctx.fillStyle = "rgba(12, 8, 18, 0.72)";
     ctx.fillRect(0, CRT_H - 11, CRT_W, 11);
     ctx.fillStyle = "#fff6e0";

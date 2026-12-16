@@ -1105,3 +1105,30 @@ export function setStudioCrest(crest: StudioCrestId): StoryState {
   saveStoryState(st);
   return st;
 }
+
+// ---------------------------------------------------------------------------
+// 16-Bit CRT Arcade Medal Tiers (Bronze 30+, Silver 60+, Gold 100+)
+// ---------------------------------------------------------------------------
+export type CrtMedalId = "bronze" | "silver" | "gold";
+
+export interface CrtMedalTier {
+  id: CrtMedalId;
+  icon: string;
+  label: string;
+  shortLabel: string;
+  minScore: number;
+}
+
+export function getCrtMedalTier(score: number): CrtMedalTier | null {
+  const s = Math.max(0, Math.floor(Number(score) || 0));
+  if (s >= 100) {
+    return { id: "gold", icon: "🥇", label: "Gold Medal (100+)", shortLabel: "🥇 Gold", minScore: 100 };
+  }
+  if (s >= 60) {
+    return { id: "silver", icon: "🥈", label: "Silver Medal (60+)", shortLabel: "🥈 Silver", minScore: 60 };
+  }
+  if (s >= 30) {
+    return { id: "bronze", icon: "🥉", label: "Bronze Medal (30+)", shortLabel: "🥉 Bronze", minScore: 30 };
+  }
+  return null;
+}

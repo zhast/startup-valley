@@ -1809,3 +1809,92 @@
   line-height: 1.45;
   margin-top: 4px;
 }
+
+/* Phase 3: Launch Review Post-Mortem Craft Breakdown */
+.postmortem-box {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed #d6bc93;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  text-align: left;
+}
+
+.postmortem-pills {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.postmortem-pills.compact {
+  gap: 4px;
+}
+
+.postmortem-pill {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 7px;
+  font-size: 10.5px;
+  border: 1.5px solid #d4bea0;
+  background: #fffdf7;
+  color: #3a2417;
+}
+
+.postmortem-pill .pm-lbl {
+  font-size: 9.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  opacity: 0.78;
+}
+
+.postmortem-pill.tone-great {
+  border-color: #2f7d47;
+  background: #e6f6ea;
+  color: #19532b;
+}
+
+.postmortem-pill.tone-good {
+  border-color: #467b76;
+  background: #eaf6f4;
+  color: #1c4c48;
+}
+
+.postmortem-pill.tone-amber {
+  border-color: #c88725;
+  background: #fff4d6;
+  color: #7a4506;
+}
+
+.postmortem-pill.tone-danger {
+  border-color: #c54d40;
+  background: #fde9e6;
+  color: #842319;
+}
+
+.postmortem-tip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #fff8e4;
+  border: 1px solid #ddb86d;
+  font-size: 11px;
+  line-height: 1.35;
+  color: #3d2616;
+}
+
+.postmortem-mina-ava {
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  border: 1.5px solid #57331e;
+  background: #f5e6cc;
+  image-rendering: pixelated;
+  flex-shrink: 0;
+}
