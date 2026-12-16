@@ -929,10 +929,29 @@ export class DioramaApp {
     if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 42, "code", "0 Bugs!");
   }
 
-  burstShipCelebration(): void {
+  burstShipCelebration(opts?: { title?: string; score?: number; isFirstLaunch?: boolean }): void {
     if (!this.loaded) return;
-    for (const emp of this.employees.values()) this.bubbles.spawn(emp.x, emp.y - 40, "ship");
-    if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 42, "hype", "LAUNCHED!");
+    this.audio.playCoin();
+    for (const emp of this.employees.values()) {
+      this.bubbles.spawn(emp.x, emp.y - 40, "ship", opts?.isFirstLaunch ? "We shipped! ♥" : "Shipped! ★", true);
+    }
+    if (this.founder) {
+      this.bubbles.spawn(this.founder.x, this.founder.y - 42, "hype", "LAUNCHED!", true);
+    }
+    const shortTitle = opts?.title ? (opts.title.length > 16 ? `${opts.title.slice(0, 15)}…` : opts.title) : null;
+    const cheerLine = shortTitle
+      ? opts?.isFirstLaunch
+        ? `We did it! "${shortTitle}" is out! ♥`
+        : opts?.score
+        ? `"${shortTitle}" (★${opts.score}/10) is out! ♥`
+        : `"${shortTitle}" just launched! ♥`
+      : "Our newest cartridge is out! ♥";
+    const greeter = this.npcs.get("haru") ?? this.employees.get("mira") ?? [...this.npcs.values()][0] ?? null;
+    if (greeter) {
+      this.faceEachOther(greeter);
+      greeter.triggerBark(cheerLine, -12, -2);
+      this.bubbles.spawn(greeter.x, greeter.y - 44, "heart", "♥", true);
+    }
   }
 
   spawnWorkBubblesNow(): void {

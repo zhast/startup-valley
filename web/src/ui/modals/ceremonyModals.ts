@@ -146,6 +146,13 @@ export function renderReviewCeremony(
     host.addTimer(t);
   });
 
+  let doneFired = false;
+  const finishOnce = () => {
+    if (doneFired) return;
+    doneFired = true;
+    onDone?.();
+  };
+
   const revealSummaryAt = 220 + cards.length * 400 + 260;
   const summaryTimer = window.setTimeout(() => {
     drumrollEl.style.display = "none";
@@ -153,6 +160,7 @@ export function renderReviewCeremony(
     summaryEl.classList.add("revealed");
     contBtn.disabled = false;
     contBtn.textContent = "Celebrate & Return to Studio";
+    contBtn.focus({ preventScroll: true });
     host.audio.playCoin();
   }, revealSummaryAt);
   host.addTimer(summaryTimer);
@@ -160,8 +168,9 @@ export function renderReviewCeremony(
   contBtn.addEventListener("click", () => {
     host.audio.playUiClick();
     host.close();
-    onDone?.();
+    finishOnce();
   });
+  host.registerOnDismiss(() => finishOnce());
 }
 
 export function renderDayLedger(

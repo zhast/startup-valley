@@ -598,18 +598,33 @@ try {
   await page.waitForTimeout(1900);
   const pmCheck = await page.evaluate(() => {
     const pm = document.getElementById("review-postmortem");
+    const activeId = document.activeElement?.id || null;
     return {
       pills: pm ? pm.querySelectorAll(".postmortem-pill").length : 0,
       tip: pm?.querySelector(".postmortem-tip")?.textContent?.trim() || "",
+      activeId,
     };
   });
-  if (pmCheck.pills !== 4 || !pmCheck.tip.includes("Mina's Studio Note")) {
-    throw new Error(`Expected 4 Post-Mortem Craft Pills & Mina's Studio Note on Launch Review Ceremony, got: ${JSON.stringify(pmCheck)}`);
+  if (pmCheck.pills !== 4 || !pmCheck.tip.includes("Mina's Studio Note") || pmCheck.activeId !== "btn-ceremony-continue") {
+    throw new Error(`Expected 4 Post-Mortem Craft Pills, Mina's Studio Note, and focused #btn-ceremony-continue, got: ${JSON.stringify(pmCheck)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "34_review_postmortem_and_crt_medals.png") });
   console.log("LAUNCH_POSTMORTEM_PASS:", JSON.stringify(pmCheck));
   await page.click("#btn-ceremony-continue");
   await page.waitForTimeout(280);
+  const liveCelebrationCheck = await page.evaluate(() => {
+    const app = window.__SV_DIORAMA__.app;
+    const bubbles = app?.bubbles?.layer?.children?.length ?? 0;
+    const haru = app?.npcs?.get?.("haru");
+    return {
+      bunting: app.isLaunchDayBuntingVisible(),
+      bubbles,
+      haruBarkVisible: Boolean(haru?.barkBox?.visible),
+    };
+  });
+  if (!liveCelebrationCheck.bunting || liveCelebrationCheck.bubbles <= 0 || !liveCelebrationCheck.haruBarkVisible) {
+    throw new Error(`Expected live post-ceremony studio celebration (bunting + bubbles + Haru cheer), got: ${JSON.stringify(liveCelebrationCheck)}`);
+  }
 
   // Verify Calm Post-Launch Breathing Room: NO modal hijack right after Review Ceremony,
   // and #btn-story-journal pulses cleanly with @keyframes gentle-pulse (suppressed under Calm Motion)!

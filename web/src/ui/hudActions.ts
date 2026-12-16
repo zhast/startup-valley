@@ -40,29 +40,36 @@ export async function executeEarlyAccess(host: HudLifecycleHost, productId: stri
     await host.worker.earlyAccess();
     const boot = await host.worker.bootstrap();
     await host.syncFromBootstrap(boot, false, true);
-    host.app.burstShipCelebration();
     host.toggleDrawer(false);
-    const shipped =
-      (boot?.journey?.tycoon?.history ?? []).find((p: any) => p.id === productId) ??
-      boot?.journey?.tycoon?.history?.[0];
+    const history: any[] = boot?.journey?.tycoon?.history ?? [];
+    const shipped = history.find((p: any) => p.id === productId) ?? history[0];
     if (shipped) {
       const tyc = boot?.journey?.tycoon ?? {};
       const market = {
         trendTopicIds: extractFavoredTopicIds(tyc.calendar),
         rivalTopicId: tyc.rival?.topicId ?? null,
       };
+      const shippedTitle = displayProductName(shipped);
+      const isFirstLaunch = history.length === 1;
       host.modals.showReviewCeremony(
         shipped,
         () => {
+          host.app.burstShipCelebration({
+            title: shippedTitle,
+            score: Number(shipped.review?.score ?? 0),
+            isFirstLaunch,
+          });
           const pendingCh = host.announcePendingStoryChapter?.() ?? null;
           if (pendingCh !== null) {
-            host.toast(`Shipped "${displayProductName(shipped)}"! Celebrate, or click 📖 Ch. ${pendingCh} when ready.`);
+            host.toast(`Shipped "${shippedTitle}"! Celebrate, or click 📖 Ch. ${pendingCh} when ready.`);
           } else {
-            host.toast(`Shipped "${displayProductName(shipped)}" in Early Access!`);
+            host.toast(`Shipped "${shippedTitle}" in Early Access!`);
           }
         },
         market,
       );
+    } else {
+      host.app.burstShipCelebration();
     }
   } catch (e: any) {
     host.toast(sanitizeText(e.message || "Early Access unavailable"));
@@ -75,30 +82,36 @@ export async function executeRelease(host: HudLifecycleHost, productId: string):
     await host.worker.releaseProject(productId);
     const boot = await host.worker.bootstrap();
     await host.syncFromBootstrap(boot, false, true);
-    host.app.burstShipCelebration();
     host.toggleDrawer(false);
-    const shipped =
-      (boot?.journey?.tycoon?.history ?? []).find((p: any) => p.id === productId) ??
-      boot?.journey?.tycoon?.history?.[0];
+    const history: any[] = boot?.journey?.tycoon?.history ?? [];
+    const shipped = history.find((p: any) => p.id === productId) ?? history[0];
     if (shipped) {
       const tyc = boot?.journey?.tycoon ?? {};
       const market = {
         trendTopicIds: extractFavoredTopicIds(tyc.calendar),
         rivalTopicId: tyc.rival?.topicId ?? null,
       };
+      const shippedTitle = displayProductName(shipped);
+      const isFirstLaunch = history.length === 1;
       host.modals.showReviewCeremony(
         shipped,
         () => {
+          host.app.burstShipCelebration({
+            title: shippedTitle,
+            score: Number(shipped.review?.score ?? 0),
+            isFirstLaunch,
+          });
           const pendingCh = host.announcePendingStoryChapter?.() ?? null;
           if (pendingCh !== null) {
-            host.toast(`"${displayProductName(shipped)}" is selling! Celebrate on the veranda, or click 📖 Ch. ${pendingCh} when ready.`);
+            host.toast(`"${shippedTitle}" is selling! Celebrate on the veranda, or click 📖 Ch. ${pendingCh} when ready.`);
           } else {
-            host.toast(`"${displayProductName(shipped)}" is now selling! Check the Games Shelf for patches & sequels.`);
+            host.toast(`"${shippedTitle}" is now selling! Check the Games Shelf for patches & sequels.`);
           }
         },
         market,
       );
     } else {
+      host.app.burstShipCelebration();
       host.toast("Game shipped! Launch sales are rolling in!");
       host.announcePendingStoryChapter?.();
     }

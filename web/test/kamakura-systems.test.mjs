@@ -2804,7 +2804,7 @@ test("releaseDeferral: executeRelease and executeEarlyAccess defer Chapter 2 via
       studioName: "Release Test Studio",
       app: {
         audio: { playUiClick: () => log.push("click") },
-        burstShipCelebration: () => log.push("burst"),
+        burstShipCelebration: (opts) => log.push(`burst:${Boolean(opts?.isFirstLaunch)}`),
       },
       worker: {
         releaseProject: async (pid) => log.push(`release:${pid}`),
@@ -2846,6 +2846,9 @@ test("releaseDeferral: executeRelease and executeEarlyAccess defer Chapter 2 via
   assert.ok(rel.log.includes("sync:reset=false,skipStory=true"), "executeRelease must pass skipStoryAutoTrigger=true");
   assert.ok(rel.log.includes("announcePending:2"), "executeRelease must announce pending chapter on review close");
   assert.equal(rel.log.includes("UNEXPECTED_AUTO_STORY"), false);
+  const reviewIdx = rel.log.indexOf("reviewModal");
+  const burstIdx = rel.log.indexOf("burst:true");
+  assert.ok(reviewIdx >= 0 && burstIdx > reviewIdx, `Ship celebration must fire AFTER review ceremony closes (not behind blurred modal): ${JSON.stringify(rel.log)}`);
 
   const ea = makeHost();
   await hudActionsMod.executeEarlyAccess(ea.host, "p_ship_1");

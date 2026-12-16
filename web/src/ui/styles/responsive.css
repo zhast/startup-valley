@@ -225,6 +225,9 @@
   .milestone-grid {
     grid-template-columns: 1fr;
   }
+  .postmortem-pills {
+    grid-template-columns: 1fr;
+  }
 }
 
 
