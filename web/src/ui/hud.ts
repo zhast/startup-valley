@@ -134,6 +134,8 @@ export class StudioHud {
   private confirmNewStudio = false;
   private confirmCancelBuild = false;
   private pivotOpen = false;
+  private pitchAdvancedOpen: boolean | null = null;
+  private buildTacticsOpen: boolean | null = null;
   private photoMode = false;
   private prevCashCents: number | null = null;
   private prevFans: number | null = null;
@@ -148,6 +150,7 @@ export class StudioHud {
     selectedPrice: 100,
     selectedMarketing: "none",
     selectedEngine: "",
+    userSelectedEngine: null,
     selectedShellId: "classic",
     selectedStickerId: "none",
   };
@@ -1310,6 +1313,12 @@ export class StudioHud {
       setRenamingProductId: (id) => { this.renamingProductId = id; },
       getPivotOpen: () => this.pivotOpen,
       setPivotOpen: (open) => { this.pivotOpen = open; },
+      getPitchAdvancedOpen: () => this.pitchAdvancedOpen,
+      setPitchAdvancedOpen: (open) => { this.pitchAdvancedOpen = open; },
+      getBuildTacticsOpen: () => this.buildTacticsOpen,
+      setBuildTacticsOpen: (open) => { this.buildTacticsOpen = open; },
+      hasPendingSparkForActiveBuild: () => this.hasPendingSparkForActiveBuild(),
+      openMidBuildSparkCard: (force) => this.openMidBuildSparkCard(force),
       getConfirmCancelBuild: () => this.confirmCancelBuild,
       setConfirmCancelBuild: (c) => { this.confirmCancelBuild = c; },
       getConfirmNewStudio: () => this.confirmNewStudio,
@@ -1442,6 +1451,8 @@ export class StudioHud {
       this.currentMail = null;
       this.renamingProductId = null;
       this.pivotOpen = false;
+      this.pitchAdvancedOpen = null;
+      this.buildTacticsOpen = null;
       this.confirmCancelBuild = false;
       this.confirmNewStudio = false;
       this.activeTab = "projects";
@@ -1457,6 +1468,7 @@ export class StudioHud {
         selectedPrice: 100,
         selectedMarketing: "none",
         selectedEngine: "",
+        userSelectedEngine: null,
         selectedShellId: "classic",
         selectedStickerId: "none",
       });

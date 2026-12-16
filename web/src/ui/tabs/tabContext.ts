@@ -27,6 +27,7 @@ export interface PitchSelectionState {
   selectedPrice: number;
   selectedMarketing: string;
   selectedEngine: string;
+  userSelectedEngine: string | null;
   selectedShellId: string;
   selectedStickerId: string;
 }
@@ -43,6 +44,12 @@ export interface DrawerTabContext {
   setRenamingProductId: (id: string | null) => void;
   getPivotOpen: () => boolean;
   setPivotOpen: (open: boolean) => void;
+  getPitchAdvancedOpen: () => boolean | null;
+  setPitchAdvancedOpen: (open: boolean) => void;
+  getBuildTacticsOpen: () => boolean | null;
+  setBuildTacticsOpen: (open: boolean) => void;
+  hasPendingSparkForActiveBuild: () => boolean;
+  openMidBuildSparkCard: (force?: boolean) => boolean;
   getConfirmCancelBuild: () => boolean;
   setConfirmCancelBuild: (confirm: boolean) => void;
   getConfirmNewStudio: () => boolean;

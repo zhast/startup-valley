@@ -1403,3 +1403,105 @@ export function computeAvatarDockStatus(input: {
   if (inspired) return `${displayName} · Matcha Inspired ✨`;
   return `${displayName} · Idle on Veranda 🌿`;
 }
+
+// ---------------------------------------------------------------------------
+// Streamlined Pitch & Contextual Build Card Helpers (Pure Presentation Logic)
+// ---------------------------------------------------------------------------
+export interface PitchDisclosureDefaultsInput {
+  shippedCount: number;
+  engineOwned: boolean;
+  engineId?: string | null;
+  userToggledAdvanced?: boolean | null;
+  userEngineChoice?: string | null;
+  focusLabel: string;
+  sizeLabel: string;
+  priceLabel: string;
+}
+
+export interface PitchDisclosureDefaults {
+  advancedOpen: boolean;
+  recommendedEngineId: string;
+  summaryLine: string;
+}
+
+export function computePitchDisclosureDefaults(input: PitchDisclosureDefaultsInput): PitchDisclosureDefaults {
+  const advancedOpen = input.userToggledAdvanced ?? false;
+  const recommendedEngineId =
+    input.userEngineChoice !== null && input.userEngineChoice !== undefined
+      ? input.userEngineChoice
+      : input.engineOwned && input.engineId
+      ? input.engineId
+      : "";
+  const engineTxt = recommendedEngineId ? "Kuma2D" : "Hand-Rolled";
+  const parts = [input.focusLabel || "Balanced", input.sizeLabel || "Standard", engineTxt];
+  if (input.priceLabel && input.priceLabel !== "Standard") {
+    parts.push(input.priceLabel);
+  }
+  return {
+    advancedOpen,
+    recommendedEngineId,
+    summaryLine: parts.join(" · "),
+  };
+}
+
+export interface BuildCardGuidanceInput {
+  ready: boolean;
+  devDays: number;
+  devDaysRequired: number;
+  bugsCount: number;
+  bugsFixing: boolean;
+  hasPendingSpark: boolean;
+  armedTactics: string[];
+  pivotOpen: boolean;
+  userToggledTactics?: boolean | null;
+}
+
+export interface BuildCardGuidance {
+  primaryAction: "ship" | "work_end_day";
+  recommendationBanner: string | null;
+  recommendationTone: "great" | "amber" | "danger" | null;
+  tacticsSummaryLabel: string;
+  tacticsOpen: boolean;
+}
+
+export function computeBuildCardGuidance(input: BuildCardGuidanceInput): BuildCardGuidance {
+  const primaryAction: "ship" | "work_end_day" = input.ready ? "ship" : "work_end_day";
+  let recommendationBanner: string | null = null;
+  let recommendationTone: "great" | "amber" | "danger" | null = null;
+
+  if (input.ready && input.bugsCount > 0) {
+    recommendationBanner = `Ready to ship, with ${input.bugsCount} bug${input.bugsCount === 1 ? "" : "s"} left — squash bugs for a cleaner review or launch now!`;
+    recommendationTone = "amber";
+  } else if (input.hasPendingSpark && !input.ready) {
+    recommendationBanner = "💡 Your team has a creative direction spark for this build — click Team Idea whenever you're ready!";
+    recommendationTone = "great";
+  } else if (!input.ready && input.bugsCount >= 2 && !input.bugsFixing) {
+    recommendationBanner = `🐞 ${input.bugsCount} bugs spotted — arm Squash Bugs (or swat them on the studio desks) for a higher review.`;
+    recommendationTone = "danger";
+  }
+
+  const armed = input.armedTactics.filter(Boolean);
+  const tacticsSummaryLabel =
+    armed.length > 0
+      ? `🧰 Producer Tactics · ${armed.join(" · ")}`
+      : "🧰 Producer Tactics (Sprint, Publisher, Hold, Pivot…)";
+  const tacticsOpen = input.pivotOpen || Boolean(input.userToggledTactics);
+
+  return {
+    primaryAction,
+    recommendationBanner,
+    recommendationTone,
+    tacticsSummaryLabel,
+    tacticsOpen,
+  };
+}
+
+/**
+ * Gives Days 1–3 (first-game onboarding) breathing room by gently deferring the
+ * mid-build Creative Direction Spark into a clickable world + Build Card invitation
+ * instead of hijacking Day 2 morning immediately after the Day Ledger closes.
+ * Later builds (Game #2+ / Day 4+) still run post-wake Spark automatically.
+ */
+export function shouldDeferEarlyMidBuildSpark(input: { day: number; shippedCount: number }): boolean {
+  return input.shippedCount === 0 && input.day <= 3;
+}

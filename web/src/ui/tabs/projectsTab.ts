@@ -21,6 +21,8 @@ import {
   typeName,
 } from "../japaneseTheme";
 import {
+  computeBuildCardGuidance,
+  computePitchDisclosureDefaults,
   computeTeamCraftReadiness,
   computeTeamMemberMood,
   getRumoredCombos,
@@ -51,19 +53,48 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         : "";
     const prodTitle = displayProductName(active);
     const isRenaming = ctx.getRenamingProductId() === active.id;
+    const hasPendingSpark = ctx.hasPendingSparkForActiveBuild();
+    const armedTactics: string[] = [];
+    if (active.feature?.added) armedTactics.push("Side-Quest ✓");
+    if (active.crunch?.state === "armed") armedTactics.push("Sprint Armed ✓");
+    if (active.publisher?.signed) armedTactics.push("Published ✓");
+    if (active.researchSpike?.pending) armedTactics.push("Spike Armed ✓");
+    if (active.slip?.pending) armedTactics.push("Day Held ✓");
+    const guidance = computeBuildCardGuidance({
+      ready: Boolean(active.ready),
+      devDays: Number(active.devDays ?? 0),
+      devDaysRequired: Number(active.devDaysRequired ?? 3),
+      bugsCount: bugsRem,
+      bugsFixing: Boolean(bugs?.fixing),
+      hasPendingSpark,
+      armedTactics,
+      pivotOpen: ctx.getPivotOpen(),
+      userToggledTactics: ctx.getBuildTacticsOpen(),
+    });
+    const activeArtUrl = renderBoxArtDataUrl({
+      productId: String(active.id || ""),
+      topicId: String(active.topicId || "gaming"),
+      typeId: String(active.typeId || "course"),
+      title: prodTitle,
+    });
 
     const card = document.createElement("div");
-    card.className = "card";
+    card.className = "card active-build-card";
     card.innerHTML = `
-      <div class="card-title">
-        ${
-          isRenaming
-            ? `<div class="inline-rename-row" style="flex:1"><input type="text" id="inp-inline-rename" maxlength="40" value="${prodTitle.replace(/"/g, "&quot;")}" /><button type="button" class="icon-mini-btn" id="btn-save-rename">✓</button></div>`
-            : `<span style="display:inline-flex;align-items:center;gap:5px">${prodTitle} <button type="button" class="icon-mini-btn" id="btn-edit-title" title="Rename build" style="padding:2px 5px;font-size:11px">✏️</button></span>`
-        }
-        <span class="badge">${active.devDays}/${active.devDaysRequired} days</span>
+      <div class="build-header-row">
+        <span class="box-art-wrap sm"><img class="box-art-img sm" src="${activeArtUrl}" alt="${prodTitle}" /></span>
+        <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+          <div class="card-title">
+            ${
+              isRenaming
+                ? `<div class="inline-rename-row" style="flex:1"><input type="text" id="inp-inline-rename" maxlength="40" value="${prodTitle.replace(/"/g, "&quot;")}" /><button type="button" class="icon-mini-btn" id="btn-save-rename">✓</button></div>`
+                : `<span style="display:inline-flex;align-items:center;gap:5px;min-width:0"><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${prodTitle}</span> <button type="button" class="icon-mini-btn" id="btn-edit-title" title="Rename build" style="padding:2px 5px;font-size:11px">✏️</button></span>`
+            }
+            <span class="badge">${active.devDays}/${active.devDaysRequired}d</span>
+          </div>
+          <div class="card-sub">${topicName(active.topicId, active.topicName)} · ${typeName(active.typeId, active.typeName)}${active.sequel?.isSequel ? " · Sequel" : ""}${active.publisher?.signed ? " · Published" : ""}</div>
+        </div>
       </div>
-      <div class="card-sub">${topicName(active.topicId, active.topicName)} · ${typeName(active.typeId, active.typeName)}${active.sequel?.isSequel ? " · Sequel" : ""}${active.publisher?.signed ? " · Published" : ""}</div>
       <div class="stat-chips">
         <span class="stat-chip">Design ${active.design ?? 0}</span>
         <span class="stat-chip">Code ${active.tech ?? 0}</span>
@@ -71,6 +102,11 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         ${bugsRem > 0 ? `<span class="badge danger">🐞 ${bugsRem} Bug${bugsRem === 1 ? "" : "s"}</span>` : `<span class="badge great">✓ Clean Build</span>`}
       </div>
       <div class="progress-bar"><span style="width:${pct}%"></span></div>
+      ${
+        guidance.recommendationBanner
+          ? `<div class="build-guidance-note tone-${guidance.recommendationTone ?? "amber"}" id="build-guidance-note">${guidance.recommendationBanner}</div>`
+          : ""
+      }
       ${
         showForecast && playtestBand && ctx.playtestedIds.has(active.id)
           ? `<div class="forecast-pill ${playtestBand}" id="playtest-forecast-pill"><span>Playtest Review Forecast</span><span>${forecastText}</span></div>`
@@ -108,7 +144,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
 
     const planLabel = document.createElement("div");
     planLabel.className = "section-label";
-    planLabel.textContent = "Today's Focus Plan";
+    planLabel.textContent = "Today's Focus";
     card.appendChild(planLabel);
 
     const pillGroup = document.createElement("div");
@@ -120,6 +156,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       { id: "hype", label: "Hype" },
     ]) {
       const b = document.createElement("button");
+      b.type = "button";
       b.className = `pill-opt ${curPlan === opt.id ? "active" : ""}`;
       b.textContent = opt.label;
       b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.setDayPlan(opt.id), `Today's studio focus: ${opt.label}`));
@@ -127,13 +164,31 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     }
     card.appendChild(pillGroup);
 
-    const tactGrid = document.createElement("div");
-    tactGrid.className = "btn-grid-2";
+    // Contextual Quick Actions: only show what is directly relevant right now (max 2–3 calm controls)
+    const quickRow = document.createElement("div");
+    quickRow.className = "btn-grid-2";
+    quickRow.id = "build-quick-actions";
+
+    if (hasPendingSpark) {
+      const sparkBtn = document.createElement("button");
+      sparkBtn.type = "button";
+      sparkBtn.className = "action-btn amber";
+      sparkBtn.id = "btn-build-spark";
+      sparkBtn.textContent = "💡 Team Creative Idea!";
+      sparkBtn.title = "Hear your team's mid-build creative direction idea.";
+      sparkBtn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        ctx.openMidBuildSparkCard(false);
+      });
+      quickRow.appendChild(sparkBtn);
+    }
 
     if (bugs && (bugsRem > 0 || bugs.fixing)) {
       const bugBtn = document.createElement("button");
+      bugBtn.type = "button";
       bugBtn.className = "action-btn danger";
-      bugBtn.textContent = bugs.fixing ? "Bug Pass Armed ✓" : `Squash Bugs (${bugsRem})`;
+      bugBtn.id = "btn-squash-bugs";
+      bugBtn.textContent = bugs.fixing ? "Bug Pass Armed ✓" : `🐞 Squash Bugs (${bugsRem})`;
       bugBtn.disabled = Boolean(bugs.fixing);
       bugBtn.title = bugs.fixing ? "Tomorrow's work pass will squash bugs." : "Spend next work day clearing bugs for a cleaner review.";
       bugBtn.addEventListener("click", () =>
@@ -143,18 +198,31 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           () => ctx.app.burstBugSquash(),
         ),
       );
-      tactGrid.appendChild(bugBtn);
+      quickRow.appendChild(bugBtn);
     }
 
-    if (playtest) {
+    if (Number(active.devDays ?? 0) >= 1 || active.ready) {
+      const devCrtBtn = document.createElement("button");
+      devCrtBtn.type = "button";
+      devCrtBtn.className = "action-btn soft";
+      devCrtBtn.id = "btn-playtest-dev-crt";
+      devCrtBtn.textContent = "🕹 Playtest on CRT";
+      devCrtBtn.title = "Playtest your in-progress build live on the Shonan Trinitron CRT!";
+      devCrtBtn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        ctx.openCrtPlaytest({ ...active, isDevBuild: true });
+      });
+      quickRow.appendChild(devCrtBtn);
+    }
+
+    if (playtest && playtest.enabled) {
       const alreadyRan = ctx.playtestedIds.has(active.id) && Boolean(playtestBand);
       const ptBtn = document.createElement("button");
+      ptBtn.type = "button";
       ptBtn.className = "action-btn soft";
-      ptBtn.textContent = alreadyRan ? `Forecast: ${playtestBand?.toUpperCase()}` : playtest.enabled ? "Run Playtest" : "Playtest (Day 1+)";
-      ptBtn.disabled = !playtest.enabled;
-      ptBtn.title = playtest.enabled
-        ? "Preview your likely critic review band before launch."
-        : sanitizeText(playtest.reason || "Complete at least 1 dev day first.");
+      ptBtn.id = "btn-run-playtest";
+      ptBtn.textContent = alreadyRan ? `Forecast: ${playtestBand?.toUpperCase()}` : "🔍 Review Forecast";
+      ptBtn.title = "Preview your likely critic review band before launch.";
       ptBtn.addEventListener("click", () =>
         void ctx.runAction(
           () => ctx.worker.playtest(),
@@ -165,11 +233,37 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           },
         ),
       );
-      tactGrid.appendChild(ptBtn);
+      quickRow.appendChild(ptBtn);
     }
+
+    if (quickRow.children.length > 0) card.appendChild(quickRow);
+
+    // Clear Contextual Primary Action
+    if (guidance.primaryAction === "ship") {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "action-btn amber";
+      btn.id = "btn-ship-release";
+      btn.textContent = "🚀 Ship Release & View Critic Reviews!";
+      btn.addEventListener("click", () => void ctx.handleRelease(active.id));
+      card.appendChild(btn);
+    } else {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "action-btn";
+      btn.id = "btn-work-end-day";
+      btn.textContent = "Work & End Day";
+      btn.addEventListener("click", () => void ctx.handleEndDay());
+      card.appendChild(btn);
+    }
+
+    // Optional Producer Tactics (Progressive Disclosure — 1 click away, never hidden if armed!)
+    const tactGrid = document.createElement("div");
+    tactGrid.className = "btn-grid-2";
 
     if (active.feature) {
       const ftBtn = document.createElement("button");
+      ftBtn.type = "button";
       ftBtn.className = "action-btn soft";
       const added = Boolean(active.feature.added);
       ftBtn.textContent = added ? "Side-Quest Added ✓" : "+Side-Quest (+1d, +10%)";
@@ -184,6 +278,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       const cost = Number(active.pressDemo.costCents ?? 3000);
       const canAfford = cashCents >= cost;
       const pdBtn = document.createElement("button");
+      pdBtn.type = "button";
       pdBtn.className = "action-btn soft";
       pdBtn.textContent = shown ? "Press Demo Shown ✓" : `Press Demo (${fmtMoney(cost)})`;
       pdBtn.disabled = shown || !canAfford;
@@ -195,6 +290,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (active.crunch) {
       const st = active.crunch.state as "idle" | "armed" | "resting";
       const crBtn = document.createElement("button");
+      crBtn.type = "button";
       crBtn.className = "action-btn soft";
       crBtn.textContent = st === "armed" ? "Sprint Armed ✓" : st === "resting" ? "Resting Tomorrow" : "Focus Sprint";
       crBtn.disabled = st !== "idle";
@@ -206,6 +302,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (active.publisher) {
       const signed = Boolean(active.publisher.signed);
       const pubBtn = document.createElement("button");
+      pubBtn.type = "button";
       pubBtn.className = "action-btn soft";
       pubBtn.textContent = signed ? "Publisher Signed ✓" : `Publisher (+${fmtMoney(active.publisher.advanceCents)})`;
       pubBtn.disabled = signed;
@@ -225,6 +322,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (active.researchSpike) {
       const rs = active.researchSpike;
       const rsBtn = document.createElement("button");
+      rsBtn.type = "button";
       rsBtn.className = "action-btn soft";
       rsBtn.id = "btn-research-spike";
       rsBtn.textContent = rs.used
@@ -243,6 +341,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (active.slip) {
       const sl = active.slip;
       const slBtn = document.createElement("button");
+      slBtn.type = "button";
       slBtn.className = "action-btn soft";
       slBtn.textContent = sl.pending ? "Day Held ✓" : "Hold Day (+1d Buffer)";
       slBtn.disabled = !sl.enabled || sl.pending;
@@ -256,6 +355,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (active.pivot && !active.pivot.used) {
       const pv = active.pivot;
       const pvBtn = document.createElement("button");
+      pvBtn.type = "button";
       pvBtn.className = "action-btn soft";
       pvBtn.id = "btn-toggle-pivot";
       pvBtn.textContent = ctx.getPivotOpen() ? "Hide Pivot" : "Creative Pivot";
@@ -264,6 +364,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       pvBtn.addEventListener("click", () => {
         ctx.app.audio.playUiClick();
         ctx.setPivotOpen(!ctx.getPivotOpen());
+        ctx.setBuildTacticsOpen(true);
         ctx.renderDrawer();
       });
       tactGrid.appendChild(pvBtn);
@@ -272,6 +373,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (active.earlyAccess && !active.ready) {
       const ea = active.earlyAccess;
       const eaBtn = document.createElement("button");
+      eaBtn.type = "button";
       eaBtn.className = "action-btn soft";
       eaBtn.textContent = ea.enabled ? `Early Access (-${ea.penalty}★)` : "Early Access";
       eaBtn.disabled = !ea.enabled;
@@ -282,20 +384,21 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       tactGrid.appendChild(eaBtn);
     }
 
-    if (tactGrid.children.length > 0) card.appendChild(tactGrid);
+    const tacticsDetails = document.createElement("details");
+    tacticsDetails.className = "build-tactics";
+    tacticsDetails.id = "build-tactics-details";
+    tacticsDetails.open = guidance.tacticsOpen;
+    const tactSummary = document.createElement("summary");
+    tactSummary.id = "build-tactics-summary";
+    tactSummary.textContent = guidance.tacticsSummaryLabel;
+    tacticsDetails.appendChild(tactSummary);
+    tacticsDetails.addEventListener("toggle", () => {
+      ctx.setBuildTacticsOpen(tacticsDetails.open);
+    });
 
-    if (Number(active.devDays ?? 0) >= 1 || active.ready) {
-      const devCrtBtn = document.createElement("button");
-      devCrtBtn.type = "button";
-      devCrtBtn.className = "action-btn soft";
-      devCrtBtn.id = "btn-playtest-dev-crt";
-      devCrtBtn.textContent = "🕹 Playtest Build on CRT (DEV BUILD)";
-      devCrtBtn.addEventListener("click", () => {
-        ctx.app.audio.playUiClick();
-        ctx.openCrtPlaytest({ ...active, isDevBuild: true });
-      });
-      card.appendChild(devCrtBtn);
-    }
+    const tactBody = document.createElement("div");
+    tactBody.className = "build-tactics-body";
+    if (tactGrid.children.length > 0) tactBody.appendChild(tactGrid);
 
     if (ctx.getPivotOpen() && active.pivot?.enabled) {
       const pvTopics = (active.pivot.options?.topics ?? []).filter((t: any) => t.unlocked !== false);
@@ -309,7 +412,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           <div class="field-row"><label>New Theme</label><select id="sel-pivot-topic">${pvTopics.map((t: any) => `<option value="${t.id}" ${t.id === active.topicId ? "selected" : ""}>${topicName(t.id, t.name)}</option>`).join("")}</select></div>
           <div class="field-row"><label>New Genre</label><select id="sel-pivot-type">${pvTypes.map((t: any) => `<option value="${t.id}" ${t.id === active.typeId ? "selected" : ""}>${typeName(t.id, t.name)}</option>`).join("")}</select></div>
         </div>
-        <button class="action-btn amber" id="btn-confirm-pivot">Confirm Creative Pivot</button>
+        <button type="button" class="action-btn amber" id="btn-confirm-pivot">Confirm Creative Pivot</button>
       `;
       pvBox.querySelector("#btn-confirm-pivot")!.addEventListener("click", () => {
         const nt = (pvBox.querySelector("#sel-pivot-topic") as HTMLSelectElement).value;
@@ -317,39 +420,31 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         ctx.setPivotOpen(false);
         void ctx.runAction(() => ctx.worker.pivot(nt, ng), `Pivoted build to ${topicName(nt)} ${typeName(ng)}!`);
       });
-      card.appendChild(pvBox);
-    }
-
-    if (active.ready) {
-      const btn = document.createElement("button");
-      btn.className = "action-btn amber";
-      btn.id = "btn-ship-release";
-      btn.textContent = "🚀 Ship Release & View Critic Reviews!";
-      btn.addEventListener("click", () => void ctx.handleRelease(active.id));
-      card.appendChild(btn);
-    } else {
-      const btn = document.createElement("button");
-      btn.className = "action-btn";
-      btn.textContent = "Work & End Day";
-      btn.addEventListener("click", () => void ctx.handleEndDay());
-      card.appendChild(btn);
+      tactBody.appendChild(pvBox);
     }
 
     if (active.cancel?.enabled) {
       const cancelBtn = document.createElement("button");
+      cancelBtn.type = "button";
       cancelBtn.className = "action-btn soft compact";
       cancelBtn.style.alignSelf = "flex-end";
       cancelBtn.textContent = ctx.getConfirmCancelBuild() ? "Confirm Cancel Build?" : "Cancel Build";
       cancelBtn.addEventListener("click", () => {
         if (!ctx.getConfirmCancelBuild()) {
           ctx.setConfirmCancelBuild(true);
+          ctx.setBuildTacticsOpen(true);
           ctx.renderDrawer();
           return;
         }
         ctx.setConfirmCancelBuild(false);
         void ctx.runAction(() => ctx.worker.cancelBuild(), "Shelved current prototype.");
       });
-      card.appendChild(cancelBtn);
+      tactBody.appendChild(cancelBtn);
+    }
+
+    if (tactBody.children.length > 0) {
+      tacticsDetails.appendChild(tactBody);
+      card.appendChild(tacticsDetails);
     }
     body.appendChild(card);
   } else {
@@ -407,6 +502,21 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       });
       return mood.id === "inspired";
     }).length;
+    const selSizeObj = sizes.find((s) => s.id === pitch.selectedSize) ?? sizes[0];
+    const selFocusObj = PITCH_FOCUS_PILLS.find((f) => f.id === pitch.selectedFocus) ?? PITCH_FOCUS_PILLS[0];
+    const selPriceObj = prices.find((p) => Number(p.percent) === Number(pitch.selectedPrice)) ?? prices[1] ?? prices[0];
+    const pitchDisclosure = computePitchDisclosureDefaults({
+      shippedCount: shippedHistory.length,
+      engineOwned,
+      engineId: tycoon.engine?.id ? String(tycoon.engine.id) : null,
+      userToggledAdvanced: ctx.getPitchAdvancedOpen(),
+      userEngineChoice: pitch.userSelectedEngine,
+      focusLabel: selFocusObj?.label || "Balanced",
+      sizeLabel: selSizeObj?.label || "Standard",
+      priceLabel: selPriceObj?.label || "Standard",
+    });
+    pitch.selectedEngine = pitchDisclosure.recommendedEngineId;
+
     const readiness = computeTeamCraftReadiness({
       staff: hiredStaff,
       inspiredCount,
@@ -511,42 +621,50 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         <span class="readiness-pill engine">${readiness.engineLabel}</span>
         <span class="readiness-pill tone-${readiness.synergyTone}">${readiness.synergyLabel}</span>
       </div>
-      <div class="cart-designer-strip" id="cart-designer-strip">
-        <span class="cart-designer-lbl">🎨 Shell</span>
-        <div class="cart-shell-row">${shellSwatchesHtml}</div>
-        <div class="cart-sticker-row">${stickerPillsHtml}</div>
-      </div>
-      <div class="field-row">
-        <label>Craft Focus</label>
-        <div class="craft-focus-row" id="pitch-focus-pills">${focusPillsHtml}</div>
-      </div>
-      <div class="field-grid-3">
-        <div class="field-row">
-          <label for="sel-size">Scope</label>
-          <select id="sel-size">${sizes.map((s) => `<option value="${s.id}" ${s.id === pitch.selectedSize ? "selected" : ""}>${s.label}</option>`).join("")}</select>
+      <details class="pitch-advanced" id="pitch-advanced-details" ${pitchDisclosure.advancedOpen ? "open" : ""}>
+        <summary id="pitch-advanced-summary">
+          <span>🎛 Fine-Tune Strategy &amp; Box Art</span>
+          <span class="pitch-advanced-meta">${pitchDisclosure.summaryLine}</span>
+        </summary>
+        <div class="pitch-advanced-body">
+          <div class="field-row">
+            <label>Craft Focus</label>
+            <div class="craft-focus-row" id="pitch-focus-pills">${focusPillsHtml}</div>
+          </div>
+          <div class="cart-designer-strip" id="cart-designer-strip">
+            <span class="cart-designer-lbl">🎨 Shell</span>
+            <div class="cart-shell-row">${shellSwatchesHtml}</div>
+            <div class="cart-sticker-row">${stickerPillsHtml}</div>
+          </div>
+          <div class="field-grid-3">
+            <div class="field-row">
+              <label for="sel-size">Scope</label>
+              <select id="sel-size">${sizes.map((s) => `<option value="${s.id}" ${s.id === pitch.selectedSize ? "selected" : ""}>${s.label}</option>`).join("")}</select>
+            </div>
+            <div class="field-row">
+              <label for="sel-audience">Audience</label>
+              <select id="sel-audience">${audiences.map((a) => `<option value="${a.id}" ${a.id === pitch.selectedAudience ? "selected" : ""}>${a.label}</option>`).join("")}</select>
+            </div>
+            <div class="field-row">
+              <label for="sel-price">Price</label>
+              <select id="sel-price">${prices.map((p) => `<option value="${p.percent}" ${Number(p.percent) === pitch.selectedPrice ? "selected" : ""}>${p.label}</option>`).join("")}</select>
+            </div>
+          </div>
+          <div class="field-grid-2">
+            <div class="field-row">
+              <label for="sel-mkt">Launch Promo</label>
+              <select id="sel-mkt">${mktOpts.map((m) => `<option value="${m.id}" ${m.id === pitch.selectedMarketing ? "selected" : ""} ${m.enabled === false ? "disabled" : ""}>${m.label}${m.costCents ? ` (${fmtMoney(m.costCents)})` : ""}</option>`).join("")}</select>
+            </div>
+            <div class="field-row">
+              <label for="sel-engine">Game Engine</label>
+              <select id="sel-engine">
+                <option value="" ${pitch.selectedEngine === "" ? "selected" : ""}>Hand-Rolled</option>
+                ${engineOwned ? `<option value="${tycoon.engine.id}" ${pitch.selectedEngine === tycoon.engine.id ? "selected" : ""}>Kuma2D (+1 Score)</option>` : `<option value="" disabled>Kuma2D (Unlock in Board)</option>`}
+              </select>
+            </div>
+          </div>
         </div>
-        <div class="field-row">
-          <label for="sel-audience">Audience</label>
-          <select id="sel-audience">${audiences.map((a) => `<option value="${a.id}" ${a.id === pitch.selectedAudience ? "selected" : ""}>${a.label}</option>`).join("")}</select>
-        </div>
-        <div class="field-row">
-          <label for="sel-price">Price</label>
-          <select id="sel-price">${prices.map((p) => `<option value="${p.percent}" ${Number(p.percent) === pitch.selectedPrice ? "selected" : ""}>${p.label}</option>`).join("")}</select>
-        </div>
-      </div>
-      <div class="field-grid-2">
-        <div class="field-row">
-          <label for="sel-mkt">Launch Promo</label>
-          <select id="sel-mkt">${mktOpts.map((m) => `<option value="${m.id}" ${m.id === pitch.selectedMarketing ? "selected" : ""} ${m.enabled === false ? "disabled" : ""}>${m.label}${m.costCents ? ` (${fmtMoney(m.costCents)})` : ""}</option>`).join("")}</select>
-        </div>
-        <div class="field-row">
-          <label for="sel-engine">Game Engine</label>
-          <select id="sel-engine">
-            <option value="" ${pitch.selectedEngine === "" ? "selected" : ""}>Hand-Rolled</option>
-            ${engineOwned ? `<option value="${tycoon.engine.id}" ${pitch.selectedEngine === tycoon.engine.id ? "selected" : ""}>Kuma2D (+1 Score)</option>` : `<option value="" disabled>Kuma2D (Unlock in Board)</option>`}
-          </select>
-        </div>
-      </div>
+      </details>
     `;
 
     const titleInput = card.querySelector<HTMLInputElement>("#inp-game-title")!;
@@ -603,6 +721,12 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         ctx.renderDrawer();
       });
     });
+    const advDetails = card.querySelector<HTMLDetailsElement>("#pitch-advanced-details");
+    if (advDetails) {
+      advDetails.addEventListener("toggle", () => {
+        ctx.setPitchAdvancedOpen(advDetails.open);
+      });
+    }
     card.querySelectorAll<HTMLButtonElement>("#pitch-focus-pills .craft-focus-pill").forEach((btn) => {
       btn.addEventListener("click", () => {
         ctx.app.audio.playUiClick();
@@ -612,14 +736,36 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           b.classList.toggle("active", active);
           b.setAttribute("aria-pressed", String(active));
         });
+        const meta = card.querySelector<HTMLElement>(".pitch-advanced-meta");
+        if (meta) {
+          const fObj = PITCH_FOCUS_PILLS.find((f) => f.id === pitch.selectedFocus);
+          const sObj = sizes.find((s) => s.id === pitch.selectedSize) ?? sizes[0];
+          const pObj = prices.find((p) => Number(p.percent) === Number(pitch.selectedPrice)) ?? prices[1] ?? prices[0];
+          const nextDisc = computePitchDisclosureDefaults({
+            shippedCount: shippedHistory.length,
+            engineOwned,
+            engineId: tycoon.engine?.id ? String(tycoon.engine.id) : null,
+            userToggledAdvanced: true,
+            userEngineChoice: pitch.selectedEngine,
+            focusLabel: fObj?.label || "Balanced",
+            sizeLabel: sObj?.label || "Standard",
+            priceLabel: pObj?.label || "Standard",
+          });
+          meta.textContent = nextDisc.summaryLine;
+        }
       });
     });
     card.querySelector<HTMLSelectElement>("#sel-size")!.addEventListener("change", (e) => {
       pitch.selectedSize = (e.target as HTMLSelectElement).value;
       ctx.renderDrawer();
     });
+    card.querySelector<HTMLSelectElement>("#sel-price")!.addEventListener("change", (e) => {
+      pitch.selectedPrice = Number((e.target as HTMLSelectElement).value || 100);
+      ctx.renderDrawer();
+    });
     card.querySelector<HTMLSelectElement>("#sel-engine")!.addEventListener("change", (e) => {
       pitch.selectedEngine = (e.target as HTMLSelectElement).value;
+      pitch.userSelectedEngine = pitch.selectedEngine;
       ctx.renderDrawer();
     });
 
