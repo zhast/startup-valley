@@ -557,6 +557,9 @@ export class DioramaApp {
   toggleZoom(): number { return this.camera.toggleZoom(); }
   setZoom(z: number): void { this.camera.setZoom(z); }
   getZoom(): number { return this.camera.zoomTarget; }
+  setCameraTourTarget(x: number, y: number, zoom = 1.48): void { this.camera.setTourTarget(x, y, zoom); }
+  clearCameraTourTarget(restoreZoom = 1.0): void { this.camera.clearTourTarget(restoreZoom); }
+  isCameraTourActive(): boolean { return this.camera.isTourActive(); }
   getActivePortalLabel(): string | null { return this.widgets.getActivePortalLabel(); }
   getTier(): 1 | 2 { return this.studioTier; }
   syncStudioDecor(placedIds: StudioDecorId[], posters: StudioPosterSpec[]): void {

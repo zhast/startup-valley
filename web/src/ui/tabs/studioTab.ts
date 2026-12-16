@@ -61,7 +61,9 @@ export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCo
   decorHdr.style.display = "flex";
   decorHdr.style.justifyContent = "space-between";
   decorHdr.style.alignItems = "center";
-  decorHdr.innerHTML = `<span>✨ Studio Decor & Flair</span><span class="badge ${placedDecorSet.size > 0 ? "great" : ""}" id="decor-placed-badge">Decor: ${placedDecorSet.size} / ${STUDIO_DECOR_CATALOG.length} Placed</span>`;
+  decorHdr.style.gap = "6px";
+  decorHdr.innerHTML = `<span>✨ Studio Decor & Flair</span><span style="display:inline-flex;align-items:center;gap:6px"><button type="button" class="action-btn compact amber" id="btn-studio-tour" title="Glide camera across your studio highlights (T)">🎬 Tour</button><span class="badge ${placedDecorSet.size > 0 ? "great" : ""}" id="decor-placed-badge">Decor: ${placedDecorSet.size} / ${STUDIO_DECOR_CATALOG.length} Placed</span></span>`;
+  decorHdr.querySelector("#btn-studio-tour")!.addEventListener("click", () => ctx.startStudioTour());
   body.appendChild(decorHdr);
 
   const decorCard = document.createElement("div");

@@ -6,6 +6,7 @@ import {
   staffPortrait,
   staffRole,
 } from "../japaneseTheme";
+import { computeTeamMemberMood, loadStoryState } from "../storyEngine";
 import { fmtMoney, type DrawerTabContext } from "./tabContext";
 
 export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx: DrawerTabContext): void {
@@ -17,10 +18,27 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
   hiredSection.textContent = "Kamakura Studio Roster";
   body.appendChild(hiredSection);
 
+  const storyState = loadStoryState();
+  const dev = tycoon.developing;
+  const bugsCount = Number(dev?.bugs?.count ?? 0);
+  const townDayTaken = Boolean(tycoon.townDay?.taken);
+  const recentHitScore = (tycoon.history ?? []).reduce((m: number, g: any) => Math.max(m, Number(g.review?.score ?? 0)), 0);
+
   for (const s of staffList.filter((st: any) => st.hired)) {
     const card = document.createElement("div");
     card.className = "card";
-    const hearts = s.id === "founder" ? "" : "♥".repeat(getFriendship(s.id).hearts) + "♡".repeat(5 - getFriendship(s.id).hearts);
+    const friendRec = s.id === "founder" ? { hearts: 0 } : getFriendship(s.id);
+    const hearts = s.id === "founder" ? "" : "♥".repeat(friendRec.hearts) + "♡".repeat(5 - friendRec.hearts);
+    const mood = computeTeamMemberMood({
+      charId: String(s.id),
+      isDeveloping: Boolean(dev && !dev.ready),
+      bugsCount,
+      crunchActive: s.pace?.value === "crunch" || dev?.focus === "crunch",
+      townDayTaken,
+      recentHitScore,
+      lovedGiftReceived: storyState.lovedGiftChars.includes(String(s.id)),
+      hearts: friendRec.hearts,
+    });
     card.innerHTML = `
       <div class="staff-row">
         <img src="${staffPortrait(s.id)}" alt="${staffName(s.id, s.name)}" />
@@ -30,6 +48,10 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
             ${hearts ? `<span class="hearts-row">${hearts}</span>` : `<span class="badge">Director</span>`}
           </div>
           <div class="card-sub">${staffRole(s.id)}</div>
+          <div class="staff-mood-row">
+            <span class="mood-synergy-chip mood-${mood.id}" data-mood-char="${s.id}">${mood.icon} ${mood.label}</span>
+          </div>
+          <div class="staff-mood-tip">${mood.tip}</div>
           <div class="stat-chips" style="margin-top:4px">
             <span class="stat-chip">Des ${s.design}</span>
             <span class="stat-chip">Code ${s.tech}</span>

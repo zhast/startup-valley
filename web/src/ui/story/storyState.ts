@@ -651,3 +651,64 @@ export function getArcadeLeaderboard(history: any[], jamCarts?: JamCartridgeReco
   }
   return entries.sort((a, b) => b.hiScore - a.hiScore).slice(0, 6);
 }
+
+// ---------------------------------------------------------------------------
+// Live Team Mood & Synergy Presentation Cues
+// ---------------------------------------------------------------------------
+export type TeamMoodId = "inspired" | "in_zone" | "needs_tea" | "cozy";
+
+export interface TeamMoodInput {
+  charId: string;
+  isDeveloping: boolean;
+  bugsCount: number;
+  crunchActive: boolean;
+  townDayTaken: boolean;
+  recentHitScore: number;
+  lovedGiftReceived: boolean;
+  hearts: number;
+}
+
+export interface TeamMoodSpec {
+  id: TeamMoodId;
+  icon: string;
+  label: string;
+  emote: string;
+  tip: string;
+}
+
+export function computeTeamMemberMood(input: TeamMoodInput): TeamMoodSpec {
+  if (input.crunchActive || input.bugsCount >= 2) {
+    return {
+      id: "needs_tea",
+      icon: "☕",
+      label: "Needs Tea",
+      emote: "☕",
+      tip: "Squash bugs or host a Veranda Tea Picnic to spark ✨ Inspired!",
+    };
+  }
+  if (input.lovedGiftReceived || input.townDayTaken || input.recentHitScore >= 8 || input.hearts >= 4) {
+    return {
+      id: "inspired",
+      icon: "✨",
+      label: "Inspired",
+      emote: "✨",
+      tip: "Glowing with Kamakura creative flow from recent warmth & hits!",
+    };
+  }
+  if (input.isDeveloping) {
+    return {
+      id: "in_zone",
+      icon: "⚡",
+      label: "In the Zone",
+      emote: "⚡",
+      tip: "Clean build rhythm — share a Loved Gift or Tea Picnic to spark ✨ Inspired!",
+    };
+  }
+  return {
+    id: "cozy",
+    icon: "🌿",
+    label: "Cozy",
+    emote: "♪",
+    tip: "Give a Loved Regional Gift, host a Tea Picnic, or ship an 8+ hit to spark ✨ Inspired!",
+  };
+}

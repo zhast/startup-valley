@@ -74,6 +74,16 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
         <button class="photo-mode-pill amber" id="btn-photo-postcard">📷 Save Postcard</button>
         <button class="photo-mode-pill" id="btn-exit-photo">✕ Exit Photo Mode</button>
       </div>
+      <div class="studio-tour-bar" id="studio-tour-bar" role="status" aria-live="polite">
+        <div class="studio-tour-copy">
+          <strong id="studio-tour-title">1/4 · Studio Highlight</strong>
+          <span id="studio-tour-caption">Gliding through Kamakura Seaside Studio…</span>
+        </div>
+        <div class="studio-tour-actions">
+          <button type="button" class="photo-mode-pill amber" id="btn-tour-next">Next Stop →</button>
+          <button type="button" class="photo-mode-pill" id="btn-tour-stop">✕ End Tour</button>
+        </div>
+      </div>
       <div class="hud-toast" id="hud-toast"></div>
       <aside class="studio-drawer" id="studio-drawer">
         <div class="drawer-header">
@@ -287,6 +297,7 @@ export function bindHudKeyboardShortcuts(opts: {
   openStoryJournal: () => void;
   openGuide: () => void;
   togglePhotoMode: (on?: boolean) => void;
+  startStudioTour?: () => void;
   closeTopmost: () => void;
 }): void {
   window.addEventListener("keydown", (e) => {
@@ -305,6 +316,7 @@ export function bindHudKeyboardShortcuts(opts: {
     else if (k === "z") opts.toggleZoom();
     else if (k === "m" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openWorldMap();
     else if (k === "j" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openStoryJournal();
+    else if (k === "t" && !opts.isModalOpen() && !opts.isDialogueOpen() && !opts.isCrtOpen()) opts.startStudioTour?.();
     else if (e.key === "?" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openGuide();
     else if (k === "p" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.togglePhotoMode(!opts.isPhotoMode());
     else if (k === "escape") opts.closeTopmost();

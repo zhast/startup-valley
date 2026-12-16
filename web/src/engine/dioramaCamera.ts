@@ -11,6 +11,7 @@ export class DioramaCamera {
   panOffsetY = 0;
   zoomTarget = 1.0;
   zoomCurrent = 1.0;
+  private tourTarget: { x: number; y: number; zoom: number } | null = null;
 
   private draggingPan = false;
   private dragStartX = 0;
@@ -74,10 +75,26 @@ export class DioramaCamera {
   }
 
   focusPoint(x: number, y: number, zoom = 1.5): void {
+    this.tourTarget = null;
     this.resetPan();
     this.camX = x;
     this.camY = y;
     this.zoomTarget = zoom;
+  }
+
+  setTourTarget(x: number, y: number, zoom = 1.48): void {
+    this.resetPan();
+    this.tourTarget = { x, y, zoom };
+    this.zoomTarget = Math.max(1.0, Math.min(2.0, zoom));
+  }
+
+  clearTourTarget(restoreZoom = 1.0): void {
+    this.tourTarget = null;
+    this.zoomTarget = restoreZoom;
+  }
+
+  isTourActive(): boolean {
+    return this.tourTarget !== null;
   }
 
   snapTo(root: Container, x: number, y: number): void {
@@ -92,12 +109,13 @@ export class DioramaCamera {
     this.zoomCurrent += (this.zoomTarget - this.zoomCurrent) * Math.min(1, dt * 8);
     const halfW = this.virtualW / 2 / this.zoomCurrent;
     const halfH = this.virtualH / 2 / this.zoomCurrent;
-    const desiredX = targetXIn + this.panOffsetX;
-    const desiredY = targetYIn - 16 + this.panOffsetY;
+    const desiredX = this.tourTarget ? this.tourTarget.x : targetXIn + this.panOffsetX;
+    const desiredY = this.tourTarget ? this.tourTarget.y : targetYIn - 16 + this.panOffsetY;
     const tx = Math.max(halfW, Math.min(this.virtualW - halfW, desiredX));
     const ty = Math.max(halfH, Math.min(this.virtualH - halfH, desiredY));
-    this.camX += (tx - this.camX) * Math.min(1, dt * 7);
-    this.camY += (ty - this.camY) * Math.min(1, dt * 7);
+    const speed = this.tourTarget ? 5.2 : 7;
+    this.camX += (tx - this.camX) * Math.min(1, dt * speed);
+    this.camY += (ty - this.camY) * Math.min(1, dt * speed);
     this.apply(root);
   }
 

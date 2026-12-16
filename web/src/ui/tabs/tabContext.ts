@@ -63,6 +63,7 @@ export interface DrawerTabContext {
   handleEndDay: () => Promise<void>;
   handleTownDay: () => Promise<void>;
   syncStudioDecor: () => void;
+  startStudioTour: () => void;
   exportStudioBackupJson: () => string;
   importStudioBackupJson: (rawJson: string) => void;
   resetStudio: () => Promise<void>;

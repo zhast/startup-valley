@@ -258,3 +258,15 @@ select:focus-visible,
     max-width: calc(100vw - 16px);
   }
 }
+
+@media (max-width: 768px) {
+  .studio-tour-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+    padding: 8px 10px;
+  }
+  .studio-tour-actions {
+    justify-content: flex-end;
+  }
+}

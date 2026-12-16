@@ -357,3 +357,80 @@ export class WorldBanterController {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Interactive 4-Stop Studio Decor Showcase Tour
+// ---------------------------------------------------------------------------
+export interface StudioTourStop {
+  id: "desks" | "posters" | "mikan" | "veranda";
+  title: string;
+  caption: string;
+  x: number;
+  y: number;
+  zoom: number;
+}
+
+export interface StudioTourContext {
+  studioName: string;
+  topGameTitle?: string | null;
+  topGameScore?: number;
+  placedDecorIds: string[];
+  niboshiOwned?: boolean;
+}
+
+export function buildStudioTourStops(tier: 1 | 2, ctx: StudioTourContext): StudioTourStop[] {
+  const isT2 = tier === 2;
+  const decor = new Set(ctx.placedDecorIds);
+  const topLabel = ctx.topGameTitle
+    ? `"${ctx.topGameTitle}"${ctx.topGameScore && ctx.topGameScore >= 9 ? " (★ Gold Seal!)" : ""}`
+    : "your debut cartridge";
+  const posterText = decor.has("wall_posters")
+    ? `Wall of Fame showcases ${topLabel} framed right on the cedar wall${decor.has("kitsune_pennant") ? " beside the Kitsune pennant" : ""}.`
+    : `Ship Game #1 to frame ${topLabel} right here above the corkboard!`;
+  const mikanBits = [
+    decor.has("desk_bonsai") ? "Sakura Desk Bonsai" : null,
+    decor.has("enoden_tram") ? "Enoden Tram Trophy" : null,
+    decor.has("mikan_lantern") ? "Mikan's Hearth Lantern" : null,
+  ].filter(Boolean);
+  const mikanText =
+    mikanBits.length > 0
+      ? `Cozy corner glowing with ${mikanBits.join(" & ")}${ctx.niboshiOwned ? " plus Niboshi treats for Mikan" : ""}.`
+      : "Haru's simmering iron kettle and Mikan's warm zabuton corner.";
+
+  return [
+    {
+      id: "desks",
+      title: "1/4 · Dev Desks",
+      caption: `${ctx.studioName}'s workstations — live code monitors & handmade pixel craft${decor.has("lantern_garland") ? " beneath the glowing lantern garland" : ""}.`,
+      x: isT2 ? 334 : 338,
+      y: isT2 ? 128 : 138,
+      zoom: 1.48,
+    },
+    {
+      id: "posters",
+      title: "2/4 · Wall of Fame & Corkboard",
+      caption: posterText,
+      x: isT2 ? 436 : 532,
+      y: isT2 ? 84 : 114,
+      zoom: 1.55,
+    },
+    {
+      id: "mikan",
+      title: "3/4 · Mikan & Tea Counter",
+      caption: mikanText,
+      x: isT2 ? 496 : 458,
+      y: isT2 ? 182 : 206,
+      zoom: 1.5,
+    },
+    {
+      id: "veranda",
+      title: "4/4 · Seaside Veranda & Bay",
+      caption: isT2
+        ? "Two-Tier Ocean Loft veranda overlooking Kamakura surf, coastal pines, and bobbing boats."
+        : "Cedar veranda breeze, turquoise Shonan surf, and bobbing wooden fishing boats.",
+      x: isT2 ? 194 : 236,
+      y: isT2 ? 214 : 206,
+      zoom: 1.38,
+    },
+  ];
+}

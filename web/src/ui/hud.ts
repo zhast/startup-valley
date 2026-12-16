@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { DayPhase, DioramaApp } from "../engine/dioramaApp";
+import { buildStudioTourStops, type StudioTourStop } from "../engine/sceneDirector";
 import type { FestivalAtmosphereId, LightingMood, SceneId, SeasonId, WeatherKind } from "../engine/types";
 import { applyStudioBackup, parseAndValidateBackup, serializeStudioBackup } from "./backupCodec";
 import { RetroCrtModal } from "./crtDemo";
@@ -30,6 +31,7 @@ import {
   clearStudioLocalMeta,
   displayProductName,
   generateCozyGameTitle,
+  getFriendship,
   getLastReadMailDay,
   getNpcSceneLocations,
   getSavedStudioName,
@@ -45,6 +47,7 @@ import { StudioModals } from "./modals";
 import {
   CAREER_MILESTONES,
   computeStudioMotto,
+  computeTeamMemberMood,
   evaluateCareerMilestones,
   evaluatePendingChapter,
   evaluateSeasonalChallenges,
@@ -127,6 +130,10 @@ export class StudioHud {
   };
 
   private dom!: HudDomRefs;
+  private tourStops: StudioTourStop[] = [];
+  private tourIndex = -1;
+  private tourTimer: number | null = null;
+  private tourPrevZoom = 1.0;
 
   constructor(root: HTMLElement, app: DioramaApp, worker: OfflineWorkerClient) {
     this.root = root;
@@ -249,6 +256,8 @@ export class StudioHud {
     this.root.querySelector("#btn-photo-postcard")!.addEventListener("click", () => {
       void this.captureAndPreviewPostcard();
     });
+    this.root.querySelector("#btn-tour-next")!.addEventListener("click", () => this.advanceStudioTour());
+    this.root.querySelector("#btn-tour-stop")!.addEventListener("click", () => this.stopStudioTour());
 
     bindHudKeyboardShortcuts({
       isModalOpen: () => this.modals.isOpen(),
@@ -270,8 +279,10 @@ export class StudioHud {
       openStoryJournal: () => this.openStoryJournal(),
       openGuide: () => this.openStudioGuide(),
       togglePhotoMode: (on) => this.togglePhotoMode(Boolean(on)),
+      startStudioTour: () => this.startStudioTour(),
       closeTopmost: () => {
-        if (this.crt.isOpen()) this.crt.close();
+        if (this.tourIndex >= 0) this.stopStudioTour();
+        else if (this.crt.isOpen()) this.crt.close();
         else if (this.photoMode) this.togglePhotoMode(false);
         else if (this.drawerOpen) this.toggleDrawer(false);
         else {
@@ -620,6 +631,7 @@ export class StudioHud {
 
   async travelToScene(scene: SceneId): Promise<void> {
     if (scene === this.app.getScene()) return;
+    this.stopStudioTour();
     this.dialogue.close();
     this.toggleDrawer(false);
     this.sceneFadeEl.classList.add("active");
@@ -960,6 +972,7 @@ export class StudioHud {
       handleEndDay: () => this.handleEndDay(),
       handleTownDay: () => this.handleTownDay(),
       syncStudioDecor: () => this.syncStudioDecor(),
+      startStudioTour: () => this.startStudioTour(),
       exportStudioBackupJson: () => this.exportStudioBackupJson(),
       importStudioBackupJson: (raw) => this.importStudioBackupJson(raw),
       resetStudio: () => this.resetStudio(),
@@ -1075,5 +1088,107 @@ export class StudioHud {
 
   private async handleEndDay(): Promise<void> {
     await executeEndDay(this.getLifecycleHost());
+    this.emitTeamMoodEmotes();
+  }
+
+  emitTeamMoodEmotes(): void {
+    if (!this.state || this.app.getScene() !== "studio") return;
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const dev = tycoon.developing;
+    const bugsCount = Number(dev?.bugs?.count ?? 0);
+    const townDayTaken = Boolean(tycoon.townDay?.taken);
+    const recentHitScore = (tycoon.history ?? []).reduce((m: number, g: any) => Math.max(m, Number(g.review?.score ?? 0)), 0);
+    const storyState = loadStoryState();
+    for (const emp of this.state?.employees ?? []) {
+      const id = String(emp.id);
+      const mood = computeTeamMemberMood({
+        charId: id,
+        isDeveloping: Boolean(dev && !dev.ready),
+        bugsCount,
+        crunchActive: dev?.focus === "crunch",
+        townDayTaken,
+        recentHitScore,
+        lovedGiftReceived: storyState.lovedGiftChars.includes(id),
+        hearts: getFriendship(id).hearts,
+      });
+      this.app.spawnEmoteAt(id, mood.emote);
+    }
+  }
+
+  startStudioTour(startStopIndex = 0): boolean {
+    if (this.app.getScene() !== "studio") {
+      this.toast("Return to Kamakura Seaside Studio to launch the 🎬 Studio Showcase Tour!");
+      return false;
+    }
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const history: any[] = tycoon.history ?? [];
+    const st = loadStoryState();
+    const bestHist = history.reduce<any | null>((b, p) => (!b || (p.review?.score ?? 0) > (b.review?.score ?? 0) ? p : b), null);
+    const bestJam = (st.jamCartridges ?? []).reduce<any | null>((b, j) => (!b || (j.score ?? 0) > (b.score ?? 0) ? j : b), null);
+    const topTitle =
+      bestJam && (!bestHist || Number(bestJam.score ?? 0) > Number(bestHist.review?.score ?? 0))
+        ? bestJam.title
+        : bestHist
+        ? displayProductName(bestHist)
+        : null;
+    const topScore = Math.max(Number(bestHist?.review?.score ?? 0), Number(bestJam?.score ?? 0));
+
+    this.toggleDrawer(false);
+    this.tourPrevZoom = this.app.getZoom();
+    this.tourStops = buildStudioTourStops(this.app.getTier(), {
+      studioName: this.studioName,
+      topGameTitle: topTitle,
+      topGameScore: topScore,
+      placedDecorIds: this.app.getPlacedStudioDecorIds(),
+      niboshiOwned: st.niboshiTreatsOwned,
+    });
+    this.tourIndex = Math.max(0, Math.min(this.tourStops.length - 1, startStopIndex));
+    this.showCurrentTourStop();
+    return true;
+  }
+
+  private showCurrentTourStop(): void {
+    const stop = this.tourStops[this.tourIndex];
+    if (!stop) {
+      this.stopStudioTour();
+      return;
+    }
+    if (this.tourTimer !== null) {
+      window.clearTimeout(this.tourTimer);
+      this.tourTimer = null;
+    }
+    this.app.setCameraTourTarget(stop.x, stop.y, stop.zoom);
+    this.app.audio.playUiClick();
+    const bar = this.root.querySelector<HTMLElement>("#studio-tour-bar");
+    const titleEl = this.root.querySelector<HTMLElement>("#studio-tour-title");
+    const capEl = this.root.querySelector<HTMLElement>("#studio-tour-caption");
+    const nextBtn = this.root.querySelector<HTMLButtonElement>("#btn-tour-next");
+    if (titleEl) titleEl.textContent = `🎬 ${stop.title}`;
+    if (capEl) capEl.textContent = stop.caption;
+    if (nextBtn) nextBtn.textContent = this.tourIndex >= this.tourStops.length - 1 ? "Finish Tour ✓" : "Next Stop →";
+    bar?.classList.add("visible");
+    this.tourTimer = window.setTimeout(() => this.advanceStudioTour(), 5200);
+  }
+
+  advanceStudioTour(): void {
+    if (this.tourIndex < 0) return;
+    if (this.tourIndex + 1 >= this.tourStops.length) {
+      this.stopStudioTour();
+      return;
+    }
+    this.tourIndex += 1;
+    this.showCurrentTourStop();
+  }
+
+  stopStudioTour(): void {
+    if (this.tourTimer !== null) {
+      window.clearTimeout(this.tourTimer);
+      this.tourTimer = null;
+    }
+    if (this.tourIndex < 0 && !this.app.isCameraTourActive()) return;
+    this.tourIndex = -1;
+    this.tourStops = [];
+    this.app.clearCameraTourTarget(this.tourPrevZoom || 1.0);
+    this.root.querySelector<HTMLElement>("#studio-tour-bar")?.classList.remove("visible");
   }
 }
