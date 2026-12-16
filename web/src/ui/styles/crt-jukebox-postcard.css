@@ -1,0 +1,469 @@
+/* ============================================================
+   16-BIT RETRO CRT PLAYTEST CABINET MODAL
+   ============================================================ */
+.crt-cabinet {
+  width: min(540px, 96vw);
+  background: linear-gradient(165deg, #5d3b24 0%, #3d2415 58%, #2a180d 100%);
+  border: 3px solid #231309;
+  border-radius: 18px;
+  padding: 14px 16px;
+  box-shadow: 0 24px 64px rgba(8, 4, 2, 0.72), inset 0 1px 0 rgba(255, 224, 175, 0.25), inset 0 0 0 2px #7a4f30;
+  color: #faf0dc;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  animation: modalIn 0.2s cubic-bezier(0.2, 0.85, 0.3, 1);
+}
+
+.crt-top-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.crt-cart-meta {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.crt-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: #fff6e2;
+  letter-spacing: 0.01em;
+}
+
+.crt-sub {
+  font-size: 11.5px;
+  color: #e6cfa8;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 2px;
+}
+
+.crt-bezel {
+  background: linear-gradient(180deg, #272320 0%, #171513 100%);
+  border: 2px solid #120e0c;
+  border-radius: 14px;
+  padding: 10px 10px 7px;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.75);
+}
+
+.crt-screen-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #090808;
+  background: #0c0a14;
+  cursor: pointer;
+}
+
+#crt-demo-canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+.crt-scanlines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0) 0px,
+    rgba(0, 0, 0, 0) 2px,
+    rgba(0, 0, 0, 0.20) 3px
+  );
+}
+
+.crt-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  box-shadow: inset 0 0 28px rgba(0, 0, 0, 0.58), inset 0 0 4px rgba(150, 235, 255, 0.14);
+  border-radius: 10px;
+}
+
+.crt-hud-overlay {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  right: 8px;
+  display: flex;
+  justify-content: space-between;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  color: #fff8de;
+  text-shadow: 0 1px 2px #000, 1px 0 0 #000;
+  pointer-events: none;
+  letter-spacing: 0.06em;
+}
+
+.crt-bezel-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 6px;
+  padding: 0 4px;
+}
+
+.crt-brand-plate {
+  font-family: "Courier New", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #c2aa84;
+}
+
+.crt-led-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ef07c;
+  box-shadow: 0 0 6px #4ef07c;
+}
+
+.crt-tagline {
+  font-size: 12px;
+  color: #f0dec0;
+  text-align: center;
+  background: rgba(20, 11, 5, 0.42);
+  border: 1px solid rgba(224, 187, 132, 0.25);
+  border-radius: 8px;
+  padding: 6px 10px;
+}
+
+.crt-controls-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.crt-controls-row #btn-crt-action {
+  flex: 1;
+}
+
+
+.jam-clock-pill {
+  align-self: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #22384c;
+  color: #d6f4ff;
+  border: 1.5px solid #6ec7e8;
+  font-family: "Courier New", monospace;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.jam-clock-pill.complete {
+  background: #215737;
+  color: #e6ffec;
+  border-color: #7ee09b;
+}
+
+.jam-choice-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.jam-choice-card {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 2px solid #cbb189;
+  background: #fffaf0;
+  color: #2c1d13;
+  cursor: pointer;
+  transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+}
+
+.jam-choice-card:hover {
+  background: #fdf1d6;
+  border-color: #c98624;
+  transform: translateY(-1px);
+}
+
+.jam-choice-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.jam-choice-sub {
+  font-size: 11.5px;
+  color: #63462e;
+  margin-top: 2px;
+  line-height: 1.38;
+}
+
+.jam-crisis-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.jam-crisis-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border-radius: 10px;
+  border: 2px solid #c9ae82;
+  background: #fffaf0;
+  text-align: left;
+  cursor: pointer;
+  color: #2c1d13;
+  transition: transform 0.12s ease, border-color 0.12s ease;
+}
+
+.jam-crisis-btn:hover {
+  border-color: #2f6460;
+  background: #eef6f4;
+  transform: translateY(-1px);
+}
+
+.jam-crisis-btn img {
+  width: 44px;
+  height: 44px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  border: 1.5px solid #57331e;
+  flex-shrink: 0;
+}
+
+.jam-reveal-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #fff9e6 0%, #f7e8c1 100%);
+  border: 2px solid #c98c2b;
+}
+
+.trophy-item.jam-cart-item {
+  border-color: #5eaec2;
+  background: linear-gradient(180deg, #f2fbfc 0%, #fffaf0 100%);
+}
+
+
+/* Phase 3: Ren's Coastal Jukebox & Studio Career Analytics Dashboard */
+.jukebox-now-playing {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #213440 0%, #2f2842 100%);
+  border: 2px solid #53d8c4;
+  color: #f6efe0;
+}
+
+.jukebox-ren-img {
+  width: 46px;
+  height: 46px;
+  image-rendering: pixelated;
+  border-radius: 8px;
+  border: 2px solid #ffcf56;
+  background: #17232c;
+  flex-shrink: 0;
+}
+
+.jukebox-np-kicker {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #53d8c4;
+}
+
+.jukebox-np-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: #fff6e0;
+  margin-top: 1px;
+}
+
+.jukebox-np-sub {
+  font-size: 10.5px;
+  color: #d6cbb8;
+  margin-top: 2px;
+}
+
+.jukebox-eq-wrap {
+  padding: 3px;
+  border-radius: 6px;
+  background: #101920;
+  border: 1.5px solid #416878;
+  flex-shrink: 0;
+}
+
+#jukebox-eq-canvas {
+  display: block;
+  width: 96px;
+  height: 44px;
+  image-rendering: pixelated;
+}
+
+.jukebox-track-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.jukebox-track-btn {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1.5px solid #d4bfa0;
+  background: #fffaf0;
+  color: #2c1d13;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease, border-color 0.12s ease;
+}
+
+.jukebox-track-btn:hover {
+  background: #f8ecd4;
+  border-color: #c28528;
+}
+
+.jukebox-track-btn.active {
+  background: linear-gradient(90deg, #e7f6f4 0%, #fff6e0 100%);
+  border-color: #2f6460;
+  box-shadow: inset 3px 0 0 #2f6460;
+}
+
+.jukebox-track-ico {
+  font-size: 15px;
+  width: 22px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.jukebox-track-meta {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.jukebox-track-name {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.jukebox-track-sub {
+  font-size: 10.5px;
+  color: #6b4e35;
+}
+
+.jukebox-track-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: #f0e4cc;
+  color: #5b3b1f;
+  white-space: nowrap;
+}
+
+.jukebox-track-btn.active .jukebox-track-badge {
+  background: #2f6460;
+  color: #fffaf0;
+}
+
+
+/* Phase 3: 3 CRT Genre Mode Pills & Studio Arcade High-Score Leaderboard */
+.crt-mode-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.crt-mode-pill.mode-action { background: #c4402f; color: #fff7e6; }
+.crt-mode-pill.mode-puzzle { background: #2c7873; color: #fff7e6; }
+.crt-mode-pill.mode-rhythm { background: #b84b7a; color: #fff7e6; }
+
+.arcade-board-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.arcade-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #241f31 0%, #1d2d38 100%);
+  border: 1.5px solid #4f858d;
+  color: #f8efd9;
+}
+
+.arcade-rank {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  font-weight: 900;
+  color: #ffcf56;
+  min-width: 22px;
+}
+
+.arcade-meta {
+  flex: 1;
+  min-width: 0;
+}
+
+.arcade-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #fff6e0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arcade-sub {
+  font-size: 10px;
+  color: #9be8dc;
+  margin-top: 1px;
+}
+
+
+.postcard-preview-frame {
+  border-radius: 10px;
+  overflow: hidden;
+  border: 2px solid #57331e;
+  background: #2b1c12;
+  box-shadow: 0 8px 24px rgba(24, 12, 6, 0.35);
+}
+
+#postcard-preview-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}

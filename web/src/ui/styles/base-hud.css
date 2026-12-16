@@ -1,0 +1,465 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #1a1512;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  color: #2c1d13;
+  user-select: none;
+}
+
+#stage-mount {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #1a1512;
+  overflow: hidden;
+}
+
+/* Floating minimal HUD — keeps 95%+ of the isometric diorama visible */
+.hud-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+}
+
+/* Top responsive bar — wraps cleanly into 2 non-overlapping rows on narrow viewports */
+.hud-top-bar {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  right: 14px;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.hud-top-left {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  pointer-events: auto;
+  max-width: 100%;
+}
+
+.hud-pill {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  padding: 6px 12px;
+  background: rgba(250, 243, 228, 0.92);
+  backdrop-filter: blur(6px);
+  border: 1.5px solid rgba(90, 56, 33, 0.78);
+  border-radius: 10px;
+  box-shadow: 0 3px 12px rgba(20, 12, 6, 0.28);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.hud-stat {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.hud-stat .lbl {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  color: #7c593e;
+  font-weight: 700;
+}
+
+.hud-stat .val {
+  color: #24160d;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-sep {
+  width: 1px;
+  height: 13px;
+  background: rgba(116, 74, 44, 0.28);
+}
+
+.hud-goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  background: rgba(36, 54, 54, 0.88);
+  backdrop-filter: blur(6px);
+  color: #f7eedc;
+  border: 1px solid rgba(227, 210, 178, 0.45);
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 2px 8px rgba(10, 8, 6, 0.25);
+  max-width: 470px;
+}
+
+.hud-goal-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #e6a94c;
+  flex-shrink: 0;
+}
+
+.hud-top-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  pointer-events: auto;
+  margin-left: auto;
+}
+
+.hud-btn {
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(90, 56, 33, 0.75);
+  background: rgba(250, 243, 228, 0.92);
+  backdrop-filter: blur(6px);
+  color: #2c1d13;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(18, 12, 8, 0.24);
+  transition: transform 0.1s ease, background 0.12s ease;
+}
+
+.hud-btn:hover {
+  background: #fff9ec;
+  transform: translateY(-1px);
+}
+
+.hud-btn:active {
+  transform: translateY(0);
+}
+
+.hud-btn.primary {
+  background: #c98636;
+  color: #fffdf7;
+  border-color: #6b3f16;
+}
+
+.hud-btn.primary:hover {
+  background: #d89644;
+}
+
+.hud-btn.primary.pulse {
+  box-shadow: 0 0 0 2px rgba(230, 169, 76, 0.75), 0 3px 12px rgba(18, 12, 8, 0.35);
+}
+
+.hud-btn.teal {
+  background: #2f6460;
+  color: #f8f2e4;
+  border-color: #193b39;
+}
+
+.hud-btn.teal:hover {
+  background: #3a7873;
+}
+
+/* Bottom-left compact pixel avatar dock */
+.hud-bottom-left {
+  position: absolute;
+  bottom: 14px;
+  left: 16px;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.hud-layer.dialogue-open .hud-bottom-left {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(16px);
+}
+
+.hud-layer.drawer-open .hud-goal {
+  max-width: min(440px, calc(100vw - 420px));
+}
+
+
+/* Floating +$XXX / +★ delta popups under top-left HUD pill */
+.hud-deltas {
+  position: relative;
+  height: 0;
+  pointer-events: none;
+}
+
+.hud-delta-float {
+  position: absolute;
+  top: 2px;
+  left: 16px;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 8px rgba(15, 10, 6, 0.25);
+  animation: deltaRise 1.65s ease-out forwards;
+  white-space: nowrap;
+}
+
+.hud-delta-float.cash-pos {
+  background: #dff3e4;
+  color: #1a592d;
+  border: 1px solid #7ec290;
+}
+
+.hud-delta-float.cash-neg {
+  background: #fae2e0;
+  color: #8a2626;
+  border: 1px solid #d9918b;
+}
+
+.hud-delta-float.fans-pos {
+  background: #faedd6;
+  color: #824d13;
+  border: 1px solid #dfb46b;
+  left: 128px;
+}
+
+@keyframes deltaRise {
+  0%   { opacity: 0; transform: translateY(6px); }
+  16%  { opacity: 1; transform: translateY(0); }
+  75%  { opacity: 1; transform: translateY(-10px); }
+  100% { opacity: 0; transform: translateY(-20px); }
+}
+
+/* Photo Mode (P key) — hides HUD cleanly for Kamakura postcard shots */
+.hud-layer.photo-mode .hud-top-bar,
+.hud-layer.photo-mode .hud-bottom-left,
+.hud-layer.photo-mode .launch-ticker,
+.hud-layer.photo-mode .studio-drawer {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.photo-mode-pill {
+  position: fixed;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 99px;
+  background: rgba(34, 24, 18, 0.78);
+  color: #faf0dc;
+  font-size: 11.5px;
+  font-weight: 700;
+  border: 1px solid rgba(230, 169, 76, 0.55);
+  display: none;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 50;
+}
+
+.hud-layer.photo-mode .photo-mode-pill {
+  display: inline-flex;
+}
+
+.avatar-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 5px 4px;
+  background: rgba(250, 243, 228, 0.92);
+  backdrop-filter: blur(5px);
+  border: 1.5px solid rgba(90, 56, 33, 0.75);
+  border-radius: 10px;
+  box-shadow: 0 3px 10px rgba(15, 10, 6, 0.28);
+  cursor: pointer;
+  transition: transform 0.12s ease;
+}
+
+.avatar-card:hover {
+  transform: translateY(-2px);
+  background: #fffaf0;
+}
+
+.avatar-card img {
+  width: 38px;
+  height: 38px;
+  image-rendering: pixelated;
+  border-radius: 6px;
+  background: rgba(210, 190, 160, 0.35);
+}
+
+.avatar-card .name {
+  font-size: 10px;
+  font-weight: 700;
+  color: #3d2718;
+}
+
+.avatar-status {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #529c5c;
+  border: 1px solid #24160d;
+}
+
+.hud-toast {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 14px;
+  border-radius: 8px;
+  background: rgba(34, 24, 18, 0.92);
+  color: #faf0dc;
+  font-size: 12.5px;
+  font-weight: 600;
+  border: 1px solid rgba(219, 155, 67, 0.58);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  opacity: 0;
+  transition: opacity 0.2s ease;
+  pointer-events: none;
+  z-index: 35;
+}
+
+.hud-toast.visible {
+  opacity: 1;
+}
+
+
+/* Live Launch Sales Ticker (Game Dev Tycoon floating bottom-right pill) */
+.launch-ticker {
+  position: absolute;
+  bottom: 14px;
+  right: 16px;
+  display: none;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  background: rgba(250, 243, 228, 0.94);
+  backdrop-filter: blur(6px);
+  border: 1.5px solid #57331e;
+  border-radius: 11px;
+  box-shadow: 0 4px 16px rgba(15, 10, 6, 0.34);
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 24;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.launch-ticker.visible {
+  display: inline-flex;
+}
+
+.hud-layer.drawer-open .launch-ticker,
+.hud-layer.dialogue-open .launch-ticker {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(12px);
+}
+
+.ticker-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 22px;
+  padding: 2px 4px;
+  background: #efe2c6;
+  border-radius: 5px;
+  border: 1px solid #cbb189;
+}
+
+.ticker-bars > span {
+  width: 4px;
+  background: #2f6460;
+  border-radius: 1px;
+  transition: height 0.3s ease;
+}
+
+.ticker-bars > span.active {
+  background: #c98636;
+}
+
+.ticker-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.ticker-title {
+  font-size: 12px;
+  font-weight: 800;
+  color: #2c1d13;
+}
+
+.ticker-meta {
+  font-size: 11px;
+  font-weight: 600;
+  color: #6e5038;
+}
+
+
+/* Smooth Warm Ink / Shoji Cross-Fade Overlay on Kamakura Scene Travel */
+.scene-fade {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 45%, #2b1d14 0%, #150e0a 100%);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 55;
+  transition: opacity 0.22s ease;
+}
+
+.scene-fade.active {
+  opacity: 1;
+}
+
+
+.photo-mode-bar {
+  position: absolute;
+  bottom: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: none;
+  align-items: center;
+  gap: 8px;
+  z-index: 40;
+  pointer-events: auto;
+}
+
+.hud-layer.photo-mode .photo-mode-bar {
+  display: flex;
+}
+
+.hud-layer.photo-mode .photo-mode-bar .photo-mode-pill {
+  position: static;
+  transform: none;
+  display: inline-flex;
+}
+
+
+/* Phase 4: Photo Mode Postcard Pill & Preview Modal */
+.photo-mode-pill.amber {
+  background: linear-gradient(180deg, #d8952e 0%, #b7741a 100%);
+  border-color: #ffe39e;
+  color: #fffaf0;
+}
+

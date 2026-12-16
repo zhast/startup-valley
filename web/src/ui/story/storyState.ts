@@ -1,0 +1,633 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import type { SceneId } from "../../engine/types";
+import { displayProductName } from "../japaneseTheme";
+import {
+  KAMAKURA_FIELD_NOTES,
+  REGIONAL_GIFTS,
+  STUDIO_DECOR_CATALOG,
+  type RegionalGiftDef,
+  type StudioDecorId,
+} from "./kamakuraWorldData";
+
+export type ChapterNum = 1 | 2 | 3 | 4 | 5 | 6 | 7;
+export type StoryEmote = "!" | "♥" | "♪" | "…" | "✨";
+
+export interface CutsceneBeat {
+  speakerId: string;
+  speakerName?: string;
+  speakerRole?: string;
+  text: string;
+  emote?: StoryEmote;
+  cameraFocus?: string;
+}
+
+export interface StoryChoiceOption {
+  id: string;
+  label: string;
+  flagKey: string;
+  flagValue: string;
+  variant?: "primary" | "amber" | "soft";
+  followUpBeats: CutsceneBeat[];
+  toast: string;
+  journalSummary: string;
+}
+
+export interface ChapterScene {
+  chapter: ChapterNum;
+  title: string;
+  subtitle: string;
+  milestoneHint: string;
+  beats: CutsceneBeat[];
+  choices?: [StoryChoiceOption, StoryChoiceOption];
+  unlocksKeepsake?: string;
+  stageScene?: SceneId;
+}
+
+export interface StoryDecisionLog {
+  key: string;
+  label: string;
+  summary: string;
+  day: number;
+}
+
+export interface AwardTrophyRecord {
+  id: string;
+  productId: string;
+  gameTitle: string;
+  topicId: string;
+  typeId: string;
+  score: number;
+  category: string;
+  year: number;
+  day: number;
+  won: boolean;
+}
+
+export interface CareerMilestoneDef {
+  id: string;
+  icon: string;
+  title: string;
+  desc: string;
+}
+
+export interface JamCartridgeRecord {
+  id: string;
+  title: string;
+  topicId: string;
+  typeId: string;
+  modifierLabel: string;
+  crisisLabel: string;
+  score: number;
+  shellId: string;
+  stickerId: string;
+  day: number;
+}
+
+export const CAREER_MILESTONES: CareerMilestoneDef[] = [
+  { id: "first_cartridge",   icon: "💿", title: "First Cartridge Shipped",  desc: "Ship your debut indie game from Kamakura" },
+  { id: "gold_seal",         icon: "🌟", title: "Gold Seal Masterpiece",    desc: "Ship a 9+ / 10 Gold-Foil hit" },
+  { id: "naturalist_6",      icon: "🌿", title: "Kamakura Naturalist",      desc: "Sketch 6 Kamakura Field Notes" },
+  { id: "explorer_12",       icon: "🧭", title: "Shonan Explorer",          desc: "Sketch all 12 Kamakura Field Notes" },
+  { id: "combo_alchemist",   icon: "⚗️", title: "Combo Alchemist",          desc: "Discover 10 Theme × Genre combos" },
+  { id: "ocean_loft",        icon: "🏡", title: "Two-Tier Dreamer",         desc: "Expand to the Two-Tier Ocean Loft" },
+  { id: "found_family",      icon: "🤝", title: "Found Family",             desc: "Recruit Mina, Theo & Sora" },
+  { id: "heart_of_kamakura", icon: "♥",  title: "Heart of Kamakura",        desc: "Unlock 4 Character Heart Keepsakes" },
+  { id: "golden_cartridge",  icon: "🏆", title: "Golden Cartridge Winner",  desc: "Earn a Kamakura Golden Cartridge Award" },
+  { id: "kamakura_legend",   icon: "🏮", title: "Kamakura Legend",          desc: "Complete the Chapter 5 Finale" },
+  { id: "enoden_crossover",  icon: "🚃", title: "Enoden Artist",            desc: "Complete Ch. 6 Enoden Coastal Crossover" },
+  { id: "pier_game_jam",     icon: "⚡", title: "48-Hour Pier Jammer",      desc: "Complete the 48-Hour Pier Game Jam" },
+];
+
+export interface StoryState {
+  seenChapters: number[];
+  storyFlags: Record<string, string>;
+  decisions: StoryDecisionLog[];
+  scrapbookUnlocked: boolean;
+  highestChapter: ChapterNum;
+  discoveredFieldNotes: string[];
+  rumoredCombos: string[]; // "topicId:typeId" keys revealed by Field Notes!
+  niboshiTreatsOwned: boolean;
+  crtHighScores: Record<string, number>;
+  awardTrophies: AwardTrophyRecord[];
+  unlockedMilestones: string[];
+  annualAwardYearsSeen: number[];
+  giftPouch: Record<string, number>;
+  giftTokenDay: number;
+  giftTokensRemaining: number;
+  customCartridgeUnlocked: boolean;
+  jamCartridges: JamCartridgeRecord[];
+  unlockedDecor: StudioDecorId[];
+  disabledDecor: StudioDecorId[];
+}
+
+const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
+
+
+function defaultStoryState(): StoryState {
+  return {
+    seenChapters: [],
+    storyFlags: {},
+    decisions: [],
+    scrapbookUnlocked: false,
+    highestChapter: 1,
+    discoveredFieldNotes: [],
+    rumoredCombos: [],
+    niboshiTreatsOwned: false,
+    crtHighScores: {},
+    awardTrophies: [],
+    unlockedMilestones: [],
+    annualAwardYearsSeen: [],
+    giftPouch: {},
+    giftTokenDay: 0,
+    giftTokensRemaining: 1,
+    customCartridgeUnlocked: false,
+    jamCartridges: [],
+    unlockedDecor: [],
+    disabledDecor: [],
+  };
+}
+
+export function loadStoryState(): StoryState {
+  try {
+    const raw = window.localStorage.getItem(STORY_STORAGE_KEY);
+    if (!raw) return defaultStoryState();
+    const parsed = JSON.parse(raw) as Partial<StoryState>;
+    return {
+      seenChapters: Array.isArray(parsed.seenChapters) ? parsed.seenChapters.map(Number) : [],
+      storyFlags: parsed.storyFlags && typeof parsed.storyFlags === "object" ? parsed.storyFlags : {},
+      decisions: Array.isArray(parsed.decisions) ? parsed.decisions : [],
+      scrapbookUnlocked: Boolean(parsed.scrapbookUnlocked),
+      highestChapter: (Number(parsed.highestChapter) >= 1 && Number(parsed.highestChapter) <= 7
+        ? Number(parsed.highestChapter)
+        : 1) as ChapterNum,
+      discoveredFieldNotes: Array.isArray(parsed.discoveredFieldNotes) ? parsed.discoveredFieldNotes.map(String) : [],
+      rumoredCombos: Array.isArray(parsed.rumoredCombos) ? parsed.rumoredCombos.map(String) : [],
+      niboshiTreatsOwned: Boolean(parsed.niboshiTreatsOwned),
+      crtHighScores: parsed.crtHighScores && typeof parsed.crtHighScores === "object" ? parsed.crtHighScores : {},
+      awardTrophies: Array.isArray(parsed.awardTrophies) ? parsed.awardTrophies : [],
+      unlockedMilestones: Array.isArray(parsed.unlockedMilestones) ? parsed.unlockedMilestones.map(String) : [],
+      annualAwardYearsSeen: Array.isArray(parsed.annualAwardYearsSeen) ? parsed.annualAwardYearsSeen.map(Number) : [],
+      giftPouch: parsed.giftPouch && typeof parsed.giftPouch === "object" ? parsed.giftPouch : {},
+      giftTokenDay: Number(parsed.giftTokenDay ?? 0),
+      giftTokensRemaining: Number.isFinite(Number(parsed.giftTokensRemaining)) ? Number(parsed.giftTokensRemaining) : 1,
+      customCartridgeUnlocked: Boolean(parsed.customCartridgeUnlocked),
+      jamCartridges: Array.isArray(parsed.jamCartridges) ? parsed.jamCartridges : [],
+      unlockedDecor: Array.isArray(parsed.unlockedDecor) ? (parsed.unlockedDecor as StudioDecorId[]) : [],
+      disabledDecor: Array.isArray(parsed.disabledDecor) ? (parsed.disabledDecor as StudioDecorId[]) : [],
+    };
+  } catch {
+    return defaultStoryState();
+  }
+}
+
+export function getRumoredCombos(): Set<string> {
+  return new Set(loadStoryState().rumoredCombos);
+}
+
+export function getDiscoveredFieldNotes(): Set<string> {
+  return new Set(loadStoryState().discoveredFieldNotes);
+}
+
+export function recordFieldNoteDiscovery(noteId: string, comboKey?: string | null): { state: StoryState; isNew: boolean } {
+  const st = loadStoryState();
+  const isNew = !st.discoveredFieldNotes.includes(noteId);
+  if (isNew) st.discoveredFieldNotes.push(noteId);
+  if (comboKey && !st.rumoredCombos.includes(comboKey)) {
+    st.rumoredCombos.push(comboKey);
+  }
+  saveStoryState(st);
+  return { state: st, isNew };
+}
+
+export function setNiboshiTreatsOwned(owned: boolean): StoryState {
+  const st = loadStoryState();
+  st.niboshiTreatsOwned = owned;
+  saveStoryState(st);
+  return st;
+}
+
+export function getCrtHighScore(key: string): number {
+  return Number(loadStoryState().crtHighScores[key] ?? 0);
+}
+
+export function recordCrtHighScore(key: string, score: number): number {
+  const st = loadStoryState();
+  const prev = Number(st.crtHighScores[key] ?? 0);
+  const best = Math.max(prev, Math.floor(score));
+  if (best > prev) {
+    st.crtHighScores[key] = best;
+    saveStoryState(st);
+  }
+  return best;
+}
+
+export function recordAwardCeremony(record: AwardTrophyRecord, markYearSeen = false): StoryState {
+  const st = loadStoryState();
+  const existsIdx = st.awardTrophies.findIndex((t) => t.id === record.id);
+  if (existsIdx >= 0) st.awardTrophies[existsIdx] = record;
+  else st.awardTrophies.unshift(record);
+  if (markYearSeen && !st.annualAwardYearsSeen.includes(record.year)) {
+    st.annualAwardYearsSeen.push(record.year);
+  }
+  saveStoryState(st);
+  return st;
+}
+
+export interface CareerMilestoneMetrics {
+  history: any[];
+  hiredIds: string[];
+  officeLevel: 1 | 2;
+  keepsakesCount: number;
+}
+
+export function evaluateCareerMilestones(metrics: CareerMilestoneMetrics): {
+  state: StoryState;
+  newlyUnlocked: CareerMilestoneDef[];
+} {
+  const st = loadStoryState();
+  const unlocked = new Set(st.unlockedMilestones);
+  const newlyUnlocked: CareerMilestoneDef[] = [];
+
+  const history = metrics.history ?? [];
+  const bestScore = history.reduce((m, p) => Math.max(m, Number(p?.review?.score ?? 0)), 0);
+  const comboKeys = new Set<string>();
+  for (const p of history) {
+    if (p?.fit) comboKeys.add(`${p.topicId}:${p.typeId}`);
+  }
+  const hired = new Set(metrics.hiredIds ?? []);
+  const hasAwardWin =
+    st.awardTrophies.some((t) => t.won) || history.some((p) => Boolean(p?.award?.entered));
+
+  const checks: Record<string, boolean> = {
+    first_cartridge: history.length >= 1,
+    gold_seal: bestScore >= 9,
+    naturalist_6: st.discoveredFieldNotes.length >= 6,
+    explorer_12: st.discoveredFieldNotes.length >= KAMAKURA_FIELD_NOTES.length,
+    combo_alchemist: comboKeys.size >= 10,
+    ocean_loft: metrics.officeLevel >= 2,
+    found_family: hired.has("mira") && hired.has("theo") && hired.has("creative"),
+    heart_of_kamakura: metrics.keepsakesCount >= 4,
+    golden_cartridge: hasAwardWin,
+    kamakura_legend: st.seenChapters.includes(5) || st.scrapbookUnlocked,
+    enoden_crossover: st.seenChapters.includes(6) || st.customCartridgeUnlocked,
+    pier_game_jam: st.jamCartridges.length > 0,
+  };
+
+  for (const def of CAREER_MILESTONES) {
+    if (checks[def.id] && !unlocked.has(def.id)) {
+      unlocked.add(def.id);
+      st.unlockedMilestones.push(def.id);
+      newlyUnlocked.push(def);
+    }
+  }
+  if (newlyUnlocked.length > 0) saveStoryState(st);
+  return { state: st, newlyUnlocked };
+}
+
+/** Refreshes the player's cozy Daily Coastal Gift Token (1 per morning, capped at 3—never touches authoritative harness cash). */
+export function syncDailyGiftToken(day: number): { tokens: number; pouch: Record<string, number> } {
+  const st = loadStoryState();
+  const safeDay = Math.max(1, Math.floor(day));
+  if (st.giftTokenDay === 0) {
+    st.giftTokenDay = safeDay;
+    st.giftTokensRemaining = Math.max(1, st.giftTokensRemaining);
+    saveStoryState(st);
+  } else if (safeDay > st.giftTokenDay) {
+    st.giftTokenDay = safeDay;
+    st.giftTokensRemaining = Math.min(3, st.giftTokensRemaining + 1);
+    saveStoryState(st);
+  }
+  return { tokens: st.giftTokensRemaining, pouch: st.giftPouch };
+}
+
+export function getTotalGiftsInPouch(): number {
+  const pouch = loadStoryState().giftPouch;
+  return Object.values(pouch).reduce((sum, n) => sum + Math.max(0, Number(n) || 0), 0);
+}
+
+export function claimRegionalGift(
+  giftId: string,
+  day: number,
+): { ok: boolean; gift?: RegionalGiftDef; tokensLeft: number; pouch: Record<string, number> } {
+  syncDailyGiftToken(day);
+  const st = loadStoryState();
+  const gift = REGIONAL_GIFTS.find((g) => g.id === giftId);
+  if (!gift || st.giftTokensRemaining <= 0) {
+    return { ok: false, tokensLeft: st.giftTokensRemaining, pouch: st.giftPouch };
+  }
+  st.giftTokensRemaining -= 1;
+  st.giftPouch[giftId] = (Number(st.giftPouch[giftId]) || 0) + 1;
+  saveStoryState(st);
+  return { ok: true, gift, tokensLeft: st.giftTokensRemaining, pouch: st.giftPouch };
+}
+
+export function giveRegionalGift(
+  giftId: string,
+  charId: string,
+): { ok: boolean; gift?: RegionalGiftDef; loved: boolean; reactionText: string; heartDelta: number } {
+  const st = loadStoryState();
+  const gift = REGIONAL_GIFTS.find((g) => g.id === giftId);
+  const qty = Number(st.giftPouch[giftId] ?? 0);
+  if (!gift || qty <= 0) {
+    return { ok: false, loved: false, reactionText: "", heartDelta: 0 };
+  }
+  st.giftPouch[giftId] = qty - 1;
+  if (st.giftPouch[giftId] <= 0) delete st.giftPouch[giftId];
+  saveStoryState(st);
+
+  const loved = gift.lovedBy.includes(charId);
+  const reactionText = loved ? gift.lovedQuotes[charId] || gift.likedQuote : gift.likedQuote;
+  return {
+    ok: true,
+    gift,
+    loved,
+    reactionText,
+    heartDelta: loved ? 2 : 1,
+  };
+}
+
+export function saveStoryState(state: StoryState): void {
+  try {
+    window.localStorage.setItem(STORY_STORAGE_KEY, JSON.stringify(state));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function clearStoryState(): void {
+  try {
+    window.localStorage.removeItem(STORY_STORAGE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function getStoryFlags(): Record<string, string> {
+  return loadStoryState().storyFlags;
+}
+
+export function recordStoryFlag(
+  key: string,
+  value: string,
+  label: string,
+  summary: string,
+  day: number,
+): StoryState {
+  const st = loadStoryState();
+  st.storyFlags[key] = value;
+  const idx = st.decisions.findIndex((d) => d.key === key);
+  const entry: StoryDecisionLog = { key, label, summary, day };
+  if (idx >= 0) st.decisions[idx] = entry;
+  else st.decisions.push(entry);
+  saveStoryState(st);
+  return st;
+}
+
+export function markChapterSeen(chapter: ChapterNum, unlockScrapbook = false): StoryState {
+  const st = loadStoryState();
+  if (!st.seenChapters.includes(chapter)) st.seenChapters.push(chapter);
+  st.seenChapters.sort((a, b) => a - b);
+  if (chapter > st.highestChapter) st.highestChapter = chapter;
+  if (unlockScrapbook) st.scrapbookUnlocked = true;
+  if (chapter >= 6) st.customCartridgeUnlocked = true;
+  saveStoryState(st);
+  return st;
+}
+
+export function recordJamCartridge(record: JamCartridgeRecord): StoryState {
+  const st = loadStoryState();
+  const idx = st.jamCartridges.findIndex((j) => j.id === record.id);
+  if (idx >= 0) st.jamCartridges[idx] = record;
+  else st.jamCartridges.unshift(record);
+  if (st.jamCartridges.length > 12) st.jamCartridges.length = 12;
+  saveStoryState(st);
+  return st;
+}
+
+export function computeStudioMotto(flags: Record<string, string>): string {
+  const rival = flags.rivalryPact;
+  const buyout = flags.kuroganeDecision;
+  if (buyout === "stay_independent" && rival === "coop_showcase") {
+    return "“All Coast, Zero Crunch — Kamakura Indie Together.”";
+  }
+  if (buyout === "stay_independent" && rival === "friendly_challenge") {
+    return "“Unbought, Unrushed, Unbeatable on the Bay.”";
+  }
+  if (buyout === "indie_distribution" && rival === "coop_showcase") {
+    return "“From Kamakura Verandas to Players Everywhere.”";
+  }
+  if (buyout === "indie_distribution") {
+    return "“Global Cartridges, Kamakura Heart Locked in Ink.”";
+  }
+  if (rival === "coop_showcase") {
+    return "“Rising Tides Lift Every Kamakura Cartridge.”";
+  }
+  if (rival === "friendly_challenge") {
+    return "“Friendly Rivals, Golden-Seal Craftsmanship.”";
+  }
+  return "“Handmade Pixel Worlds by the Kamakura Tide.”";
+}
+
+export interface AwardBracket {
+  category: string;
+  playerScore: number;
+  meiScore: number;
+  kuroScore: number;
+  playerWins: boolean;
+}
+
+/**
+ * Scales the Golden Cartridge Awards category & rival nominee scores honestly around
+ * the player's actual critic score so a winning cartridge genuinely outscores its rivals
+ * and never contradicts a higher-scoring nominee!
+ */
+export function computeAwardBracket(rawScore: number): AwardBracket {
+  const score = Math.max(1, Math.min(10, Math.round(Number(rawScore) || 5)));
+  if (score >= 9) {
+    return {
+      category: "Golden Cartridge · Kamakura Game of the Year",
+      playerScore: score,
+      meiScore: 8,
+      kuroScore: 7,
+      playerWins: true,
+    };
+  }
+  if (score >= 7) {
+    return {
+      category: "Best Cozy Pixel Craft",
+      playerScore: score,
+      meiScore: score - 1,
+      kuroScore: Math.max(5, score - 2),
+      playerWins: true,
+    };
+  }
+  if (score >= 5) {
+    return {
+      category: "Kamakura Rising Indie Award",
+      playerScore: score,
+      meiScore: score - 1,
+      kuroScore: Math.max(3, score - 1),
+      playerWins: true,
+    };
+  }
+  return {
+    category: "Kamakura Indie Finalist",
+    playerScore: score,
+    meiScore: 7,
+    kuroScore: 6,
+    playerWins: false,
+  };
+}
+
+export interface StudioDecorContext {
+  shippedCount: number;
+  keepsakeCount: number;
+  ownedUpgradeIds: string[];
+}
+
+/**
+ * Evaluates and persists newly unlocked Studio Decor items based on studio milestones,
+ * returning unlocked IDs, currently placed (active) IDs, and any newly unlocked IDs.
+ */
+export function evaluateStudioDecor(ctx: StudioDecorContext): {
+  unlocked: StudioDecorId[];
+  placed: StudioDecorId[];
+  newlyUnlocked: StudioDecorId[];
+} {
+  const st = loadStoryState();
+  const seen = new Set(st.seenChapters);
+  const ownedSet = new Set(ctx.ownedUpgradeIds);
+  const unlockedSet = new Set<StudioDecorId>(st.unlockedDecor);
+  const newlyUnlocked: StudioDecorId[] = [];
+
+  const grant = (id: StudioDecorId, cond: boolean) => {
+    if (cond && !unlockedSet.has(id)) {
+      unlockedSet.add(id);
+      newlyUnlocked.push(id);
+    }
+  };
+
+  grant("wall_posters", ctx.shippedCount >= 1);
+  grant("lantern_garland", seen.has(2) || ctx.keepsakeCount >= 2);
+  grant("desk_bonsai", st.discoveredFieldNotes.length >= 3);
+  grant("enoden_tram", seen.has(6) || st.awardTrophies.some((t) => t.won));
+  grant("kitsune_pennant", seen.has(2) || seen.has(7) || st.jamCartridges.length >= 1);
+  grant("mikan_lantern", st.niboshiTreatsOwned || ownedSet.has("standing_desk") || ownedSet.has("studio_cat"));
+
+  if (newlyUnlocked.length > 0) {
+    st.unlockedDecor = [...unlockedSet];
+    saveStoryState(st);
+  }
+  const disabledSet = new Set<StudioDecorId>(st.disabledDecor);
+  const unlocked = [...unlockedSet];
+  const placed = unlocked.filter((id) => !disabledSet.has(id));
+  return { unlocked, placed, newlyUnlocked };
+}
+
+export function toggleStudioDecor(id: StudioDecorId): boolean {
+  const st = loadStoryState();
+  const idx = st.disabledDecor.indexOf(id);
+  let placedNow: boolean;
+  if (idx >= 0) {
+    st.disabledDecor.splice(idx, 1);
+    placedNow = true;
+  } else {
+    st.disabledDecor.push(id);
+    placedNow = false;
+  }
+  saveStoryState(st);
+  return placedNow;
+}
+
+export type CrtGenreModeId = "action" | "puzzle" | "rhythm";
+
+export interface CrtGenreModeSpec {
+  id: CrtGenreModeId;
+  badge: string;
+  actionLabel: string;
+  hint: string;
+}
+
+export function getCrtGenreMode(typeId: string): CrtGenreModeSpec {
+  if (typeId === "template_pack" || typeId === "coaching") {
+    return {
+      id: "puzzle",
+      badge: "PUZZLE",
+      actionLabel: "DROP & LOCK",
+      hint: "Tap Space / Click when the gliding pixel rune aligns with the glowing target column for Chain Clears!",
+    };
+  }
+  if (typeId === "community" || typeId === "newsletter") {
+    return {
+      id: "rhythm",
+      badge: "COZY RHYTHM",
+      actionLabel: "CATCH ON BEAT",
+      hint: "Tap Space / Click as matcha cups, notes & hearts pass through the golden ring for PERFECT! streaks!",
+    };
+  }
+  return {
+    id: "action",
+    badge: "ACTION",
+    actionLabel: "JUMP & DASH",
+    hint: "Tap Space / Click to leap hazards & chain coin pickups for ×2 / ×3 Action Combo multipliers!",
+  };
+}
+
+export interface ArcadeLeaderboardEntry {
+  id: string;
+  title: string;
+  topicId: string;
+  typeId: string;
+  modeBadge: string;
+  hiScore: number;
+  isJam: boolean;
+  product: any;
+}
+
+/** Builds a sorted Studio Arcade High-Score Leaderboard across all shipped & Pier Jam cartridges. */
+export function getArcadeLeaderboard(history: any[], jamCarts?: JamCartridgeRecord[]): ArcadeLeaderboardEntry[] {
+  const st = loadStoryState();
+  const scores = st.crtHighScores ?? {};
+  const jams = jamCarts ?? st.jamCartridges ?? [];
+  const entries: ArcadeLeaderboardEntry[] = [];
+
+  for (const p of history) {
+    const id = String(p.id || `${p.topicId}:${p.typeId}`);
+    const fallbackKey = `${p.topicId}:${p.typeId}`;
+    const hi = Math.max(Number(scores[id] ?? 0), Number(scores[fallbackKey] ?? 0));
+    if (hi <= 0) continue;
+    entries.push({
+      id,
+      title: displayProductName(p),
+      topicId: String(p.topicId || "gaming"),
+      typeId: String(p.typeId || "course"),
+      modeBadge: getCrtGenreMode(String(p.typeId || "course")).badge,
+      hiScore: hi,
+      isJam: false,
+      product: p,
+    });
+  }
+  for (const j of jams) {
+    const hi = Number(scores[j.id] ?? 0);
+    if (hi <= 0) continue;
+    entries.push({
+      id: j.id,
+      title: j.title,
+      topicId: j.topicId,
+      typeId: j.typeId,
+      modeBadge: getCrtGenreMode(j.typeId).badge,
+      hiScore: hi,
+      isJam: true,
+      product: {
+        id: j.id,
+        name: j.title,
+        topicId: j.topicId,
+        typeId: j.typeId,
+        review: { score: j.score },
+        shellId: j.shellId,
+        stickerId: j.stickerId,
+      },
+    });
+  }
+  return entries.sort((a, b) => b.hiScore - a.hiScore).slice(0, 6);
+}

@@ -59,8 +59,19 @@ function compileModule(relPath, outName, importRewrites = {}) {
 const isoNavUrl = compileModule("engine/isoNav.ts", "isoNav.mjs");
 const audioUrl = compileModule("engine/audio.ts", "audio.mjs");
 const backupCodecUrl = compileModule("ui/backupCodec.ts", "backupCodec.mjs");
+const kamakuraWorldDataUrl = compileModule("ui/story/kamakuraWorldData.ts", "kamakuraWorldData.mjs");
+const storyStateUrl = compileModule("ui/story/storyState.ts", "storyState.mjs", {
+  "../japaneseTheme": "./japaneseTheme.mjs",
+  "./kamakuraWorldData": "./kamakuraWorldData.mjs",
+});
+const storyChaptersUrl = compileModule("ui/story/storyChapters.ts", "storyChapters.mjs", {
+  "../japaneseTheme": "./japaneseTheme.mjs",
+  "./storyState": "./storyState.mjs",
+});
 const storyEngineUrl = compileModule("ui/storyEngine.ts", "storyEngine.mjs", {
-  "./japaneseTheme": "./japaneseTheme.mjs",
+  "./story/kamakuraWorldData": "./kamakuraWorldData.mjs",
+  "./story/storyState": "./storyState.mjs",
+  "./story/storyChapters": "./storyChapters.mjs",
 });
 const japaneseThemeUrl = compileModule("ui/japaneseTheme.ts", "japaneseTheme.mjs", {
   "./storyEngine": "./storyEngine.mjs",
