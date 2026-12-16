@@ -4,13 +4,21 @@ export const BACKUP_SCHEMA_V1 = "kamakura-studio-backup-v1";
 export const BACKUP_SCHEMA_V2 = "kamakura-studio-backup-v2";
 export const BACKUP_SCHEMA_V3 = "kamakura-studio-backup-v3";
 export const BACKUP_SCHEMA_V4 = "kamakura-studio-backup-v4";
+export const BACKUP_SCHEMA_V5 = "kamakura-studio-backup-v5";
 export type BackupSchemaVersion =
   | typeof BACKUP_SCHEMA_V1
   | typeof BACKUP_SCHEMA_V2
   | typeof BACKUP_SCHEMA_V3
-  | typeof BACKUP_SCHEMA_V4;
+  | typeof BACKUP_SCHEMA_V4
+  | typeof BACKUP_SCHEMA_V5;
 
-const ACCEPTED_SCHEMAS = new Set<string>([BACKUP_SCHEMA_V1, BACKUP_SCHEMA_V2, BACKUP_SCHEMA_V3, BACKUP_SCHEMA_V4]);
+const ACCEPTED_SCHEMAS = new Set<string>([
+  BACKUP_SCHEMA_V1,
+  BACKUP_SCHEMA_V2,
+  BACKUP_SCHEMA_V3,
+  BACKUP_SCHEMA_V4,
+  BACKUP_SCHEMA_V5,
+]);
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -99,7 +107,7 @@ export function serializeStudioBackup(
   const clock = opts.state?.clock ?? { day: 1 };
 
   const payload: StudioBackupPayload = {
-    schema: BACKUP_SCHEMA_V4,
+    schema: BACKUP_SCHEMA_V5,
     exportedAt: new Date().toISOString(),
     studioName: String(opts.studioName || "Kamakura Lantern Works").trim() || "Kamakura Lantern Works",
     studioSummary: {

@@ -440,6 +440,9 @@ export class StudioHud {
       zoomBtn: this.zoomBtn,
       app: this.app,
       hiredIds,
+      tycoon: this.state?.journey?.tycoon,
+      day: Number(this.state?.clock?.day ?? 1),
+      minuteOfDay: this.app.getMinuteOfDay(),
       onOpenDialogue: (id) => this.openCharacterDialogue(id),
     });
   }
@@ -528,6 +531,9 @@ export class StudioHud {
       zoomBtn: this.zoomBtn,
       app: this.app,
       hiredIds,
+      tycoon,
+      day: Number(clock.day ?? 1),
+      minuteOfDay: this.app.getMinuteOfDay(),
       onOpenDialogue: (id) => this.openCharacterDialogue(id),
     });
     renderHudLaunchTicker(this.tickerEl, tycoon, this.tickerState);

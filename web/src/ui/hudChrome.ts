@@ -9,8 +9,10 @@ import {
   staffPortrait,
 } from "./japaneseTheme";
 import {
+  computeAvatarDockStatus,
   getActiveChapterProgress,
   getStudioCrest,
+  hasMatchaInspiredToday,
   loadStoryState,
   shouldAllowGlobalShortcut,
   type StoryRuntimeContext,
@@ -224,6 +226,9 @@ export function renderHudAvatarDock(opts: {
   zoomBtn: HTMLButtonElement;
   app: DioramaApp;
   hiredIds: string[];
+  tycoon?: any;
+  day?: number;
+  minuteOfDay?: number;
   onOpenDialogue: (id: string) => void;
 }): void {
   const people: { id: string; name: string; img: string }[] = [
@@ -233,12 +238,35 @@ export function renderHudAvatarDock(opts: {
   if (opts.hiredIds.includes("theo")) people.push({ id: "theo", name: "Theo", img: staffPortrait("theo") });
   if (opts.hiredIds.includes("creative")) people.push({ id: "creative", name: "Sora", img: staffPortrait("creative") });
 
+  const dev = opts.tycoon?.developing ?? null;
+  const bugsCount = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
+  const mins = Number(opts.minuteOfDay ?? opts.app.getMinuteOfDay());
+  const isLunch = mins >= 750 && mins < 810;
+  const isOffShift = mins < 480 || mins >= 1050;
+  const day = Number(opts.day ?? 1);
+  const inspired = hasMatchaInspiredToday(day) || Boolean(opts.tycoon?.townDay?.taken);
+  const scene = opts.app.getScene();
+
   opts.avatarDockEl.innerHTML = "";
   for (const p of people) {
+    const statusLabel = computeAvatarDockStatus({
+      charId: p.id,
+      isDeveloping: Boolean(dev && !dev.ready),
+      isReadyToShip: Boolean(dev?.ready),
+      devFocus: dev?.dayPlan?.stat ?? dev?.focus?.id ?? null,
+      bugsCount,
+      isLunch,
+      isOffShift,
+      inspired,
+      scene,
+    });
     const card = document.createElement("button");
     card.className = "avatar-card";
     card.dataset.charId = p.id;
-    card.innerHTML = `<span class="avatar-status"></span><img src="${p.img}" alt="${p.name}" /><span class="name">${p.name}</span>`;
+    card.dataset.statusTooltip = statusLabel;
+    card.title = statusLabel;
+    card.setAttribute("aria-label", statusLabel);
+    card.innerHTML = `<span class="avatar-tooltip" role="tooltip">${statusLabel}</span><span class="avatar-status"></span><img src="${p.img}" alt="${p.name}" /><span class="name">${p.name}</span>`;
     card.addEventListener("click", () => {
       opts.app.audio.playUiClick();
       opts.app.focusActor(p.id);

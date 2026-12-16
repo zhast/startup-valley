@@ -5,6 +5,7 @@ const MUTE_KEY = "sv_kamakura_audio_muted_v1";
 const MUSIC_KEY = "sv_kamakura_music_on_v1";
 const SFX_KEY = "sv_kamakura_sfx_on_v1";
 const TRACK_KEY = "sv_kamakura_jukebox_track_v1";
+const VOLUME_KEY = "sv_kamakura_volume_v1";
 
 export type JukeboxTrackId = "auto" | "studio" | "town" | "shrine" | "expo" | "lofi_rain" | "midnight_boss";
 
@@ -43,6 +44,7 @@ export class StudioAudio {
   private muted = false;
   private musicEnabled = true;
   private sfxEnabled = true;
+  private masterVolume = 0.85;
   private jukeboxTrack: JukeboxTrackId = "auto";
   private unlocked = false;
   private ambientTimer: number | null = null;
@@ -64,6 +66,11 @@ export class StudioAudio {
       if (s !== null) this.sfxEnabled = s !== "0";
       const tr = window.localStorage.getItem(TRACK_KEY) as JukeboxTrackId | null;
       if (tr && JUKEBOX_TRACKS.some((t) => t.id === tr)) this.jukeboxTrack = tr;
+      const volRaw = window.localStorage.getItem(VOLUME_KEY);
+      if (volRaw !== null) {
+        const parsed = Number(volRaw);
+        if (Number.isFinite(parsed)) this.masterVolume = Math.max(0, Math.min(1, parsed));
+      }
     } catch {
       this.muted = false;
     }
@@ -90,6 +97,25 @@ export class StudioAudio {
 
   isSfxEnabled(): boolean {
     return this.sfxEnabled;
+  }
+
+  getMasterVolume(): number {
+    return this.masterVolume;
+  }
+
+  /** Sets master output volume (0..1), persists as a global user preference, and updates gain live. */
+  setMasterVolume(vol: number): number {
+    const clamped = Number.isFinite(vol) ? Math.max(0, Math.min(1, Math.round(vol * 100) / 100)) : 0.85;
+    this.masterVolume = clamped;
+    try {
+      window.localStorage.setItem(VOLUME_KEY, String(clamped));
+    } catch {
+      // ignore
+    }
+    if (this.masterGain && this.ctx) {
+      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.48 * this.masterVolume, this.ctx.currentTime, 0.06);
+    }
+    return clamped;
   }
 
   getJukeboxTrack(): JukeboxTrackId {
@@ -192,7 +218,7 @@ export class StudioAudio {
       // ignore
     }
     if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.42, this.ctx.currentTime, 0.08);
+      this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.48 * this.masterVolume, this.ctx.currentTime, 0.08);
     }
     if (!mute) this.unlock();
   }
@@ -236,7 +262,7 @@ export class StudioAudio {
       if (!AudioCtx) return;
       this.ctx = new AudioCtx();
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : 0.42;
+      this.masterGain.gain.value = this.muted ? 0 : 0.48 * this.masterVolume;
       this.masterGain.connect(this.ctx.destination);
       this.unlocked = true;
       this.startOceanAndRainBeds();
@@ -706,5 +732,15 @@ export class StudioAudio {
     for (let i = 0; i < 10; i++) {
       this.softTone(165 + i * 14, now + i * 0.07, 0.05, 0.04 + i * 0.004, "triangle");
     }
+  }
+
+  /** Joyful 6-note rising 16-bit synth arpeggio for Enoshima Pier's Live Synth Encore! */
+  playEncoreChord(): void {
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
+    const seq = [392.0, 493.88, 587.33, 783.99, 987.77, 1174.66];
+    seq.forEach((freq, i) => {
+      this.softTone(freq, now + i * 0.085, 0.28, 0.065, i % 2 === 0 ? "square" : "triangle");
+    });
   }
 }

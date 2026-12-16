@@ -269,6 +269,17 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
       },
     });
   }
+  if (charId === "ren" && host.app.getScene() === "expo") {
+    actions.push({
+      label: "🎹 Jam Pier Encore! ♪",
+      variant: "amber",
+      onClick: () => {
+        host.dialogue.close();
+        host.app.triggerPierEncore(true);
+        host.toast("🎹 Ren kicks off a 16-bit harbor synth encore on Enoshima Pier! ♪");
+      },
+    });
+  }
 
   if (isTeammate) {
     actions.push({

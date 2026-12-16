@@ -391,6 +391,38 @@
   color: #fffaf0;
 }
 
+.jukebox-volume-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 8px;
+  border: 1.5px solid #d4bfa0;
+  background: #fff9ec;
+}
+
+.jukebox-volume-label {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #3a2315;
+  white-space: nowrap;
+}
+
+#jukebox-volume-slider {
+  flex: 1;
+  accent-color: #2f6460;
+  cursor: pointer;
+}
+
+.jukebox-volume-pct {
+  min-width: 36px;
+  text-align: right;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #2f6460;
+}
+
 
 /* Phase 3: 3 CRT Genre Mode Pills & Studio Arcade High-Score Leaderboard */
 .crt-mode-pill {

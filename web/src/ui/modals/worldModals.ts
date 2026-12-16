@@ -14,7 +14,9 @@ import {
 } from "../japaneseTheme";
 import {
   claimRegionalGift,
+  getDevCapsuleProgress,
   loadStoryState,
+  pullDailyDevCapsule,
   REGIONAL_GIFTS,
   setNiboshiTreatsOwned,
   syncDailyGiftToken,
@@ -179,6 +181,8 @@ export function renderGameShop(
   const rival = tycoon?.rival;
   const niboshiOwned = loadStoryState().niboshiTreatsOwned;
   const { tokens: giftTokens, pouch } = syncDailyGiftToken(day);
+  const capsuleProg = getDevCapsuleProgress();
+  const pulledToday = capsuleProg.lastCapsuleDay === day;
   const shelfHtml =
     history.length === 0
       ? `<div class="card-sub">Aoi kept the front velvet stand warm for ${studioName}'s very first boxed release! Ship a game to see its pixel cartridge displayed here.</div>`
@@ -255,6 +259,23 @@ export function renderGameShop(
             `;
           }).join("")}
         </div>
+        <div class="tomorrow-box dev-capsule-box" id="dev-capsule-box" style="display:block">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+            <div>
+              <strong>🎲 Retro Dev Capsule Machine <span class="badge great" id="dev-capsule-count">${capsuleProg.collectedCount} / ${capsuleProg.totalCount} Trivia</span></strong>
+              <div class="card-sub" id="dev-capsule-copy" style="margin:3px 0 0">
+                ${
+                  capsuleProg.latestCapsule
+                    ? `<strong>${capsuleProg.latestCapsule.era} — ${capsuleProg.latestCapsule.title}:</strong> ${capsuleProg.latestCapsule.note}`
+                    : "Free daily retro pixel-art & game-dev trivia capsule from Aoi's counter gachapon!"
+                }
+              </div>
+            </div>
+            <button type="button" class="action-btn compact ${pulledToday ? "soft" : "amber"}" id="btn-pull-dev-capsule" ${pulledToday ? "disabled" : ""}>
+              ${pulledToday ? "Pulled Today ✓" : "🎲 Pull Daily Capsule"}
+            </button>
+          </div>
+        </div>
         <div class="tomorrow-box" style="display:block">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
             <div>
@@ -285,6 +306,12 @@ export function renderGameShop(
   host.overlay.querySelector("#btn-shop-done")!.addEventListener("click", () => {
     host.audio.playUiClick();
     host.close();
+  });
+  host.overlay.querySelector("#btn-pull-dev-capsule")?.addEventListener("click", () => {
+    const res = pullDailyDevCapsule(day);
+    if (!res.ok || !res.capsule) return;
+    host.audio.playCoin();
+    renderGameShop(host, studioName, tycoon, day, onOpenResearch, onBuyNiboshi, onPlayCrt, onClaimGift);
   });
   host.overlay.querySelector("#btn-get-niboshi")!.addEventListener("click", () => {
     setNiboshiTreatsOwned(true);

@@ -380,7 +380,7 @@ test("backupCodec: round-trip export/import preserves studio name & metadata", (
     srcStore,
   );
   const parsed = backupCodec.parseAndValidateBackup(exported);
-  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V4);
+  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V5);
   assert.equal(parsed.studioName, "Shonan Lantern Studio");
   assert.equal(parsed.studioSummary.officeLevel, 2);
 
@@ -723,7 +723,7 @@ test("backupCodec: v3 round-trip preserves seasonal seals & scrapbook, and stays
     memStorage,
   );
   const parsedV3 = backupCodec.parseAndValidateBackup(rawV3);
-  assert.equal(parsedV3.schema, backupCodec.BACKUP_SCHEMA_V4);
+  assert.equal(parsedV3.schema, backupCodec.BACKUP_SCHEMA_V5);
   assert.equal(parsedV3.localMeta.scrapbook?.length, 1);
 
   const target = new MemoryStorage();
@@ -1236,7 +1236,7 @@ test("backupCodec: v4 round-trip preserves founderOutfit & studioCrest and accep
     memStorage,
   );
   const parsed = backupCodec.parseAndValidateBackup(raw);
-  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V4);
+  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V5);
 
   const target = new MemoryStorage();
   backupCodec.applyStudioBackup(parsed, target);
@@ -2008,4 +2008,147 @@ test("seasonPlanner: flags Rival Clash and Trending active builds accurately", (
   });
   assert.equal(trendView.hintTone, "great");
   assert.match(trendView.strategicHint, /\+20% Trend/);
+});
+
+// ============================================================================
+// 18. Phase 3 — Retro Dev Capsules, Backup v5, Avatar Tooltips & Jukebox Volume
+// ============================================================================
+test("devCapsule: pullDailyDevCapsule dispenses 1x/day unique retro trivia and blocks same-day repeat", () => {
+  memStorage.clear();
+  assert.equal(storyEngine.RETRO_DEV_CAPSULES.length, 12);
+
+  const day1 = storyEngine.pullDailyDevCapsule(1);
+  assert.equal(day1.ok, true);
+  assert.equal(day1.alreadyPulledToday, false);
+  assert.equal(day1.isNew, true);
+  assert.equal(day1.collectedCount, 1);
+  assert.equal(day1.totalCount, 12);
+  assert.ok(day1.capsule?.title);
+
+  // Pulling again on Day 1 returns alreadyPulledToday=true without incrementing count
+  const day1Repeat = storyEngine.pullDailyDevCapsule(1);
+  assert.equal(day1Repeat.ok, false);
+  assert.equal(day1Repeat.alreadyPulledToday, true);
+  assert.equal(day1Repeat.collectedCount, 1);
+
+  // Day 2 pulls a distinct second capsule
+  const day2 = storyEngine.pullDailyDevCapsule(2);
+  assert.equal(day2.ok, true);
+  assert.equal(day2.isNew, true);
+  assert.equal(day2.collectedCount, 2);
+  assert.notEqual(day2.capsule?.id, day1.capsule?.id);
+
+  const prog = storyEngine.getDevCapsuleProgress();
+  assert.equal(prog.collectedCount, 2);
+  assert.equal(prog.lastCapsuleDay, 2);
+  assert.equal(prog.latestCapsule?.id, day2.capsule?.id);
+});
+
+test("backupCodec: v5 round-trip preserves collectedDevCapsules and accepts v1..v4 legacy payloads", () => {
+  memStorage.clear();
+  storyEngine.pullDailyDevCapsule(3);
+  storyEngine.pullDailyDevCapsule(4);
+  const raw = backupCodec.serializeStudioBackup(
+    { studioName: "Capsule Bay Studio", state: { clock: { day: 4 }, journey: { company: { cashCents: 22000, reputation: 9 }, tycoon: { history: [] } } }, officeLevel: 1 },
+    memStorage,
+  );
+  const parsed = backupCodec.parseAndValidateBackup(raw);
+  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V5);
+
+  const target = new MemoryStorage();
+  backupCodec.applyStudioBackup(parsed, target);
+  const restoredStory = JSON.parse(target.getItem("sv_kamakura_story_v1") || "{}");
+  assert.equal(restoredStory.collectedDevCapsules.length, 2);
+  assert.equal(restoredStory.lastCapsuleDay, 4);
+
+  // v4 legacy payload must still parse cleanly!
+  const legacyV4 = JSON.stringify({
+    schema: backupCodec.BACKUP_SCHEMA_V4,
+    exportedAt: "2026-06-01T00:00:00.000Z",
+    studioName: "Legacy v4 Studio",
+    studioSummary: { day: 8, cashCents: 45000, fans: 14, shippedGames: 1, officeLevel: 1 },
+    localMeta: { storyState: { founderOutfit: "matcha", studioCrest: "wave" }, hearts: null, heartEvents: null, gameTitles: null, emaWish: "" },
+  });
+  const okV4 = backupCodec.parseAndValidateBackup(legacyV4);
+  assert.equal(okV4.schema, backupCodec.BACKUP_SCHEMA_V4);
+  assert.equal(okV4.studioName, "Legacy v4 Studio");
+});
+
+test("avatarDock: computeAvatarDockStatus derives live contextual tooltips across work, bugs, lunch & exploration", () => {
+  assert.equal(
+    storyEngine.computeAvatarDockStatus({ charId: "mira", isDeveloping: true, inspired: true }),
+    "Mina · Designing ✨",
+  );
+  assert.equal(
+    storyEngine.computeAvatarDockStatus({ charId: "theo", isDeveloping: true, bugsCount: 2 }),
+    "Theo · Squashing Bugs 🐞",
+  );
+  assert.equal(
+    storyEngine.computeAvatarDockStatus({ charId: "creative", isDeveloping: false }),
+    "Sora · Idle on Veranda 🌿",
+  );
+  assert.equal(
+    storyEngine.computeAvatarDockStatus({ charId: "mira", isDeveloping: true, isLunch: true }),
+    "Mina · Veranda Lunch 🍱",
+  );
+  assert.equal(
+    storyEngine.computeAvatarDockStatus({ charId: "founder", isDeveloping: false, scene: "expo" }),
+    "Founder · Exploring Enoshima Pier 🎪",
+  );
+  assert.equal(
+    storyEngine.computeAvatarDockStatus({ charId: "founder", isDeveloping: false, isReadyToShip: true }),
+    "Founder · Ready to Ship 🚀",
+  );
+});
+
+test("audio: Master Volume clamps 0..1, persists across instances, survives clearStudioLocalMeta & plays encore safely", () => {
+  memStorage.clear();
+  const a1 = new audioMod.StudioAudio();
+  assert.equal(a1.getMasterVolume(), 0.85);
+  assert.equal(a1.setMasterVolume(1.5), 1);
+  assert.equal(a1.setMasterVolume(-0.2), 0);
+  assert.equal(a1.setMasterVolume(0.6), 0.6);
+  assert.equal(memStorage.getItem("sv_kamakura_volume_v1"), "0.6");
+  assert.doesNotThrow(() => a1.playEncoreChord());
+
+  // Studio reset must preserve global Master Volume preference!
+  japaneseTheme.clearStudioLocalMeta();
+  assert.equal(memStorage.getItem("sv_kamakura_volume_v1"), "0.6");
+  const a2 = new audioMod.StudioAudio();
+  assert.equal(a2.getMasterVolume(), 0.6);
+});
+
+test("devCapsule: resetStudio / clearStudioLocalMeta resets collected trivia capsules cleanly to 0/12", () => {
+  memStorage.clear();
+  storyEngine.pullDailyDevCapsule(1);
+  storyEngine.pullDailyDevCapsule(2);
+  assert.equal(storyEngine.getDevCapsuleProgress().collectedCount, 2);
+
+  japaneseTheme.clearStudioLocalMeta();
+  const after = storyEngine.getDevCapsuleProgress();
+  assert.equal(after.collectedCount, 0);
+  assert.equal(after.lastCapsuleDay, 0);
+  assert.equal(after.latestCapsule, null);
+});
+
+test("seasonPlanner: handles Winter->Spring year rollover cleanly on day 27..28..1", () => {
+  const view = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "winter",
+      seasonName: "Winter",
+      dayOfSeason: 27,
+      year: 1,
+      favoredTopics: [],
+      nextEvent: { id: "expo", name: "Spring Pixel Expo", daysUntil: 15 },
+    },
+    payroll: { cents: 8000, payday: "Winter 28" },
+    developing: { ready: true, devDays: 3, devDaysRequired: 3, topicId: "gaming" },
+    cashCents: 30000,
+  });
+  assert.equal(view.days[0].isLaunchDay, true);
+  assert.equal(view.days[1].isPayday, true);
+  assert.equal(view.days[2].isSeasonFlip, true);
+  assert.equal(view.days[2].season, "spring");
+  assert.equal(view.hintTone, "great");
+  assert.match(view.strategicHint, /ready to ship/i);
 });

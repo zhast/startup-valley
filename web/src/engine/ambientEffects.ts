@@ -150,6 +150,11 @@ export class AmbientEffects {
   private catHearts: CatHeart[] = [];
   private catPounceSparks: Array<{ x: number; y: number; vx: number; vy: number; age: number; life: number; color: number }> = [];
   private catPounceTimer = 0;
+  private bellRipples: Array<{ x: number; y: number; age: number; life: number }> = [];
+  private encoreNotes: Array<{ x: number; y: number; vx: number; vy: number; age: number; life: number; color: number }> = [];
+  private encoreTimer = 0;
+  private encoreStagePos: { x: number; y: number } = { x: 278, y: 204 };
+  private encoreSpawnAcc = 0;
   private skyLanterns: SkyLantern[] = [];
   private fireworks: FireworkBurst[] = [];
   private fireflies: SummerFirefly[] = [];
@@ -206,6 +211,9 @@ export class AmbientEffects {
     this.catHearts = [];
     this.catPounceSparks = [];
     this.catPounceTimer = 0;
+    this.bellRipples = [];
+    this.encoreNotes = [];
+    this.encoreTimer = 0;
     this.pondRipples = [];
     this.koiFeedTarget = null;
     this.skyLanterns = [];
@@ -505,6 +513,40 @@ export class AmbientEffects {
         life: 1.45,
       });
     }
+  }
+
+  /** Concentric golden pixel acoustic rings radiating from Bamboo Hill Shrine's cedar bell! */
+  triggerShrineBellRipple(x = 342, y = 148): void {
+    for (let i = 0; i < 3; i++) {
+      this.bellRipples.push({ x, y, age: -i * 0.28, life: 1.55 });
+    }
+  }
+
+  /** 6-second Enoshima Pier Live Synth Encore with floating pixel musical notes! */
+  triggerPierEncore(stageX = 278, stageY = 204): void {
+    this.encoreStagePos = { x: stageX, y: stageY };
+    this.encoreTimer = 6.0;
+    this.encoreSpawnAcc = 0;
+    const palette = [0xffcf56, 0x53d8c4, 0xff8da1, 0xfff5d6];
+    for (let i = 0; i < 5; i++) {
+      this.encoreNotes.push({
+        x: stageX + (i - 2) * 7,
+        y: stageY - 4 - (i % 2) * 4,
+        vx: (i - 2) * 5.5,
+        vy: -17 - (i % 3) * 3,
+        age: 0,
+        life: 1.45,
+        color: palette[i % palette.length],
+      });
+    }
+  }
+
+  isPierEncoreActive(): boolean {
+    return this.encoreTimer > 0 || this.encoreNotes.length > 0;
+  }
+
+  hasActiveBellRipple(): boolean {
+    return this.bellRipples.length > 0;
   }
 
   private rebuildParticles(): void {
@@ -960,6 +1002,73 @@ export class AmbientEffects {
     }
   }
 
+  /** Renders pixel-crisp Shrine Bell acoustic waves & Enoshima Pier Live Synth Encore notes. */
+  private drawBellRipplesAndEncore(dt: number): void {
+    for (let i = this.bellRipples.length - 1; i >= 0; i--) {
+      const r = this.bellRipples[i];
+      r.age += dt;
+      if (r.age < 0) continue;
+      if (r.age >= r.life) {
+        this.bellRipples.splice(i, 1);
+        continue;
+      }
+      const t = r.age / r.life;
+      const rx = Math.round(6 + t * 44);
+      const ry = Math.max(3, Math.round(rx * 0.5));
+      const alpha = (1 - t) * 0.78;
+      const cx = Math.round(r.x);
+      const cy = Math.round(r.y);
+      const pts = 20;
+      for (let k = 0; k < pts; k++) {
+        const ang = (k / pts) * Math.PI * 2;
+        const px = cx + Math.round(Math.cos(ang) * rx);
+        const py = cy + Math.round(Math.sin(ang) * ry);
+        this.fxGfx.rect(px, py, 2, 1).fill({ color: k % 2 === 0 ? 0xffe484 : 0xfff7d6, alpha });
+      }
+    }
+
+    if (this.encoreTimer > 0) {
+      this.encoreTimer = Math.max(0, this.encoreTimer - dt);
+      this.encoreSpawnAcc += dt;
+      if (this.encoreSpawnAcc >= 0.42) {
+        this.encoreSpawnAcc = 0;
+        const palette = [0xffcf56, 0x53d8c4, 0xff8da1, 0xfff5d6];
+        const idx = Math.floor(this.elapsed * 7) % palette.length;
+        const spread = ((Math.floor(this.elapsed * 13) % 5) - 2) * 6;
+        this.encoreNotes.push({
+          x: this.encoreStagePos.x + spread,
+          y: this.encoreStagePos.y - 6,
+          vx: spread * 0.6,
+          vy: -16 - (idx % 2) * 4,
+          age: 0,
+          life: 1.35,
+          color: palette[idx],
+        });
+      }
+    }
+
+    for (let i = this.encoreNotes.length - 1; i >= 0; i--) {
+      const n = this.encoreNotes[i];
+      n.age += dt;
+      if (n.age >= n.life) {
+        this.encoreNotes.splice(i, 1);
+        continue;
+      }
+      n.x += n.vx * dt;
+      n.y += n.vy * dt;
+      const a = Math.sin((1 - n.age / n.life) * Math.PI * 0.85);
+      const nx = Math.round(n.x + Math.sin(n.age * 6) * 2);
+      const ny = Math.round(n.y);
+      // Crisp 4x5 pixel eighth-note (♪) silhouette
+      this.fxGfx
+        .rect(nx, ny + 3, 2, 2)
+        .rect(nx + 1, ny, 1, 4)
+        .rect(nx + 2, ny, 2, 1)
+        .rect(nx + 3, ny + 1, 1, 1)
+        .fill({ color: n.color, alpha: Math.min(0.95, a) });
+    }
+  }
+
   update(dt: number, windGust = 0.25): void {
     if (!this.spec) return;
     const effDt = this.calmMotion ? dt * 0.48 : dt;
@@ -1011,6 +1120,7 @@ export class AmbientEffects {
 
     this.drawMonitors(lanternStrength);
     this.drawStudioCatMicroLife(effDt);
+    this.drawBellRipplesAndEncore(effDt);
 
     // Warmer multi-puff rising steam synced subtly with sea breeze
     for (const p of this.puffs) {

@@ -19,6 +19,7 @@ import {
   CHAPTER_CATALOG,
   computeStudioMotto,
   getActiveChapterProgress,
+  getDevCapsuleProgress,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   PIER_JAM_MODIFIERS,
@@ -142,17 +143,18 @@ export function renderStoryJournal(
           )
           .join("")}</div>`;
 
+  const capsuleProg = getDevCapsuleProgress();
   const sealsHeaderHtml =
-    storyState.earnedSeasonalSeals.length > 0
-      ? `<div class="chronicle-seals-row" aria-label="Seasonal Postmark Seals">${SEASON_ORDER.filter((s) =>
+    storyState.earnedSeasonalSeals.length > 0 || capsuleProg.collectedCount > 0
+      ? `<div class="chronicle-seals-row" aria-label="Seasonal Postmark Seals & Trivia">${SEASON_ORDER.filter((s) =>
           storyState.earnedSeasonalSeals.includes(s),
         )
           .map((s) => {
             const def = SEASONAL_SEALS[s];
             return `<span class="chronicle-seal-pill" style="border-color:${def.inkColor};color:${def.inkColor}">${def.icon} ${def.name}</span>`;
           })
-          .join("")}</div>`
-      : "";
+          .join("")}<span class="chronicle-seal-pill" id="chronicle-trivia-badge" style="border-color:#2f6460;color:#2f6460">🕹 Trivia Collected (${capsuleProg.collectedCount} / ${capsuleProg.totalCount})</span></div>`
+      : `<div class="chronicle-seals-row"><span class="chronicle-seal-pill" id="chronicle-trivia-badge" style="border-color:#2f6460;color:#2f6460">🕹 Trivia Collected (0 / ${capsuleProg.totalCount})</span></div>`;
 
   host.overlay.innerHTML = `
     <div class="modal-card wide" id="story-journal-modal">
@@ -612,6 +614,7 @@ export function renderJukebox(host: ModalHost, onTrackChange?: (label: string) =
     const effective = host.audio.getEffectiveTrackMeta();
     const musicOn = host.audio.isMusicEnabled() && !host.audio.isMuted();
     const sfxOn = host.audio.isSfxEnabled() && !host.audio.isMuted();
+    const volPct = Math.round(host.audio.getMasterVolume() * 100);
 
     host.overlay.innerHTML = `
       <div class="modal-card" id="jukebox-modal">
@@ -642,6 +645,12 @@ export function renderJukebox(host: ModalHost, onTrackChange?: (label: string) =
             <button type="button" class="action-btn compact ${sfxOn ? "amber" : "soft"}" id="btn-jukebox-sfx">
               ${sfxOn ? "🔊 SFX: ON" : "🔇 SFX: OFF"}
             </button>
+          </div>
+
+          <div class="jukebox-volume-row">
+            <label for="jukebox-volume-slider" class="jukebox-volume-label">🔊 Master Volume</label>
+            <input type="range" id="jukebox-volume-slider" min="0" max="100" step="5" value="${volPct}" aria-label="Master Volume" />
+            <span class="jukebox-volume-pct" id="jukebox-volume-pct">${volPct}%</span>
           </div>
 
           <div class="section-label">Coastal Tape Deck (6 Tracks + Auto)</div>
@@ -682,6 +691,14 @@ export function renderJukebox(host: ModalHost, onTrackChange?: (label: string) =
       host.audio.setSfxEnabled(!host.audio.isSfxEnabled());
       host.audio.playUiClick();
       renderInner();
+    });
+
+    const volSlider = host.overlay.querySelector<HTMLInputElement>("#jukebox-volume-slider");
+    const volPctEl = host.overlay.querySelector<HTMLElement>("#jukebox-volume-pct");
+    volSlider?.addEventListener("input", () => {
+      const pct = Math.max(0, Math.min(100, Number(volSlider.value)));
+      const applied = host.audio.setMasterVolume(pct / 100);
+      if (volPctEl) volPctEl.textContent = `${Math.round(applied * 100)}%`;
     });
 
     host.overlay.querySelectorAll<HTMLButtonElement>(".jukebox-track-btn").forEach((btn) => {

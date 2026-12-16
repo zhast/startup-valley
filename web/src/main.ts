@@ -65,7 +65,8 @@ async function boot(): Promise<void> {
           hud.toast("🍡 Hot taiyaki & iced matcha from the Enoshima pier stall! Team spirit lifted!");
           break;
         case "expo_stage":
-          hud.openCharacterDialogue("ren");
+          app.triggerPierEncore(false);
+          hud.toast("🎹 Ren drops a 16-bit harbor synth encore on Enoshima Pier! ♪");
           break;
       }
     },

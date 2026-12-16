@@ -5,8 +5,10 @@ import type { FounderOutfitId, StudioCrestId } from "../studioCrest";
 import {
   KAMAKURA_FIELD_NOTES,
   REGIONAL_GIFTS,
+  RETRO_DEV_CAPSULES,
   STUDIO_DECOR_CATALOG,
   type RegionalGiftDef,
+  type RetroDevCapsule,
   type StudioDecorId,
 } from "./kamakuraWorldData";
 
@@ -126,6 +128,8 @@ export interface StoryState {
   matchaRitualDay: number;
   founderOutfit: FounderOutfitId;
   studioCrest: StudioCrestId;
+  collectedDevCapsules: string[];
+  lastCapsuleDay: number;
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -159,6 +163,8 @@ function defaultStoryState(): StoryState {
     matchaRitualDay: 0,
     founderOutfit: "indigo",
     studioCrest: "lantern",
+    collectedDevCapsules: [],
+    lastCapsuleDay: 0,
   };
 }
 
@@ -210,6 +216,10 @@ export function loadStoryState(): StoryState {
         parsed.studioCrest === "matcha"
           ? parsed.studioCrest
           : "lantern",
+      collectedDevCapsules: Array.isArray(parsed.collectedDevCapsules)
+        ? parsed.collectedDevCapsules.map(String)
+        : [],
+      lastCapsuleDay: Math.max(0, Number(parsed.lastCapsuleDay ?? 0) || 0),
     };
   } catch {
     return defaultStoryState();
@@ -1279,4 +1289,117 @@ export function shouldAllowGlobalShortcut(input: {
   if (k === "escape") return true;
   if (input.modalOpen || input.dialogueOpen || input.crtOpen) return false;
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// Kamakura Lane Daily Retro Dev Capsule (1x/day free retro game-dev trivia!)
+// ---------------------------------------------------------------------------
+export function getDevCapsuleProgress(): {
+  collectedIds: string[];
+  collectedCount: number;
+  totalCount: number;
+  lastCapsuleDay: number;
+  latestCapsule: RetroDevCapsule | null;
+} {
+  const st = loadStoryState();
+  const ids = st.collectedDevCapsules;
+  const lastId = ids[ids.length - 1];
+  const latestCapsule = lastId ? RETRO_DEV_CAPSULES.find((c) => c.id === lastId) ?? null : null;
+  return {
+    collectedIds: [...ids],
+    collectedCount: ids.length,
+    totalCount: RETRO_DEV_CAPSULES.length,
+    lastCapsuleDay: st.lastCapsuleDay,
+    latestCapsule,
+  };
+}
+
+export function pullDailyDevCapsule(day: number): {
+  ok: boolean;
+  alreadyPulledToday: boolean;
+  capsule: RetroDevCapsule | null;
+  collectedCount: number;
+  totalCount: number;
+  isNew: boolean;
+} {
+  const safeDay = Math.max(1, Math.trunc(day || 1));
+  const st = loadStoryState();
+  if (st.lastCapsuleDay === safeDay) {
+    const lastId = st.collectedDevCapsules[st.collectedDevCapsules.length - 1];
+    const latest = (lastId && RETRO_DEV_CAPSULES.find((c) => c.id === lastId)) || RETRO_DEV_CAPSULES[0];
+    return {
+      ok: false,
+      alreadyPulledToday: true,
+      capsule: latest,
+      collectedCount: st.collectedDevCapsules.length,
+      totalCount: RETRO_DEV_CAPSULES.length,
+      isNew: false,
+    };
+  }
+  const uncollected = RETRO_DEV_CAPSULES.filter((c) => !st.collectedDevCapsules.includes(c.id));
+  let chosen: RetroDevCapsule;
+  let isNew = false;
+  if (uncollected.length > 0) {
+    chosen = uncollected[(safeDay - 1) % uncollected.length];
+    st.collectedDevCapsules.push(chosen.id);
+    isNew = true;
+  } else {
+    chosen = RETRO_DEV_CAPSULES[(safeDay - 1) % RETRO_DEV_CAPSULES.length];
+  }
+  st.lastCapsuleDay = safeDay;
+  saveStoryState(st);
+  return {
+    ok: true,
+    alreadyPulledToday: false,
+    capsule: chosen,
+    collectedCount: st.collectedDevCapsules.length,
+    totalCount: RETRO_DEV_CAPSULES.length,
+    isNew,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Live Bottom-Left Avatar Dock Status Tooltip Labels
+// ---------------------------------------------------------------------------
+export function computeAvatarDockStatus(input: {
+  charId: string;
+  isDeveloping: boolean;
+  isReadyToShip?: boolean;
+  devFocus?: string | null;
+  bugsCount?: number;
+  isLunch?: boolean;
+  isOffShift?: boolean;
+  inspired?: boolean;
+  scene?: string;
+}): string {
+  const { charId, isDeveloping, isReadyToShip, devFocus, bugsCount = 0, isLunch, isOffShift, inspired, scene } = input;
+  const displayName =
+    charId === "founder"
+      ? "Founder"
+      : charId === "mira"
+      ? "Mina"
+      : charId === "theo"
+      ? "Theo"
+      : charId === "creative"
+      ? "Sora"
+      : charId;
+
+  if (scene && scene !== "studio" && charId === "founder") {
+    const place = scene === "town" ? "Coastal Lane 🏮" : scene === "shrine" ? "Bamboo Shrine ⛩" : "Enoshima Pier 🎪";
+    return `${displayName} · Exploring ${place}`;
+  }
+  if (isOffShift) return `${displayName} · Evening Wind-Down 🌙`;
+  if (isLunch) return `${displayName} · Veranda Lunch 🍱`;
+  if (isReadyToShip) return `${displayName} · Ready to Ship 🚀`;
+  if (isDeveloping) {
+    if (bugsCount > 0 && (charId === "theo" || devFocus === "tech")) {
+      return `${displayName} · Squashing Bugs 🐞`;
+    }
+    if (charId === "mira") return `${displayName} · ${inspired ? "Designing ✨" : "Pixel Craft 🎨"}`;
+    if (charId === "theo") return `${displayName} · ${inspired ? "60fps Code ⚡" : "Coding Engine 💻"}`;
+    if (charId === "creative") return `${displayName} · ${inspired ? "Painting Cover ✨" : "Art & Hype 📣"}`;
+    return `${displayName} · ${inspired ? "Directing ✨" : "Building Game 🛠"}`;
+  }
+  if (inspired) return `${displayName} · Matcha Inspired ✨`;
+  return `${displayName} · Idle on Veranda 🌿`;
 }

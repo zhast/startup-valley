@@ -410,3 +410,88 @@ export const WORLD_BANTER_EXCHANGES: WorldBanterPair[] = [
     lineB: "Mei: Two red-bean—fuel for playtesting!",
   },
 ];
+
+// ---------------------------------------------------------------------------
+// 12 Kamakura Lane Daily Retro Dev Capsules (bite-sized pixel-art & game-dev trivia)
+// ---------------------------------------------------------------------------
+export interface RetroDevCapsule {
+  id: string;
+  era: string;
+  title: string;
+  note: string;
+}
+
+export const RETRO_DEV_CAPSULES: RetroDevCapsule[] = [
+  {
+    id: "cap_clouds_bushes",
+    era: "8-Bit Craft",
+    title: "Shared Cloud & Bush Tiles",
+    note: "Classic 8-bit studios saved precious ROM kilobytes by drawing clouds and hillside bushes with the exact same pixel sprite—just swapping palette indices!",
+  },
+  {
+    id: "cap_iso_2to1",
+    era: "Isometric Pixel Art",
+    title: "The Sacred 2:1 Pixel Staircase",
+    note: "Stepping two pixels across for every one pixel down keeps isometric roofs, decks, and railings crisp without jagged aliasing at 640×360.",
+  },
+  {
+    id: "cap_hue_shift",
+    era: "Color Theory",
+    title: "Hue-Shifted Shadows",
+    note: "Instead of darkening colors toward muddy black, veteran pixel artists cool shadows toward indigo and warm highlights toward sunlit gold.",
+  },
+  {
+    id: "cap_triangle_bass",
+    era: "Chiptune Audio",
+    title: "Triangle-Wave Bass Magic",
+    note: "Early console sound chips lacked volume envelopes on the triangle channel—so composers wrote punchy staccato basslines by muting rests cleanly.",
+  },
+  {
+    id: "cap_hitstop",
+    era: "Game Feel",
+    title: "Two Frames of Hit-Stop",
+    note: "Pausing animation for just 30–50ms on a landing or coin grab makes even a 16-pixel sprite feel weighty, tactile, and responsive.",
+  },
+  {
+    id: "cap_coyote_time",
+    era: "Platformer Design",
+    title: "Forgiving Coyote Frames",
+    note: "Allowing a jump up to 80ms after stepping off a ledge makes players feel agile instead of punished by single-pixel edge misses.",
+  },
+  {
+    id: "cap_bayer_dither",
+    era: "Retro Shaders",
+    title: "Checkerboard Sky Gradients",
+    note: "When palettes were tiny, ordered 2×2 dithering created sunset oceans and lantern glows that blended smoothly on glowing CRT phosphors.",
+  },
+  {
+    id: "cap_vertical_slice",
+    era: "Indie Production",
+    title: "Ship a Joyful Vertical Slice",
+    note: "Polishing one playable minute—movement, sound, and feedback—teaches a tiny team more than ten pages of unread design docs.",
+  },
+  {
+    id: "cap_silhouette",
+    era: "Character Design",
+    title: "Instant 16×16 Silhouettes",
+    note: "If players can tell Mina, Theo, and Sora apart in pure black silhouette at 1× zoom, your character design already works.",
+  },
+  {
+    id: "cap_pentatonic",
+    era: "Cozy Composition",
+    title: "D-Major Pentatonic Calm",
+    note: "Five-note pentatonic scales avoid harsh half-step dissonance, letting procedural ocean chords loop warmly for hours without ear fatigue.",
+  },
+  {
+    id: "cap_box_spine",
+    era: "Collector Editions",
+    title: "Famicom Box Spine Rhythm",
+    note: "Iconic Japanese cartridge boxes paired bold color-coded spines with crisp pixel vignettes so every shelf told a story at a glance.",
+  },
+  {
+    id: "cap_playtest_silence",
+    era: "Studio Wisdom",
+    title: "Watch Playtesters Quietly",
+    note: "During a pier CRT demo, resist explaining the controls—every pause reveals where a visual cue can speak louder than text.",
+  },
+];

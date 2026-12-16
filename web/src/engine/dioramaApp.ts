@@ -798,7 +798,27 @@ export class DioramaApp {
 
   burstShrineBell(): void {
     this.audio.playShrineBell();
+    this.ambient.triggerShrineBellRipple(342, 148);
     if (this.founder) this.bubbles.spawn(this.founder.x, this.founder.y - 44, "hype", "Wish Made! ★", true);
+  }
+
+  /** Triggers Enoshima Pier's 6-second Live Synth Encore with floating pixel ♪ notes & crowd emotes! */
+  triggerPierEncore(switchToExpoTrack = false): void {
+    this.audio.playEncoreChord();
+    if (switchToExpoTrack) this.audio.setJukeboxTrack("expo");
+    this.ambient.triggerPierEncore(278, 204);
+    this.bubbles.spawn(278, 178, "hype", "Live Synth Encore! ♪", true);
+    for (const id of ["ren", "mei", "kaito", "kenji", "founder"]) {
+      this.spawnEmoteAt(id, id === "ren" || id === "mei" ? "♪" : "♥");
+    }
+  }
+
+  isPierEncoreActive(): boolean {
+    return this.ambient.isPierEncoreActive();
+  }
+
+  hasActiveShrineBellRipple(): boolean {
+    return this.ambient.hasActiveBellRipple();
   }
 
   burstExpoDemo(gameTitle: string): void {
