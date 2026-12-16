@@ -1347,3 +1347,23 @@
   image-rendering: crisp-edges;
 }
 
+
+/* Phase 2: Chronicle Header Seasonal Postmark Seals */
+.chronicle-seals-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.chronicle-seal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff9eb;
+  border: 1.5px solid #2b6260;
+  font-size: 10px;
+  font-weight: 800;
+}

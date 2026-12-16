@@ -68,10 +68,14 @@ const storyChaptersUrl = compileModule("ui/story/storyChapters.ts", "storyChapte
   "../japaneseTheme": "./japaneseTheme.mjs",
   "./storyState": "./storyState.mjs",
 });
+const seasonalChallengesUrl = compileModule("ui/story/seasonalChallenges.ts", "seasonalChallenges.mjs", {
+  "./storyState": "./storyState.mjs",
+});
 const storyEngineUrl = compileModule("ui/storyEngine.ts", "storyEngine.mjs", {
   "./story/kamakuraWorldData": "./kamakuraWorldData.mjs",
   "./story/storyState": "./storyState.mjs",
   "./story/storyChapters": "./storyChapters.mjs",
+  "./story/seasonalChallenges": "./seasonalChallenges.mjs",
 });
 const japaneseThemeUrl = compileModule("ui/japaneseTheme.ts", "japaneseTheme.mjs", {
   "./storyEngine": "./storyEngine.mjs",
@@ -82,6 +86,7 @@ const sceneDirectorUrl = compileModule("engine/sceneDirector.ts", "sceneDirector
 });
 const postcardUrl = compileModule("ui/postcard.ts", "postcard.mjs", {
   "./boxArt": "./boxArt.mjs",
+  "./storyEngine": "./storyEngine.mjs",
 });
 
 const isoNav = await import(isoNavUrl);
@@ -352,7 +357,7 @@ test("backupCodec: round-trip export/import preserves studio name & metadata", (
     srcStore,
   );
   const parsed = backupCodec.parseAndValidateBackup(exported);
-  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V1);
+  assert.equal(parsed.schema, backupCodec.BACKUP_SCHEMA_V3);
   assert.equal(parsed.studioName, "Shonan Lantern Studio");
   assert.equal(parsed.studioSummary.officeLevel, 2);
 

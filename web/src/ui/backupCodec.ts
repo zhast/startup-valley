@@ -1,6 +1,14 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 
 export const BACKUP_SCHEMA_V1 = "kamakura-studio-backup-v1";
+export const BACKUP_SCHEMA_V2 = "kamakura-studio-backup-v2";
+export const BACKUP_SCHEMA_V3 = "kamakura-studio-backup-v3";
+export type BackupSchemaVersion =
+  | typeof BACKUP_SCHEMA_V1
+  | typeof BACKUP_SCHEMA_V2
+  | typeof BACKUP_SCHEMA_V3;
+
+const ACCEPTED_SCHEMAS = new Set<string>([BACKUP_SCHEMA_V1, BACKUP_SCHEMA_V2, BACKUP_SCHEMA_V3]);
 
 export interface StorageLike {
   getItem(key: string): string | null;
@@ -21,11 +29,12 @@ export interface StudioBackupLocalMeta {
   heartEvents: Record<string, unknown> | null;
   gameTitles: Record<string, unknown> | null;
   cartridgeDesigns?: Record<string, unknown> | null;
+  scrapbook?: unknown[] | null;
   emaWish: string;
 }
 
 export interface StudioBackupPayload {
-  schema: typeof BACKUP_SCHEMA_V1;
+  schema: BackupSchemaVersion;
   exportedAt: string;
   studioName: string;
   studioSummary: StudioBackupSummary;
@@ -38,6 +47,7 @@ const META_KEYS = {
   heartEvents: "sv_kamakura_heart_events_v1",
   gameTitles: "sv_kamakura_game_titles_v1",
   cartridgeDesigns: "sv_kamakura_cart_designs_v1",
+  scrapbook: "sv_kamakura_scrapbook_v1",
   emaWish: "sv_kamakura_ema_wish_v1",
 } as const;
 
@@ -63,6 +73,17 @@ function readJsonOrNull(storage: StorageLike, key: string): Record<string, unkno
   }
 }
 
+function readArrayOrNull(storage: StorageLike, key: string): unknown[] | null {
+  try {
+    const raw = storage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 export function serializeStudioBackup(
   opts: {
     studioName: string;
@@ -76,7 +97,7 @@ export function serializeStudioBackup(
   const clock = opts.state?.clock ?? { day: 1 };
 
   const payload: StudioBackupPayload = {
-    schema: BACKUP_SCHEMA_V1,
+    schema: BACKUP_SCHEMA_V3,
     exportedAt: new Date().toISOString(),
     studioName: String(opts.studioName || "Kamakura Lantern Works").trim() || "Kamakura Lantern Works",
     studioSummary: {
@@ -92,6 +113,7 @@ export function serializeStudioBackup(
       heartEvents: readJsonOrNull(storage, META_KEYS.heartEvents),
       gameTitles: readJsonOrNull(storage, META_KEYS.gameTitles),
       cartridgeDesigns: readJsonOrNull(storage, META_KEYS.cartridgeDesigns),
+      scrapbook: readArrayOrNull(storage, META_KEYS.scrapbook),
       emaWish: storage.getItem(META_KEYS.emaWish) || "",
     },
   };
@@ -109,7 +131,7 @@ export function parseAndValidateBackup(rawJson: string): StudioBackupPayload {
   } catch {
     throw new Error("Backup file is not valid JSON.");
   }
-  if (!isPlainRecord(parsed) || parsed.schema !== BACKUP_SCHEMA_V1) {
+  if (!isPlainRecord(parsed) || typeof parsed.schema !== "string" || !ACCEPTED_SCHEMAS.has(parsed.schema)) {
     throw new Error("Unrecognized Kamakura studio backup format.");
   }
   if (typeof parsed.studioName !== "string" || !parsed.studioName.trim() || parsed.studioName.length > 64) {
@@ -126,13 +148,16 @@ export function parseAndValidateBackup(rawJson: string): StudioBackupPayload {
       throw new Error(`Backup localMeta.${field} is corrupted.`);
     }
   }
+  if (meta.scrapbook !== undefined && meta.scrapbook !== null && !Array.isArray(meta.scrapbook)) {
+    throw new Error("Backup localMeta.scrapbook is corrupted.");
+  }
   if (meta.emaWish !== undefined && typeof meta.emaWish !== "string") {
     throw new Error("Backup localMeta.emaWish must be a string.");
   }
 
   const summary = isPlainRecord(parsed.studioSummary) ? parsed.studioSummary : {};
   return {
-    schema: BACKUP_SCHEMA_V1,
+    schema: parsed.schema as BackupSchemaVersion,
     exportedAt: typeof parsed.exportedAt === "string" ? parsed.exportedAt : new Date().toISOString(),
     studioName: parsed.studioName.trim(),
     studioSummary: {
@@ -148,6 +173,7 @@ export function parseAndValidateBackup(rawJson: string): StudioBackupPayload {
       heartEvents: (meta.heartEvents as Record<string, unknown> | null) ?? null,
       gameTitles: (meta.gameTitles as Record<string, unknown> | null) ?? null,
       cartridgeDesigns: (meta.cartridgeDesigns as Record<string, unknown> | null) ?? null,
+      scrapbook: Array.isArray(meta.scrapbook) ? meta.scrapbook : null,
       emaWish: typeof meta.emaWish === "string" ? meta.emaWish.slice(0, 80) : "",
     },
   };
@@ -178,6 +204,10 @@ export function applyStudioBackup(
   if (meta.cartridgeDesigns) {
     storage.setItem(META_KEYS.cartridgeDesigns, JSON.stringify(meta.cartridgeDesigns));
     restoredKeys.push(META_KEYS.cartridgeDesigns);
+  }
+  if (meta.scrapbook) {
+    storage.setItem(META_KEYS.scrapbook, JSON.stringify(meta.scrapbook));
+    restoredKeys.push(META_KEYS.scrapbook);
   }
   storage.setItem(META_KEYS.emaWish, meta.emaWish);
   restoredKeys.push(META_KEYS.emaWish);

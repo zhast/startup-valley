@@ -1,5 +1,6 @@
 import type { FestivalAtmosphereId, SceneId, SeasonId } from "../engine/types";
 import { renderBoxArtDataUrl } from "./boxArt";
+import { SEASONAL_SEALS } from "./storyEngine";
 
 export interface PostcardMetaInput {
   studioName: string;
@@ -10,6 +11,7 @@ export interface PostcardMetaInput {
   tier: 1 | 2;
   motto: string;
   festivalAtmosphere?: FestivalAtmosphereId;
+  earnedSeasonalSeals?: SeasonId[];
   topGame?: {
     id?: string;
     title: string;
@@ -147,6 +149,32 @@ export async function renderKamakuraPostcardDataUrl(
     ctx.stroke();
   }
   ctx.restore();
+
+  // 4b. Earned Seasonal Postmark Seals stamped neatly left of the Kamakura Bay postmark!
+  const earnedSeals = Array.isArray(input.earnedSeasonalSeals) ? input.earnedSeasonalSeals.slice(0, 4) : [];
+  if (earnedSeals.length > 0) {
+    earnedSeals.forEach((sId, idx) => {
+      const def = SEASONAL_SEALS[sId];
+      if (!def) return;
+      const sx = sealX - 66 - idx * 54;
+      const sy = sealY;
+      ctx.save();
+      ctx.strokeStyle = def.inkColor;
+      ctx.fillStyle = def.inkColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 21, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(sx, sy, 17, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.font = "bold 7.5px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(def.postmarkWord, sx, sy - 2);
+      ctx.fillText("SEAL", sx, sy + 9);
+      ctx.restore();
+    });
+  }
 
   // 5. Corner Pixel Box-Art Postage Stamp (perforated edge frame!)
   const stampX = W - 100;

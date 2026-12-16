@@ -16,6 +16,8 @@ import {
   loadStoryState,
   PIER_JAM_MODIFIERS,
   recordJamCartridge,
+  SEASON_ORDER,
+  SEASONAL_SEALS,
   type ChapterNum,
   type CutsceneBeat,
   type JamCartridgeRecord,
@@ -114,6 +116,18 @@ export function renderStoryJournal(
     })
     .join("");
 
+  const sealsHeaderHtml =
+    storyState.earnedSeasonalSeals.length > 0
+      ? `<div class="chronicle-seals-row" aria-label="Seasonal Postmark Seals">${SEASON_ORDER.filter((s) =>
+          storyState.earnedSeasonalSeals.includes(s),
+        )
+          .map((s) => {
+            const def = SEASONAL_SEALS[s];
+            return `<span class="chronicle-seal-pill" style="border-color:${def.inkColor};color:${def.inkColor}">${def.icon} ${def.name}</span>`;
+          })
+          .join("")}</div>`
+      : "";
+
   host.overlay.innerHTML = `
     <div class="modal-card wide" id="story-journal-modal">
       <div class="modal-header">
@@ -122,6 +136,7 @@ export function renderStoryJournal(
           <div style="font-size:11.5px;opacity:0.9;margin-top:2px">
             ${active.title} · <em>${motto}</em>
           </div>
+          ${sealsHeaderHtml}
         </div>
         <button class="drawer-close" id="btn-journal-close" aria-label="Close">×</button>
       </div>

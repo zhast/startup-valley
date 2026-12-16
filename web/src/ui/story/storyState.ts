@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import type { SceneId } from "../../engine/types";
+import type { SceneId, SeasonId } from "../../engine/types";
 import { displayProductName } from "../japaneseTheme";
 import {
   KAMAKURA_FIELD_NOTES,
@@ -118,6 +118,10 @@ export interface StoryState {
   jamCartridges: JamCartridgeRecord[];
   unlockedDecor: StudioDecorId[];
   disabledDecor: StudioDecorId[];
+  lovedGiftsGiven: number;
+  lovedGiftChars: string[];
+  completedSeasonalChallenges: string[];
+  earnedSeasonalSeals: SeasonId[];
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -144,6 +148,10 @@ function defaultStoryState(): StoryState {
     jamCartridges: [],
     unlockedDecor: [],
     disabledDecor: [],
+    lovedGiftsGiven: 0,
+    lovedGiftChars: [],
+    completedSeasonalChallenges: [],
+    earnedSeasonalSeals: [],
   };
 }
 
@@ -174,6 +182,14 @@ export function loadStoryState(): StoryState {
       jamCartridges: Array.isArray(parsed.jamCartridges) ? parsed.jamCartridges : [],
       unlockedDecor: Array.isArray(parsed.unlockedDecor) ? (parsed.unlockedDecor as StudioDecorId[]) : [],
       disabledDecor: Array.isArray(parsed.disabledDecor) ? (parsed.disabledDecor as StudioDecorId[]) : [],
+      lovedGiftsGiven: Math.max(0, Number(parsed.lovedGiftsGiven ?? 0) || 0),
+      lovedGiftChars: Array.isArray(parsed.lovedGiftChars) ? parsed.lovedGiftChars.map(String) : [],
+      completedSeasonalChallenges: Array.isArray(parsed.completedSeasonalChallenges)
+        ? parsed.completedSeasonalChallenges.map(String)
+        : [],
+      earnedSeasonalSeals: Array.isArray(parsed.earnedSeasonalSeals)
+        ? (parsed.earnedSeasonalSeals.filter((s) => s === "spring" || s === "summer" || s === "fall" || s === "winter") as SeasonId[])
+        : [],
     };
   } catch {
     return defaultStoryState();
@@ -333,9 +349,13 @@ export function giveRegionalGift(
   }
   st.giftPouch[giftId] = qty - 1;
   if (st.giftPouch[giftId] <= 0) delete st.giftPouch[giftId];
+  const loved = gift.lovedBy.includes(charId);
+  if (loved) {
+    st.lovedGiftsGiven += 1;
+    if (!st.lovedGiftChars.includes(charId)) st.lovedGiftChars.push(charId);
+  }
   saveStoryState(st);
 
-  const loved = gift.lovedBy.includes(charId);
   const reactionText = loved ? gift.lovedQuotes[charId] || gift.likedQuote : gift.likedQuote;
   return {
     ok: true,

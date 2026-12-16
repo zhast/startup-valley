@@ -3,6 +3,7 @@ import type { SeasonId } from "../../engine/types";
 import {
   contractClientName,
   eventDisplay,
+  getUnlockedKeepsakes,
   rivalName,
   sanitizeText,
   topicName,
@@ -11,8 +12,12 @@ import {
 import {
   CHAPTER_CATALOG,
   computeStudioMotto,
+  evaluateSeasonalChallenges,
+  evaluateStudioDecor,
   getActiveChapterProgress,
   loadStoryState,
+  SEASON_ORDER,
+  SEASONAL_SEALS,
 } from "../storyEngine";
 import { fmtMoney, SEASON_ICON, type DrawerTabContext } from "./tabContext";
 
@@ -37,6 +42,62 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   journalBtn.addEventListener("click", () => ctx.openStoryJournal());
   storyCard.appendChild(journalBtn);
   body.appendChild(storyCard);
+
+  // 1b. Seasonal Studio Checklist & Postmark Seals Ribbon
+  const activeSeason = (tycoon.calendar?.season as SeasonId) || ctx.app.getSeason() || "spring";
+  const historyList: any[] = tycoon.history ?? [];
+  const ownedIds = (tycoon.upgrades ?? []).filter((u: any) => u.owned).map((u: any) => String(u.id));
+  const keepsakeCount = getUnlockedKeepsakes().length;
+  const decorEval = evaluateStudioDecor({
+    shippedCount: historyList.length,
+    keepsakeCount,
+    ownedUpgradeIds: ownedIds,
+  });
+  const bestScore = historyList.reduce((m, g) => Math.max(m, Number(g.review?.score ?? 0)), 0);
+  const hasZeroBugShip = historyList.some((g) => Number(g.bugs ?? g.bugsLeft ?? 0) === 0);
+  const seasonal = evaluateSeasonalChallenges({
+    season: activeSeason,
+    shippedCount: historyList.length,
+    hasZeroBugShip,
+    discoveredCombos: (tycoon.fits ?? []).filter((f: any) => f.discovered).length,
+    bestScore,
+    townDayTaken: Boolean(tycoon.townDay?.taken),
+    expoBooked: Boolean(tycoon.expo?.booked),
+    officeLevel: ctx.app.getTier(),
+    engineOwned: Boolean(tycoon.engine?.owned),
+    heartKeepsakes: keepsakeCount,
+    placedDecorCount: decorEval.placed.length,
+  });
+  const sealDef = SEASONAL_SEALS[activeSeason];
+  const challengeCard = document.createElement("div");
+  challengeCard.className = "card seasonal-challenge-card";
+  challengeCard.id = "seasonal-challenge-card";
+  const itemsHtml = seasonal.challenges
+    .map(
+      (c) => `
+      <div class="seasonal-challenge-row ${c.completed ? "done" : ""}">
+        <span class="seasonal-check">${c.completed ? "✓" : "○"}</span>
+        <div class="seasonal-challenge-copy">
+          <strong>${c.icon} ${c.title}</strong>
+          <span>${c.desc}</span>
+        </div>
+      </div>`,
+    )
+    .join("");
+  const ribbonHtml = SEASON_ORDER.map((s) => {
+    const def = SEASONAL_SEALS[s];
+    const earned = seasonal.earnedSeals.includes(s);
+    return `<span class="seasonal-seal-chip ${earned ? "earned" : "locked"}" title="${def.name}${earned ? " (Earned!)" : " (Complete all 3 challenges)"}">${def.icon} ${def.postmarkWord}</span>`;
+  }).join("");
+  challengeCard.innerHTML = `
+    <div class="card-title">
+      <span>${sealDef.icon} Seasonal Studio Checklist</span>
+      <span class="badge ${seasonal.sealEarned ? "great" : "amber"}">${seasonal.completedCount} / ${seasonal.totalCount}${seasonal.sealEarned ? " · Seal Earned!" : ""}</span>
+    </div>
+    <div class="seasonal-checklist">${itemsHtml}</div>
+    <div class="seasonal-seals-ribbon" aria-label="Earned Seasonal Postmark Seals">${ribbonHtml}</div>
+  `;
+  body.appendChild(challengeCard);
 
   // 2. Season Calendar, Trends & Events
   const cal = tycoon.calendar;

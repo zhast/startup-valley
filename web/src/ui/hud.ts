@@ -46,12 +46,14 @@ import {
   computeStudioMotto,
   evaluateCareerMilestones,
   evaluatePendingChapter,
+  evaluateSeasonalChallenges,
   evaluateStudioDecor,
   getDiscoveredFieldNotes,
   getRumoredCombos,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   recordFieldNoteDiscovery,
+  SEASONAL_SEALS,
   syncDailyGiftToken,
   type ChapterNum,
   type CutsceneBeat,
@@ -288,6 +290,7 @@ export class StudioHud {
     const history: any[] = tycoon.history ?? [];
     const top = history.reduce<any | null>((b, p) => (!b || (p.review?.score ?? 0) > (b.review?.score ?? 0) ? p : b), null);
     const canvas = this.app.captureLiveCanvas();
+    const storyState = loadStoryState();
     const { dataUrl, meta } = await renderKamakuraPostcardDataUrl(canvas, {
       studioName: this.studioName,
       season: this.app.getSeason(),
@@ -295,8 +298,9 @@ export class StudioHud {
       day: Number(clock.day ?? 1),
       scene: this.app.getScene(),
       tier: this.app.getTier(),
-      motto: computeStudioMotto(loadStoryState().storyFlags),
+      motto: computeStudioMotto(storyState.storyFlags),
       festivalAtmosphere: this.app.getFestivalAtmosphere(),
+      earnedSeasonalSeals: storyState.earnedSeasonalSeals,
       topGame: top
         ? {
             id: String(top.id || ""),
@@ -761,6 +765,36 @@ export class StudioHud {
       this.app.audio.playMilestoneFanfare();
       const first = newlyUnlocked[0];
       this.toast(`🏅 Milestone Unlocked (${state.unlockedMilestones.length}/${CAREER_MILESTONES.length}): ${first.icon} ${first.title}!`);
+    }
+
+    // Evaluate Seasonal Kamakura Challenges & Postmark Seals alongside milestones
+    const historyList: any[] = tycoon.history ?? [];
+    const ownedIds = (tycoon.upgrades ?? []).filter((u: any) => u.owned).map((u: any) => String(u.id));
+    const keepsakeCount = getUnlockedKeepsakes().length;
+    const decorEval = evaluateStudioDecor({
+      shippedCount: historyList.length,
+      keepsakeCount,
+      ownedUpgradeIds: ownedIds,
+    });
+    const bestScore = historyList.reduce((m, g) => Math.max(m, Number(g.review?.score ?? 0)), 0);
+    const hasZeroBugShip = historyList.some((g) => Number(g.bugs ?? g.bugsLeft ?? 0) === 0);
+    const seasonal = evaluateSeasonalChallenges({
+      season: (tycoon.calendar?.season as SeasonId) || this.app.getSeason() || "spring",
+      shippedCount: historyList.length,
+      hasZeroBugShip,
+      discoveredCombos: (tycoon.fits ?? []).filter((f: any) => f.discovered).length,
+      bestScore,
+      townDayTaken: Boolean(tycoon.townDay?.taken),
+      expoBooked: Boolean(tycoon.expo?.booked),
+      officeLevel: this.app.getTier(),
+      engineOwned: Boolean(tycoon.engine?.owned),
+      heartKeepsakes: keepsakeCount,
+      placedDecorCount: decorEval.placed.length,
+    });
+    if (seasonal.newlyEarnedSeal && showToast) {
+      const def = SEASONAL_SEALS[seasonal.newlyEarnedSeal];
+      this.app.audio.playMilestoneFanfare();
+      this.toast(`📮 ${def.icon} ${def.name} Unlocked! Stamped in your Chronicle & Kamakura Postcards!`);
     }
     return state.unlockedMilestones.length;
   }

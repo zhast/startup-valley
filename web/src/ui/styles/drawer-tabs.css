@@ -561,3 +561,93 @@
   min-width: 68px;
 }
 
+
+/* Phase 2: Seasonal Studio Challenges & Postmark Seals Ribbon */
+.seasonal-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.seasonal-challenge-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid #dcc8a7;
+  background: #fffdf7;
+  font-size: 11px;
+}
+
+.seasonal-challenge-row.done {
+  border-color: #77b387;
+  background: #edf9ef;
+}
+
+.seasonal-check {
+  width: 18px;
+  height: 18px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 900;
+  font-size: 11px;
+  flex-shrink: 0;
+  background: #efe2cb;
+  color: #7d5f41;
+}
+
+.seasonal-challenge-row.done .seasonal-check {
+  background: #2f7d47;
+  color: #ffffff;
+}
+
+.seasonal-challenge-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.seasonal-challenge-copy strong {
+  color: #2f1e13;
+  font-size: 11.5px;
+}
+
+.seasonal-challenge-copy span {
+  color: #6b4f37;
+  font-size: 10.5px;
+}
+
+.seasonal-seals-ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px dashed #d8c09c;
+}
+
+.seasonal-seal-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  border: 1.5px solid #cab595;
+  background: #f6ecdb;
+  color: #8b7256;
+}
+
+.seasonal-seal-chip.earned {
+  border-color: #2c6460;
+  background: #e1f4f1;
+  color: #1c4e4a;
+  box-shadow: 0 1px 0 rgba(28, 78, 74, 0.16);
+}
