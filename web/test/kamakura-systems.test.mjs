@@ -4728,3 +4728,72 @@ test("sceneDirector: computeClampedCameraTarget enables cover-cropped portrait d
   });
   assert.ok(zoomed.tx > 400 && zoomed.tx <= 640 - 320 / 1.5 + 0.01);
 });
+
+test("Haru's Coffee Stand Tea Picnic shows authoritative cost, fan benefit, and scene-accurate toast", () => {
+  const act = dialogueFlowsMod.formatTeaPicnicDialogueAction({ costCents: 2000, fans: 2, season: "Spring" });
+  assert.equal(act.label, "Host Tea Picnic ($20 → +2★ Fans)");
+  assert.match(act.title, /Once per Spring/i);
+  assert.match(act.title, /\$20/);
+  assert.match(act.title, /\+2 Fans/);
+  assert.match(act.title, /no office day spent/i);
+
+  const townToast = dialogueFlowsMod.formatTeaPicnicToast({ costCents: 2000, fans: 2, season: "Spring" }, "town");
+  assert.equal(townToast, "Hosted a Matcha Tea Picnic at Haru's Coffee Stand! (−$20, +2★ Fans · Spring)");
+
+  const studioToast = dialogueFlowsMod.formatTeaPicnicToast({ costCents: 2000, fans: 2, season: "Autumn" }, "studio");
+  assert.equal(studioToast, "Hosted a Matcha Tea Picnic on the veranda! (−$20, +2★ Fans · Autumn)");
+
+  const openHaru = (cashCents, taken) => {
+    let opened = null;
+    const host = {
+      state: {
+        clock: { day: 5 },
+        employees: [],
+        journey: {
+          company: { cashCents },
+          tycoon: {
+            history: [],
+            calendar: { season: "spring" },
+            developing: null,
+            townDay: { taken, costCents: 2000, fans: 2, season: "Spring" },
+          },
+        },
+      },
+      studioName: "Kamakura Lantern Works",
+      app: {
+        getWeather: () => "sunny",
+        getMood: () => "morning",
+        getDayPhase: () => "work",
+        getScene: () => "town",
+        spawnHeartAt: () => {},
+        audio: { playCoin: () => {}, playTeaPour: () => {} },
+      },
+      dialogue: {
+        open: (p) => { opened = p; },
+        close: () => {},
+      },
+      openMatchaRitual: () => {},
+      toast: () => {},
+      toggleDrawer: () => {},
+      toastEl: { classList: { remove: () => {} } },
+      hudLayerEl: { classList: { add: () => {}, remove: () => {} } },
+      handleTownDay: async () => {},
+      openDrawer: () => {},
+    };
+    dialogueFlowsMod.openCharacterDialogueFlow(host, "haru");
+    return opened?.actions ?? [];
+  };
+
+  const affordable = openHaru(66700, false);
+  const picnicBtn = affordable.find((a) => a.label.includes("Host Tea Picnic"));
+  assert.ok(picnicBtn, "Expected Host Tea Picnic action when affordable and untaken");
+  assert.equal(picnicBtn.label, "Host Tea Picnic ($20 → +2★ Fans)");
+  assert.match(picnicBtn.title ?? "", /Once per Spring/);
+  assert.ok(affordable.some((a) => a.label === "Share Matcha ♥"), "Pure flavor chat option stays uncluttered");
+
+  const alreadyTaken = openHaru(66700, true);
+  assert.equal(alreadyTaken.some((a) => a.label.includes("Host Tea Picnic")), false, "Spent seasonal picnic disappears cleanly");
+
+  const lowCash = openHaru(0, false);
+  assert.equal(lowCash.some((a) => a.label.includes("Host Tea Picnic")), false, "Unaffordable picnic does not nag on Day 2");
+});

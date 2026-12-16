@@ -4,6 +4,7 @@ import type { CutsceneBeat } from "./storyEngine";
 
 export interface DialogueAction {
   label: string;
+  title?: string;
   variant?: "primary" | "amber" | "soft";
   onClick: () => void;
 }
@@ -249,6 +250,7 @@ export class PortraitDialogueBox {
         const cls = act.variant === "amber" ? "amber" : act.variant === "soft" ? "soft" : "";
         btn.className = `action-btn compact ${cls}`.trim();
         btn.textContent = act.label;
+        if (act.title) btn.title = act.title;
         btn.addEventListener("click", () => {
           this.audio.playUiClick();
           act.onClick();

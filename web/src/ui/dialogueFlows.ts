@@ -193,6 +193,32 @@ export function replayHeartCutsceneFlow(
   });
 }
 
+export function formatTeaPicnicDialogueAction(townDay: {
+  costCents?: number;
+  fans?: number;
+  season?: string;
+}): { label: string; title: string } {
+  const cost = Math.max(0, Number(townDay.costCents ?? 2000));
+  const fans = Math.max(1, Number(townDay.fans ?? 2));
+  const season = typeof townDay.season === "string" && townDay.season.trim() ? townDay.season.trim() : "season";
+  return {
+    label: `Host Tea Picnic (${fmtMoney(cost)} → +${fans}★ Fans)`,
+    title: `Once per ${season}: spend ${fmtMoney(cost)} for +${fans} Fans (no office day spent).`,
+  };
+}
+
+export function formatTeaPicnicToast(
+  townDay: { costCents?: number; fans?: number; season?: string } | null | undefined,
+  scene: string,
+): string {
+  const cost = Math.max(0, Number(townDay?.costCents ?? 2000));
+  const fans = Math.max(1, Number(townDay?.fans ?? 2));
+  const season = typeof townDay?.season === "string" && townDay.season.trim() ? townDay.season.trim() : "";
+  const place = scene === "town" ? "at Haru's Coffee Stand" : "on the veranda";
+  const seasonPart = season ? ` · ${season}` : "";
+  return `Hosted a Matcha Tea Picnic ${place}! (−${fmtMoney(cost)}, +${fans}★ Fans${seasonPart})`;
+}
+
 export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string): void {
   const journey = host.state?.journey ?? {};
   const tycoon = journey?.tycoon ?? {};
@@ -228,7 +254,7 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
   }
 
   const isTeammate = ["mira", "theo", "creative"].includes(charId);
-  const actions: Array<{ label: string; variant?: "primary" | "amber" | "soft"; onClick: () => void }> = [];
+  const actions: Array<{ label: string; title?: string; variant?: "primary" | "amber" | "soft"; onClick: () => void }> = [];
 
   const pouchCount = getTotalGiftsInPouch();
   actions.push({
@@ -274,8 +300,10 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
     });
   }
   if (charId === "haru" && tycoon?.townDay && !tycoon.townDay.taken && cashCents >= Number(tycoon.townDay.costCents ?? 2000)) {
+    const picnicAction = formatTeaPicnicDialogueAction(tycoon.townDay);
     actions.push({
-      label: `Host Tea Picnic (${fmtMoney(tycoon.townDay.costCents)})`,
+      label: picnicAction.label,
+      title: picnicAction.title,
       variant: "amber",
       onClick: () => {
         host.dialogue.close();

@@ -821,6 +821,10 @@ export class DioramaApp {
         this.bubbles.spawn(emp.x, emp.y - 40, "heart", "Matcha ♥", true);
         idx++;
       }
+      if (this.employees.size === 0) {
+        const haru = this.npcs.get("haru");
+        if (haru) this.bubbles.spawn(haru.x, haru.y - 40, "heart", "Matcha ♥", true);
+      }
       if (this.founder) {
         this.bubbles.spawn(this.founder.x, this.founder.y - 42, "heart", "Tea Break ♥", true);
       }

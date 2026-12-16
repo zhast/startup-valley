@@ -9,6 +9,7 @@ import { PortraitDialogueBox } from "./dialogueBox";
 import { renderKamakuraPostcardDataUrl } from "./postcard";
 import { compressPostcardThumbnail, loadScrapbookPhotos, MAX_SCRAPBOOK_PHOTOS, pinScrapbookPhoto } from "./scrapbook";
 import {
+  formatTeaPicnicToast,
   giveGiftFlow,
   openCharacterDialogueFlow,
   openGiftPickerFlow,
@@ -1773,9 +1774,10 @@ export class StudioHud {
   }
 
   private async handleTownDay(): Promise<void> {
+    const toastMsg = formatTeaPicnicToast(this.state?.journey?.tycoon?.townDay, this.app.getScene());
     await this.runAction(
       () => this.worker.takeTownDay(),
-      "Hosted a Kamakura Matcha Tea Picnic on the veranda! (+2 Fans)",
+      toastMsg,
       () => this.app.hostTeaBreakVisual(),
     );
   }
