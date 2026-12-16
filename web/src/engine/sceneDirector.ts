@@ -535,6 +535,7 @@ export interface WorldNextActionCue {
   label: string;
   intent: WorldNextActionIntent;
   tone: WorldNextActionTone;
+  optional?: boolean;
 }
 
 export interface WorldNextActionInput {
@@ -551,6 +552,7 @@ export interface WorldNextActionInput {
   ownedUpgrades: number;
   hasAffordableUpgrade: boolean;
   matchaDoneToday: boolean;
+  matchaDismissedToday?: boolean;
   giftTokensRemaining: number;
   devCapsulePulledToday: boolean;
 }
@@ -584,12 +586,13 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
         // Desk's own "Idea!" spark widget is already on screen — never double-beacon.
         return null;
       }
-      if (input.day >= 2 && !input.matchaDoneToday) {
+      if (input.day >= 2 && !input.matchaDoneToday && !input.matchaDismissedToday) {
         return {
           stationId: input.tier === 2 ? "coffee-bar" : "seaside-deck",
-          label: "Whisk Matcha",
+          label: "Tea Break?",
           intent: "matcha",
           tone: "teal",
+          optional: true,
         };
       }
       return null;
@@ -605,23 +608,23 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
 
   if (input.scene === "town") {
     if (input.giftTokensRemaining > 0) {
-      return { stationId: "town-shop", label: "Free Gift!", intent: "shop", tone: "amber" };
+      return { stationId: "town-shop", label: "Free Gift!", intent: "shop", tone: "amber", optional: true };
     }
     if (!input.devCapsulePulledToday) {
-      return { stationId: "town-shop", label: "Dev Capsule", intent: "shop", tone: "teal" };
+      return { stationId: "town-shop", label: "Dev Capsule", intent: "shop", tone: "teal", optional: true };
     }
     return null;
   }
 
   if (input.scene === "shrine") {
-    return { stationId: "shrine-omikuji", label: "Draw Omikuji", intent: "shrine", tone: "teal" };
+    return { stationId: "shrine-omikuji", label: "Draw Omikuji", intent: "shrine", tone: "teal", optional: true };
   }
 
   if (input.scene === "expo") {
     if (input.shippedCount > 0) {
-      return { stationId: "expo-booth", label: "Play CRT", intent: "expo", tone: "amber" };
+      return { stationId: "expo-booth", label: "Play CRT", intent: "expo", tone: "amber", optional: true };
     }
-    return { stationId: "expo-stage", label: "Live Encore", intent: "encore", tone: "teal" };
+    return { stationId: "expo-stage", label: "Live Encore", intent: "encore", tone: "teal", optional: true };
   }
 
   return null;

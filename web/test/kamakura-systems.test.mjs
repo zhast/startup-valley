@@ -3109,7 +3109,7 @@ test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, ret
     "Day 1 mid-build stays calm without nagging",
   );
 
-  // Day 2 active build: suppressed while desk Idea! spark is pending, then invites Matcha Whisk
+  // Day 2 active build: suppressed while desk Idea! spark is pending, then invites optional Tea Break?
   assert.equal(
     sceneDirector.computeWorldNextActionCue({ ...base, day: 2, hiredCount: 1, isDeveloping: true, hasPendingSpark: true }),
     null,
@@ -3117,11 +3117,23 @@ test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, ret
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, day: 2, hiredCount: 1, isDeveloping: true, hasPendingSpark: false }),
-    { stationId: "seaside-deck", label: "Whisk Matcha", intent: "matcha", tone: "teal" },
+    { stationId: "seaside-deck", label: "Tea Break?", intent: "matcha", tone: "teal", optional: true },
+  );
+  assert.equal(
+    sceneDirector.computeWorldNextActionCue({
+      ...base,
+      day: 2,
+      hiredCount: 1,
+      isDeveloping: true,
+      hasPendingSpark: false,
+      matchaDismissedToday: true,
+    }),
+    null,
+    "Dismissing Tea Break? quiets the optional veranda cue for the rest of today",
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, tier: 2, day: 2, hiredCount: 1, isDeveloping: true }),
-    { stationId: "coffee-bar", label: "Whisk Matcha", intent: "matcha", tone: "teal" },
+    { stationId: "coffee-bar", label: "Tea Break?", intent: "matcha", tone: "teal", optional: true },
   );
   assert.equal(
     sceneDirector.computeWorldNextActionCue({ ...base, day: 2, hiredCount: 1, isDeveloping: true, matchaDoneToday: true }),
@@ -3170,14 +3182,14 @@ test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, ret
     { stationId: "dev-desks", label: "Pitch Next Game", intent: "pitch", tone: "teal" },
   );
 
-  // Away scenes: town, shrine, expo
+  // Away scenes: town, shrine, expo (all marked optional: true)
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, scene: "town", giftTokensRemaining: 1 }),
-    { stationId: "town-shop", label: "Free Gift!", intent: "shop", tone: "amber" },
+    { stationId: "town-shop", label: "Free Gift!", intent: "shop", tone: "amber", optional: true },
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, scene: "town", giftTokensRemaining: 0, devCapsulePulledToday: false }),
-    { stationId: "town-shop", label: "Dev Capsule", intent: "shop", tone: "teal" },
+    { stationId: "town-shop", label: "Dev Capsule", intent: "shop", tone: "teal", optional: true },
   );
   assert.equal(
     sceneDirector.computeWorldNextActionCue({ ...base, scene: "town", giftTokensRemaining: 0, devCapsulePulledToday: true }),
@@ -3185,15 +3197,15 @@ test("sceneDirector: computeWorldNextActionCue guides first-time, mid-build, ret
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, scene: "shrine" }),
-    { stationId: "shrine-omikuji", label: "Draw Omikuji", intent: "shrine", tone: "teal" },
+    { stationId: "shrine-omikuji", label: "Draw Omikuji", intent: "shrine", tone: "teal", optional: true },
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, scene: "expo", shippedCount: 0 }),
-    { stationId: "expo-stage", label: "Live Encore", intent: "encore", tone: "teal" },
+    { stationId: "expo-stage", label: "Live Encore", intent: "encore", tone: "teal", optional: true },
   );
   assert.deepEqual(
     sceneDirector.computeWorldNextActionCue({ ...base, scene: "expo", shippedCount: 2 }),
-    { stationId: "expo-booth", label: "Play CRT", intent: "expo", tone: "amber" },
+    { stationId: "expo-booth", label: "Play CRT", intent: "expo", tone: "amber", optional: true },
   );
 });
 

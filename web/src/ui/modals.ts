@@ -366,8 +366,9 @@ export class StudioModals {
   showMatchaRitual(
     opts: { studioName: string; day: number },
     onComplete: (grade: MatchaRitualGrade) => void,
+    onDismiss?: () => void,
   ): void {
-    renderMatchaRitualModal(this.host, opts, onComplete);
+    renderMatchaRitualModal(this.host, opts, onComplete, onDismiss);
   }
 
   showYearAlmanac(data: YearAlmanacData): void {

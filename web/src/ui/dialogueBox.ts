@@ -277,11 +277,13 @@ export class PortraitDialogueBox {
     this.opened = false;
     this.host.classList.remove("open");
     const restore = this.lastFocused;
+    const restoreId = restore?.id || "";
     this.lastFocused = null;
-    if (restore && restore.isConnected) {
-      restore.focus({ preventScroll: true });
-    }
     this.onCloseCb?.();
+    const target = restore && restore.isConnected ? restore : restoreId ? document.getElementById(restoreId) : null;
+    if (target instanceof HTMLElement && target.isConnected) {
+      target.focus({ preventScroll: true });
+    }
   }
 
   private stopTyping(): void {

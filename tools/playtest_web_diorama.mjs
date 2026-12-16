@@ -3257,24 +3257,37 @@ try {
   if (desktopToastOverlap.overlaps) {
     throw new Error(`Desktop toast overlapped active-build-pill: ${JSON.stringify(desktopToastOverlap)}`);
   }
-  // End Day 1 -> Day 2, resolve Spark so "Whisk Matcha" beacon appears on seaside-deck, click ACTUAL BEACON PILL CENTER!
+  // End Day 1 -> Day 2, verify Spark Escape restores focus to #btn-pill-spark, then resolve Spark so optional "Tea Break?" appears!
   await page.click("#btn-end-day");
   await page.waitForSelector("#btn-ledger-wake", { timeout: 6000 });
   await page.click("#btn-ledger-wake");
   await page.waitForTimeout(360);
   const day2SparkVisible = await page.locator("#btn-pill-spark").count();
+  let sparkEscapeFocusId = null;
   if (day2SparkVisible > 0) {
+    await page.click("#btn-pill-spark");
+    await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+    await page.keyboard.press("Escape");
+    await page.waitForTimeout(180);
+    sparkEscapeFocusId = await page.evaluate(() => document.activeElement?.id || null);
+    if (sparkEscapeFocusId !== "btn-pill-spark") {
+      throw new Error(`Expected Spark Escape deferral to restore focus to #btn-pill-spark, got: ${sparkEscapeFocusId}`);
+    }
     await page.click("#btn-pill-spark");
     await page.waitForSelector("#portrait-dialogue.open .dialogue-actions button", { timeout: 5000 });
     await page.locator("#portrait-dialogue.open .dialogue-actions button").first().click();
     await page.waitForTimeout(260);
   }
   const day2MatchaCue = await page.evaluate(() => window.__SV_DIORAMA__.app.getActiveWorldCue());
-  if (day2MatchaCue?.stationId !== "seaside-deck" || day2MatchaCue?.intent !== "matcha") {
-    throw new Error(`Expected Day 2 Whisk Matcha beacon on seaside-deck, got: ${JSON.stringify(day2MatchaCue)}`);
+  if (
+    day2MatchaCue?.stationId !== "seaside-deck" ||
+    day2MatchaCue?.intent !== "matcha" ||
+    day2MatchaCue?.optional !== true
+  ) {
+    throw new Error(`Expected optional Day 2 Tea Break? beacon on seaside-deck, got: ${JSON.stringify(day2MatchaCue)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "48_desktop_world_beacon_matcha.png") });
-  const matchaTargets = await independentCoverTarget(page, 274, 228, 64);
+  const matchaTargets = await independentCoverTarget(page, 274, 228, 56);
   await page.mouse.click(matchaTargets.beaconVis.x, matchaTargets.beaconVis.y);
   await page.waitForSelector("#matcha-ritual-modal", { timeout: 5000 });
   // While modal is open, [E] must remain strictly suppressed!
@@ -3283,8 +3296,32 @@ try {
   if ((await page.locator("#matcha-ritual-modal").count()) !== 1) {
     throw new Error("Expected Matcha modal to remain undisturbed on [E]");
   }
+  // Clicking "Maybe Later" must quiet the optional Tea Break? beacon for today without blocking recall!
   await page.click("#btn-matcha-skip");
-  await page.waitForTimeout(160);
+  await page.waitForTimeout(180);
+  const cueAfterMatchaDismiss = await page.evaluate(() => window.__SV_DIORAMA__.app.getActiveWorldCue());
+  if (cueAfterMatchaDismiss !== null) {
+    throw new Error(`Expected Maybe Later to quiet optional Tea Break? beacon for today, got: ${JSON.stringify(cueAfterMatchaDismiss)}`);
+  }
+  // Recall Matcha via veranda tea table (Haru dialogue) -> complete 3 whisks -> verify live HUD Avatar Dock updates to ✨ Inspired!
+  await page.mouse.click(matchaTargets.pinVis.x, matchaTargets.pinVis.y);
+  await page.waitForSelector("#portrait-dialogue.open .dialogue-actions button", { timeout: 5000 });
+  await page.locator("#portrait-dialogue.open .dialogue-actions button", { hasText: /Whisk Studio Matcha/i }).click();
+  await page.waitForSelector("#matcha-ritual-modal", { timeout: 5000 });
+  await page.click("#btn-matcha-whisk");
+  await page.waitForTimeout(220);
+  await page.click("#btn-matcha-whisk");
+  await page.waitForTimeout(220);
+  await page.click("#btn-matcha-whisk");
+  await page.waitForTimeout(220);
+  await page.click("#btn-matcha-whisk"); // Serve Matcha to Team!
+  await page.waitForTimeout(220);
+  const dockTipsAfterMatcha = await page.evaluate(() =>
+    [...document.querySelectorAll("#avatar-dock .avatar-card")].map((el) => el.getAttribute("data-status-tooltip")),
+  );
+  if (!dockTipsAfterMatcha.some((t) => t?.includes("✨"))) {
+    throw new Error(`Expected Avatar Dock to immediately reflect ✨ Inspired after Matcha completion, got: ${JSON.stringify(dockTipsAfterMatcha)}`);
+  }
   console.log("WORLD_BEACON_AND_PROXIMITY_PASS:", JSON.stringify({
     mobileRecruitCue: mobileBeaconDay1.label,
     mobilePitchCue: mobileBeaconPitch.label,
@@ -3296,7 +3333,11 @@ try {
     ultrawide1440x540CoverVerified: true,
     desktopWalkUpNear: nearId,
     desktopToastOverlap: desktopToastOverlap.overlaps,
-    day2MatchaBeaconPillClicked: true,
+    sparkEscapeFocusId,
+    day2MatchaLabel: day2MatchaCue.label,
+    day2MatchaOptional: day2MatchaCue.optional,
+    matchaDismissQuieted: cueAfterMatchaDismiss === null,
+    matchaLiveHudInspired: dockTipsAfterMatcha,
   }));
 
   if (errors.length > 0) throw new Error(`Browser errors detected:\n${errors.join("\n")}`);

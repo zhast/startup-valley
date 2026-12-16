@@ -127,6 +127,7 @@ export class StudioHud {
   private playtestedIds = new Set<string>();
   private sparkCardShownIds = new Set<string>();
   private pendingSparkProductId: string | null = null;
+  private dismissedMatchaBeaconDay = 0;
   private storyTransitionPending = false;
   private toolsMenuOpen = false;
   private postWakeExecutions: Array<{ day: number; outcome: "awards" | "story" | "spark" | "spark_deferred" | "none" }> = [];
@@ -618,6 +619,7 @@ export class StudioHud {
       ownedUpgrades,
       hasAffordableUpgrade,
       matchaDoneToday: hasMatchaInspiredToday(day),
+      matchaDismissedToday: this.dismissedMatchaBeaconDay === day,
       giftTokensRemaining: Number(story.giftTokensRemaining ?? 0),
       devCapsulePulledToday: Number(story.lastCapsuleDay ?? 0) === day,
     });
@@ -1599,6 +1601,7 @@ export class StudioHud {
       this.playtestedIds.clear();
       this.sparkCardShownIds.clear();
       this.pendingSparkProductId = null;
+      this.dismissedMatchaBeaconDay = 0;
       this.toggleToolsPopover(false);
       this.postWakeExecutions.length = 0;
       this.storyTransitionPending = false;
@@ -1720,9 +1723,14 @@ export class StudioHud {
       (grade) => {
         this.app.hostTeaBreakVisual();
         this.emitTeamMoodEmotes();
-        this.syncWorldCue();
+        this.refreshChrome();
         if (this.drawerOpen) this.renderDrawer();
         this.toast(`🍵 ${grade.gradeTitle} Studio team is ✨ Inspired today!`);
+      },
+      () => {
+        this.dismissedMatchaBeaconDay = day;
+        this.syncWorldCue();
+        this.toast("Haru: No rush — the veranda kettle stays warm whenever you want tea!");
       },
     );
   }

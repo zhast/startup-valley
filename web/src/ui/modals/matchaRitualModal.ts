@@ -14,6 +14,7 @@ export function renderMatchaRitualModal(
   host: ModalHost,
   opts: { studioName: string; day: number },
   onComplete: (grade: MatchaRitualGrade) => void,
+  onDismiss?: () => void,
 ): void {
   host.beginOpen();
 
@@ -21,6 +22,8 @@ export function renderMatchaRitualModal(
   const maxWhisks = 3;
   const scores: number[] = [];
   let finished = false;
+  let served = false;
+  let completedGrade: MatchaRitualGrade | null = null;
   let elapsed = 0;
   let swishFlash = 0;
   let lastLabel = "Tap Space or Whisk when the jade ring enters the gold band!";
@@ -32,7 +35,7 @@ export function renderMatchaRitualModal(
       <div class="modal-header" style="background:linear-gradient(135deg,#2a5e44 0%,#4f3520 100%)">
         <div>
           <h3>🍵 Haru's Veranda Matcha Whisk Ritual</h3>
-          <div style="font-size:11.5px;opacity:0.9;margin-top:2px">${opts.studioName} · Daily Team Inspiration Boost</div>
+          <div style="font-size:11.5px;opacity:0.9;margin-top:2px">${opts.studioName} · Optional Daily Ritual · Team ✨ Inspired</div>
         </div>
         <button class="drawer-close" id="btn-matcha-close" aria-label="Close">×</button>
       </div>
@@ -48,7 +51,7 @@ export function renderMatchaRitualModal(
         </div>
         <div class="btn-grid-2" style="width:100%" id="matcha-actions">
           <button type="button" class="action-btn amber" id="btn-matcha-whisk">🍵 Whisk (0 / 3 · Space)</button>
-          <button type="button" class="action-btn soft" id="btn-matcha-skip">Back</button>
+          <button type="button" class="action-btn soft" id="btn-matcha-skip">Maybe Later</button>
         </div>
       </div>
     </div>
@@ -167,11 +170,14 @@ export function renderMatchaRitualModal(
     if (whisks >= maxWhisks) {
       finished = true;
       const grade = gradeMatchaRitual(scores);
+      completedGrade = grade;
       recordMatchaRitualCompleted(opts.day);
       host.audio.playMilestoneFanfare();
       feedbackEl.innerHTML = `<strong style="color:#1e6638">🍵 ${grade.gradeTitle}</strong><br/><span>${grade.blurb}</span>`;
       whiskBtn.textContent = "✨ Serve Matcha to Team!";
       whiskBtn.onclick = () => {
+        if (served) return;
+        served = true;
         stopLoop();
         host.close();
         onComplete(grade);
@@ -203,6 +209,14 @@ export function renderMatchaRitualModal(
   skipBtn.addEventListener("click", closeModal);
   host.overlay.querySelector("#btn-matcha-close")!.addEventListener("click", closeModal);
   host.registerCleanup(stopLoop);
+  host.registerOnDismiss(() => {
+    if (finished && completedGrade && !served) {
+      served = true;
+      onComplete(completedGrade);
+    } else if (!finished) {
+      onDismiss?.();
+    }
+  });
 
   const tick = (now: number) => {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) / 1000));

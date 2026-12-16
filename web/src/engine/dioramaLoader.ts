@@ -317,7 +317,8 @@ export async function loadDiorama(
       if (
         activeCue?.label === cue?.label &&
         activeCue?.tone === cue?.tone &&
-        activeCue?.intent === cue?.intent
+        activeCue?.intent === cue?.intent &&
+        Boolean(activeCue?.optional) === Boolean(cue?.optional)
       ) {
         syncLabelVisibility();
         return;
@@ -354,10 +355,19 @@ export async function loadDiorama(
         const bBg = new Graphics();
         bBg
           .roundRect(boxLeft, boxTop, bw, bh, 3)
-          .fill({ color: pal.fill, alpha: 0.97 })
+          .fill({ color: pal.fill, alpha: activeCue.optional ? 0.9 : 0.97 })
           .stroke({ color: pal.stroke, width: 1 });
-        // Crisp 3x3 pixel gem dot on the left of the beacon label
-        bBg.rect(boxLeft + 4, boxTop + 4, 3, 3).fill({ color: pal.dot });
+        // Solid 3x3 pixel gem for core studio actions; open hollow 3x3 ring for optional cozy invitations
+        if (activeCue.optional) {
+          bBg
+            .rect(boxLeft + 4, boxTop + 4, 3, 1)
+            .rect(boxLeft + 4, boxTop + 6, 3, 1)
+            .rect(boxLeft + 4, boxTop + 5, 1, 1)
+            .rect(boxLeft + 6, boxTop + 5, 1, 1)
+            .fill({ color: pal.dot });
+        } else {
+          bBg.rect(boxLeft + 4, boxTop + 4, 3, 3).fill({ color: pal.dot });
+        }
 
         bTxt.x = boxLeft + 9;
         bTxt.y = boxTop + 2;
