@@ -122,8 +122,10 @@ export class StudioHud {
   private lastClockSyncMinute = 480;
   private playtestedIds = new Set<string>();
   private sparkCardShownIds = new Set<string>();
+  private pendingSparkProductId: string | null = null;
   private storyTransitionPending = false;
-  private postWakeExecutions: Array<{ day: number; outcome: "awards" | "story" | "spark" | "none" }> = [];
+  private toolsMenuOpen = false;
+  private postWakeExecutions: Array<{ day: number; outcome: "awards" | "story" | "spark" | "spark_deferred" | "none" }> = [];
   private tickerState: { posts: string[]; idx: number; timer: number | null } = { posts: [], idx: 0, timer: null };
   private renamingProductId: string | null = null;
   private studioName = getSavedStudioName() || "Kamakura Lantern Works";
@@ -178,11 +180,16 @@ export class StudioHud {
   private get deltasEl() { return this.dom.deltasEl; }
   private get goalEl() { return this.dom.goalEl; }
   private get chapterPillBtn() { return this.dom.chapterPillBtn; }
+  private get goalActionBtn() { return this.dom.goalActionBtn; }
+  private get hudToolsBtn() { return this.dom.hudToolsBtn; }
+  private get hudToolsPopoverEl() { return this.dom.hudToolsPopoverEl; }
   private get speedBtn() { return this.dom.speedBtn; }
   private get zoomBtn() { return this.dom.zoomBtn; }
   private get moodBtn() { return this.dom.moodBtn; }
   private get audioBtn() { return this.dom.audioBtn; }
   private get guideBtn() { return this.dom.guideBtn; }
+  private get photoModeBtn() { return this.dom.photoModeBtn; }
+  private get studioTourBtn() { return this.dom.studioTourBtn; }
   private get mailBtn() { return this.dom.mailBtn; }
   private get mapBtn() { return this.dom.mapBtn; }
   private get studioBtn() { return this.dom.studioBtn; }
@@ -195,48 +202,127 @@ export class StudioHud {
   private get toastEl() { return this.dom.toastEl; }
   private get sceneFadeEl() { return this.dom.sceneFadeEl; }
 
+  toggleToolsPopover(open?: boolean, restoreFocus = false): void {
+    const next = open ?? !this.toolsMenuOpen;
+    this.toolsMenuOpen = next;
+    this.hudToolsPopoverEl.hidden = !next;
+    this.hudToolsBtn.setAttribute("aria-expanded", String(next));
+    if (!next && restoreFocus) {
+      this.hudToolsBtn.focus();
+    }
+  }
+
+  private getPendingStoryChapter(): number | null {
+    if (!this.state) return null;
+    return evaluatePendingChapter(this.getStoryRuntimeContext(), loadStoryState());
+  }
+
+  private hasPendingSparkForActiveBuild(): boolean {
+    const dev = this.state?.journey?.tycoon?.developing;
+    if (!dev || dev.ready) return false;
+    const id = String(dev.id || "");
+    if (!id || this.sparkCardShownIds.has(id)) return false;
+    return this.pendingSparkProductId === id;
+  }
+
   private wireChromeEvents(): void {
+    this.hudToolsBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.app.audio.playUiClick();
+      this.toggleToolsPopover();
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!this.toolsMenuOpen) return;
+      const target = e.target as Node | null;
+      if (target && !this.hudToolsPopoverEl.contains(target) && !this.hudToolsBtn.contains(target)) {
+        this.toggleToolsPopover(false);
+      }
+    });
     this.speedBtn.addEventListener("click", () => {
       this.app.audio.playUiClick();
       const cur = this.app.getClockSpeed();
       const next: 0 | 1 | 2 = cur === 1 ? 2 : cur === 2 ? 0 : 1;
       this.app.setClockSpeed(next);
-      this.speedBtn.textContent = next === 0 ? "⏸" : `${next}×`;
+      this.speedBtn.textContent = next === 0 ? "⏱ Paused" : `⏱ ${next}×`;
     });
     this.zoomBtn.addEventListener("click", () => {
       this.app.audio.playUiClick();
       const z = this.app.toggleZoom();
-      this.zoomBtn.textContent = z > 1.05 ? "1.5× Close" : "1× View";
+      this.zoomBtn.textContent = z > 1.05 ? "🔍 1.5× Close" : "🔍 1× View";
     });
     this.moodBtn.addEventListener("click", () => {
       this.app.audio.playUiClick();
       const cur = this.app.getMood();
       const next = MOOD_ORDER[(MOOD_ORDER.indexOf(cur) + 1) % MOOD_ORDER.length];
       this.app.setMood(next, true);
-      this.moodBtn.textContent = MOOD_LABEL[next];
+      this.moodBtn.textContent = `☀ ${MOOD_LABEL[next]}`;
     });
     this.audioBtn.addEventListener("click", () => {
       const muted = this.app.audio.toggleMute();
-      this.audioBtn.textContent = muted ? "🔇" : "🔊";
+      this.audioBtn.textContent = muted ? "🔇 Muted" : "🔊 Sound";
       if (!muted) this.app.audio.playUiClick();
     });
     this.dom.jukeboxBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
       this.modals.showJukebox((label) => {
-        this.audioBtn.textContent = this.app.audio.isMuted() ? "🔇" : "🔊";
+        this.audioBtn.textContent = this.app.audio.isMuted() ? "🔇 Muted" : "🔊 Sound";
         this.toast(`♪ Now playing: ${label}`);
       });
     });
-    this.guideBtn.addEventListener("click", () => this.openStudioGuide());
-    this.mailBtn.addEventListener("click", () => this.openMorningGazette());
-    this.mapBtn.addEventListener("click", () => this.openWorldMap());
-    this.chapterPillBtn.addEventListener("click", () => this.openStoryJournal());
+    this.guideBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
+      this.openStudioGuide();
+    });
+    this.photoModeBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
+      this.togglePhotoMode(!this.photoMode);
+    });
+    this.studioTourBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
+      this.startStudioTour();
+    });
+    this.mailBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
+      this.openMorningGazette();
+    });
+    this.mapBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
+      this.openWorldMap();
+    });
+    this.chapterPillBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
+      const pendingCh = this.getPendingStoryChapter();
+      if (pendingCh !== null && !this.modals.isBusy() && !this.dialogue.isOpen() && !this.storyTransitionPending) {
+        this.maybeTriggerStoryChapter();
+      } else {
+        this.openStoryJournal();
+      }
+    });
+    this.goalActionBtn.addEventListener("click", () => {
+      this.app.audio.playUiClick();
+      this.toggleToolsPopover(false);
+      const act = this.goalActionBtn.dataset.goalAction || "projects";
+      if (act === "story_pending") {
+        if (!this.maybeTriggerStoryChapter()) this.openStoryJournal();
+      } else if (act === "spark") {
+        if (!this.openMidBuildSparkCard(false)) this.openDrawer("projects");
+      } else if (act === "team" || act === "projects" || act === "upgrades" || act === "story") {
+        this.openDrawer(act);
+      } else {
+        this.openWorldMap();
+      }
+    });
     this.tickerEl.addEventListener("click", () => {
       this.app.audio.playUiClick();
       this.openDrawer("projects");
     });
-    this.root.querySelector("#btn-studio")!.addEventListener("click", () => this.toggleDrawer(!this.drawerOpen));
+    this.root.querySelector("#btn-studio")!.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
+      this.toggleDrawer(!this.drawerOpen);
+    });
     this.root.querySelector("#btn-drawer-close")!.addEventListener("click", () => this.toggleDrawer(false));
     this.endDayBtn.addEventListener("click", () => {
+      this.toggleToolsPopover(false);
       this.app.audio.playUiClick();
       void this.handleEndDay();
     });
@@ -252,7 +338,7 @@ export class StudioHud {
       const idx = (MOOD_ORDER.indexOf(this.app.getMood()) + 1) % MOOD_ORDER.length;
       const nextMood = MOOD_ORDER[idx];
       this.app.setMood(nextMood, true);
-      this.moodBtn.textContent = MOOD_LABEL[nextMood];
+      this.moodBtn.textContent = `☀ ${MOOD_LABEL[nextMood]}`;
       this.updatePhotoModeBtns(this.app.getSeason(), this.app.getFestivalAtmosphere());
     });
     this.root.querySelector("#btn-photo-season")!.addEventListener("click", () => {
@@ -284,12 +370,12 @@ export class StudioHud {
       togglePauseClock: () => {
         const next: 0 | 1 | 2 = this.app.getClockSpeed() === 0 ? 1 : 0;
         this.app.setClockSpeed(next);
-        this.speedBtn.textContent = next === 0 ? "⏸" : `${next}×`;
+        this.speedBtn.textContent = next === 0 ? "⏱ Paused" : `⏱ ${next}×`;
       },
       openDrawer: (t) => this.openDrawer(t),
       toggleZoom: () => {
         const z = this.app.toggleZoom();
-        this.zoomBtn.textContent = z > 1.05 ? "1.5× Close" : "1× View";
+        this.zoomBtn.textContent = z > 1.05 ? "🔍 1.5× Close" : "🔍 1× View";
       },
       openWorldMap: () => this.openWorldMap(),
       openStoryJournal: () => this.openStoryJournal(),
@@ -298,7 +384,8 @@ export class StudioHud {
       togglePhotoMode: (on) => this.togglePhotoMode(Boolean(on)),
       startStudioTour: () => this.startStudioTour(),
       closeTopmost: () => {
-        if (this.tourIndex >= 0) this.stopStudioTour();
+        if (this.toolsMenuOpen) this.toggleToolsPopover(false, true);
+        else if (this.tourIndex >= 0) this.stopStudioTour();
         else if (this.crt.isOpen()) this.crt.close();
         else if (this.modals.isOpen()) this.modals.close();
         else if (this.dialogue.isOpen()) this.dialogue.close();
@@ -407,7 +494,7 @@ export class StudioHud {
   }
 
   onClockTick(minuteOfDay: number, mood: LightingMood, phase: DayPhase): void {
-    this.moodBtn.textContent = MOOD_LABEL[mood];
+    this.moodBtn.textContent = `☀ ${MOOD_LABEL[mood]}`;
     if (!this.state) return;
     const clock = { ...(this.state.clock ?? { day: 1 }), minuteOfDay };
     this.state.clock = clock;
@@ -428,10 +515,10 @@ export class StudioHud {
 
   refreshChrome(overrideHired?: string[]): void {
     const sp = this.app.getClockSpeed();
-    this.speedBtn.textContent = sp === 0 ? "⏸" : `${sp}×`;
-    this.zoomBtn.textContent = this.app.getZoom() > 1.05 ? "1.5× Close" : "1× View";
-    this.moodBtn.textContent = MOOD_LABEL[this.app.getMood()];
-    this.audioBtn.textContent = this.app.audio.isMuted() ? "🔇" : "🔊";
+    this.speedBtn.textContent = sp === 0 ? "⏱ Paused" : `⏱ ${sp}×`;
+    this.zoomBtn.textContent = this.app.getZoom() > 1.05 ? "🔍 1.5× Close" : "🔍 1× View";
+    this.moodBtn.textContent = `☀ ${MOOD_LABEL[this.app.getMood()]}`;
+    this.audioBtn.textContent = this.app.audio.isMuted() ? "🔇 Muted" : "🔊 Sound";
     if (!this.state) return;
     const clock = { ...(this.state.clock ?? { day: 1 }), minuteOfDay: this.app.getMinuteOfDay() };
     const hiredIds = overrideHired ?? (this.state.employees ?? []).map((e: any) => e.id);
@@ -455,7 +542,9 @@ export class StudioHud {
       topStatsEl: this.topStatsEl,
       chapterPillBtn: this.chapterPillBtn,
       studioBtn: this.studioBtn,
+      endDayBtn: this.endDayBtn,
       goalEl: this.goalEl,
+      goalActionBtn: this.goalActionBtn,
       drawerOpen: this.drawerOpen,
       app: this.app,
       clock,
@@ -463,6 +552,8 @@ export class StudioHud {
       tycoon: journey.tycoon ?? {},
       hiredIds,
       storyCtx: this.getStoryRuntimeContext(),
+      pendingStoryChapter: this.getPendingStoryChapter(),
+      hasPendingSpark: this.hasPendingSparkForActiveBuild(),
     });
   }
 
@@ -547,6 +638,11 @@ export class StudioHud {
         this.openDrawer("projects");
       },
       (pid) => void this.handleRelease(pid),
+      this.hasPendingSparkForActiveBuild(),
+      () => {
+        this.app.audio.playUiClick();
+        this.openMidBuildSparkCard(false);
+      },
     );
     this.refreshMorningMail(Number(clock.day ?? 1), tycoon, weather);
     syncDailyGiftToken(Number(clock.day ?? 1));
@@ -742,7 +838,7 @@ export class StudioHud {
     return this.studioName;
   }
 
-  getPostWakeExecutions(): Array<{ day: number; outcome: "awards" | "story" | "spark" | "none" }> {
+  getPostWakeExecutions(): Array<{ day: number; outcome: "awards" | "story" | "spark" | "spark_deferred" | "none" }> {
     return [...this.postWakeExecutions];
   }
 
@@ -1336,6 +1432,8 @@ export class StudioHud {
       // Reset all in-memory studio lifecycle & UI state
       this.playtestedIds.clear();
       this.sparkCardShownIds.clear();
+      this.pendingSparkProductId = null;
+      this.toggleToolsPopover(false);
       this.postWakeExecutions.length = 0;
       this.storyTransitionPending = false;
       this.prevCashCents = null;

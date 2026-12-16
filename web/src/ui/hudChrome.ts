@@ -25,13 +25,18 @@ export interface HudDomRefs {
   topStatsEl: HTMLElement;
   deltasEl: HTMLElement;
   goalEl: HTMLElement;
+  goalActionBtn: HTMLButtonElement;
   chapterPillBtn: HTMLButtonElement;
+  hudToolsBtn: HTMLButtonElement;
+  hudToolsPopoverEl: HTMLElement;
   speedBtn: HTMLButtonElement;
   zoomBtn: HTMLButtonElement;
   moodBtn: HTMLButtonElement;
   audioBtn: HTMLButtonElement;
   jukeboxBtn: HTMLButtonElement;
   guideBtn: HTMLButtonElement;
+  photoModeBtn: HTMLButtonElement;
+  studioTourBtn: HTMLButtonElement;
   mailBtn: HTMLButtonElement;
   mapBtn: HTMLButtonElement;
   studioBtn: HTMLButtonElement;
@@ -54,22 +59,33 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
           <div class="hud-pill" id="hud-stats">Loading Kamakura Studio…</div>
           <div class="hud-deltas" id="hud-deltas"></div>
           <div class="hud-goal">
-            <button class="hud-chapter-pill" id="btn-story-journal" title="Open Kamakura Studio Chronicle (J)">📖 Ch. 1</button>
-            <span class="hud-goal-dot"></span>
-            <span id="hud-goal-text">Opening seaside studio…</span>
+            <button type="button" class="hud-chapter-pill" id="btn-story-journal" title="Open Kamakura Studio Chronicle (J)">📖 Ch. 1</button>
+            <button type="button" class="hud-goal-action" id="hud-goal-btn" title="Jump to your next studio step">
+              <span class="hud-goal-dot"></span>
+              <span id="hud-goal-text">Opening seaside studio…</span>
+            </button>
           </div>
         </div>
         <div class="hud-top-right">
-          <button class="hud-btn" id="btn-speed" title="Clock speed (Pause / 1× / 2×)">1×</button>
-          <button class="hud-btn" id="btn-zoom" title="Toggle camera zoom (Z)">1× View</button>
-          <button class="hud-btn" id="btn-mood" title="Cycle seaside lighting">Morning</button>
-          <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${muted ? "🔇" : "🔊"}</button>
-          <button class="hud-btn" id="btn-jukebox" title="Ren's Coastal Jukebox (♪)">♪</button>
-          <button class="hud-btn" id="btn-guide" title="Studio Guide & Controls (?)">?</button>
-          <button class="hud-btn" id="btn-mail" title="Kamakura Morning Gazette & Daily Routine Hub (G)">📰 Gazette</button>
-          <button class="hud-btn" id="btn-map" title="Kamakura World Map (M)">🗺 Map</button>
-          <button class="hud-btn primary" id="btn-end-day">End Day</button>
-          <button class="hud-btn teal" id="btn-studio">Studio</button>
+          <button type="button" class="hud-btn" id="btn-mail" title="Kamakura Morning Gazette & Daily Routine Hub (G)">📰 Gazette</button>
+          <button type="button" class="hud-btn" id="btn-map" title="Kamakura World Map (M)">🗺 Map</button>
+          <button type="button" class="hud-btn primary" id="btn-end-day">End Day</button>
+          <button type="button" class="hud-btn teal" id="btn-studio">Studio</button>
+          <div class="hud-tools-wrap" id="hud-tools-wrap">
+            <button type="button" class="hud-btn hud-tools-toggle" id="btn-hud-tools" aria-label="View, Sound &amp; Controls" aria-expanded="false" aria-controls="hud-tools-popover" title="View, Sound &amp; Controls">⚙</button>
+            <div class="hud-tools-popover" id="hud-tools-popover" role="region" aria-label="View, Sound and Controls" hidden>
+              <div class="hud-tools-grid">
+                <button type="button" class="hud-tool-item" id="btn-speed" title="Clock speed (Pause / 1× / 2× — Space)">⏱ 1×</button>
+                <button type="button" class="hud-tool-item" id="btn-zoom" title="Toggle camera zoom (Z)">🔍 1× View</button>
+                <button type="button" class="hud-tool-item" id="btn-mood" title="Cycle seaside lighting">☀ Morning</button>
+                <button type="button" class="hud-tool-item" id="btn-audio" title="Toggle studio soundscape">${muted ? "🔇 Muted" : "🔊 Sound"}</button>
+                <button type="button" class="hud-tool-item" id="btn-jukebox" title="Ren's Coastal Jukebox">♪ Jukebox</button>
+                <button type="button" class="hud-tool-item" id="btn-guide" title="Studio Guide &amp; Controls (?)">? Guide</button>
+                <button type="button" class="hud-tool-item" id="btn-photo-mode" title="Photo Mode &amp; Postcards (P)">📷 Photo</button>
+                <button type="button" class="hud-tool-item" id="btn-studio-tour" title="Studio Highlights Tour (T)">🎬 Tour</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <div class="scene-fade" id="scene-fade"></div>
@@ -117,13 +133,18 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
     topStatsEl: root.querySelector("#hud-stats")!,
     deltasEl: root.querySelector("#hud-deltas")!,
     goalEl: root.querySelector("#hud-goal-text")!,
+    goalActionBtn: root.querySelector("#hud-goal-btn")!,
     chapterPillBtn: root.querySelector("#btn-story-journal")!,
+    hudToolsBtn: root.querySelector("#btn-hud-tools")!,
+    hudToolsPopoverEl: root.querySelector("#hud-tools-popover")!,
     speedBtn: root.querySelector("#btn-speed")!,
     zoomBtn: root.querySelector("#btn-zoom")!,
     moodBtn: root.querySelector("#btn-mood")!,
     audioBtn: root.querySelector("#btn-audio")!,
     jukeboxBtn: root.querySelector("#btn-jukebox")!,
     guideBtn: root.querySelector("#btn-guide")!,
+    photoModeBtn: root.querySelector("#btn-photo-mode")!,
+    studioTourBtn: root.querySelector("#btn-studio-tour")!,
     mailBtn: root.querySelector("#btn-mail")!,
     mapBtn: root.querySelector("#btn-map")!,
     studioBtn: root.querySelector("#btn-studio")!,
@@ -143,7 +164,9 @@ export function renderHudTopBar(opts: {
   topStatsEl: HTMLElement;
   chapterPillBtn: HTMLButtonElement;
   studioBtn: HTMLButtonElement;
+  endDayBtn?: HTMLButtonElement;
   goalEl: HTMLElement;
+  goalActionBtn?: HTMLButtonElement;
   drawerOpen: boolean;
   app: DioramaApp;
   clock: any;
@@ -151,6 +174,8 @@ export function renderHudTopBar(opts: {
   tycoon: any;
   hiredIds: string[];
   storyCtx: StoryRuntimeContext;
+  pendingStoryChapter?: number | null;
+  hasPendingSpark?: boolean;
 }): void {
   const { clock, company, tycoon, hiredIds, app } = opts;
   const mins = Number(clock.minuteOfDay ?? 480);
@@ -158,6 +183,8 @@ export function renderHudTopBar(opts: {
   const mm = String(mins % 60).padStart(2, "0");
   const fans = Number(company?.reputation ?? 0);
   const rp = Number(tycoon?.researchPoints ?? 0);
+  const history: any[] = tycoon?.history ?? [];
+  const showRp = rp > 0 || history.length > 0;
   const cal = tycoon?.calendar;
   const season = (cal?.season ?? "spring") as SeasonId;
   const sIcon = SEASON_ICON[season] ?? "🌸";
@@ -185,40 +212,66 @@ export function renderHudTopBar(opts: {
     <span class="hud-stat"><span class="lbl">Cash</span><span class="val">${fmtMoney(company.cashCents ?? 0)}</span></span>
     <span class="hud-sep"></span>
     <span class="hud-stat"><span class="lbl">Fans</span><span class="val">★ ${fans}</span></span>
-    <span class="hud-sep"></span>
-    <span class="hud-stat"><span class="lbl">RP</span><span class="val">${rp}</span></span>
+    ${showRp ? `<span class="hud-sep"></span><span class="hud-stat"><span class="lbl">RP</span><span class="val">${rp}</span></span>` : ""}
     <span class="hud-sep"></span>
     <span class="hud-stat"><span class="lbl">${tierTxt}</span></span>
   `;
 
   const dev = tycoon?.developing;
-  const history: any[] = tycoon?.history ?? [];
   const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
   const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
 
   const storyState = loadStoryState();
   const chapProg = getActiveChapterProgress(opts.storyCtx, storyState);
-  opts.chapterPillBtn.textContent = `📖 Ch. ${chapProg.chapter}`;
-  opts.chapterPillBtn.title = `${chapProg.title} — Click to open Kamakura Studio Chronicle (J)`;
+  const pendingCh = opts.pendingStoryChapter ?? null;
+  if (pendingCh !== null) {
+    opts.chapterPillBtn.textContent = `📖 Ch. ${pendingCh} •`;
+    opts.chapterPillBtn.title = `New Story Ready: Chapter ${pendingCh} — Click to watch now!`;
+    opts.chapterPillBtn.classList.add("story-pending");
+  } else {
+    opts.chapterPillBtn.textContent = `📖 Ch. ${chapProg.chapter}`;
+    opts.chapterPillBtn.title = `${chapProg.title} — Click to open Kamakura Studio Chronicle (J)`;
+    opts.chapterPillBtn.classList.remove("story-pending");
+  }
   opts.studioBtn.classList.toggle("onboard-pulse", hiredIds.length === 0 && !opts.drawerOpen);
 
-  let goal = `${chapProg.shortGoal} · Explore the veranda or open Studio!`;
-  if (hiredIds.length === 0) {
-    goal = "Open Studio → Team to recruit Mina & save the cedar pier!";
+  if (opts.endDayBtn) {
+    opts.endDayBtn.textContent = dev && !dev.ready ? "Work & End Day" : "End Day";
+  }
+
+  let goal = `${chapProg.shortGoal} · Explore Kamakura or open Studio`;
+  let goalAction = "projects";
+  if (pendingCh !== null && history.length > 0) {
+    goal = `New story scene waiting (Ch. ${pendingCh}) — celebrate or click 📖 Ch. ${pendingCh}!`;
+    goalAction = "story_pending";
+  } else if (hiredIds.length === 0) {
+    goal = "Recruit Mina in Studio → Team to kick off your seaside workshop!";
+    goalAction = "team";
   } else if (!dev && history.length === 0) {
-    goal = "Pitch & start Game #1 in Projects to win Haru & Aoi's blessing!";
+    goal = "Pitch & start Game #1 in Studio → Projects!";
+    goalAction = "projects";
   } else if (dev?.ready) {
     goal = bugsRem > 0
-      ? `"${displayProductName(dev)}" is ready (${bugsRem} bugs left)—squash bugs or Ship Release!`
-      : `"${displayProductName(dev)}" is ready—open Projects to launch & see critic reviews!`;
+      ? `"${displayProductName(dev)}" is ready (${bugsRem} bug${bugsRem === 1 ? "" : "s"} left) — squash bugs or Ship!`
+      : `"${displayProductName(dev)}" is ready to ship — click to launch!`;
+    goalAction = "projects";
+  } else if (dev && opts.hasPendingSpark) {
+    goal = `💡 Team has a creative idea for "${displayProductName(dev)}" — click 💡 or Projects!`;
+    goalAction = "spark";
   } else if (dev) {
-    goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · D${dev.design} C${dev.tech} H${dev.hype}) — tune Day Plan or End Day!`;
+    goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — explore or Work & End Day!`;
+    goalAction = "projects";
   } else if (ownedUpgrades === 0 && (tycoon?.upgrades ?? []).some((u: any) => u.affordable)) {
-    goal = "You can afford a Studio Upgrade! Open Studio → Studio to adopt Mikan the studio cat!";
+    goal = "Studio Upgrade ready! Adopt Mikan the studio cat in Studio → Studio!";
+    goalAction = "upgrades";
   } else if (app.getTier() === 1) {
     goal = `${chapProg.shortGoal} (${history.length} shipped)`;
+    goalAction = "story";
   }
   opts.goalEl.textContent = goal;
+  if (opts.goalActionBtn) {
+    opts.goalActionBtn.dataset.goalAction = goalAction;
+  }
 }
 
 export function renderHudAvatarDock(opts: {
@@ -270,7 +323,7 @@ export function renderHudAvatarDock(opts: {
     card.addEventListener("click", () => {
       opts.app.audio.playUiClick();
       opts.app.focusActor(p.id);
-      opts.zoomBtn.textContent = "1.5× Close";
+      opts.zoomBtn.textContent = "🔍 1.5× Close";
       if (p.id !== "founder") opts.onOpenDialogue(p.id);
     });
     opts.avatarDockEl.appendChild(card);
@@ -388,6 +441,8 @@ export function renderHudActiveBuildPill(
   hasLaunchTicker: boolean,
   onOpenProjects: () => void,
   onShipNow: (productId: string) => void,
+  hasPendingSpark = false,
+  onOpenSpark?: () => void,
 ): void {
   const dev = tycoon?.developing;
   if (!dev) {
@@ -433,11 +488,18 @@ export function renderHudActiveBuildPill(
         ${bugs > 0 ? `<span class="build-pill-bugs">🐞 ${bugs}</span>` : `<span class="build-pill-clean">✓ 0 Bugs</span>`}
       </div>
     </div>
-    ${ready ? `<button type="button" class="action-btn compact amber build-pill-ship" id="btn-pill-ship">▶ Ship!</button>` : ""}
+    ${
+      ready
+        ? `<button type="button" class="action-btn compact amber build-pill-ship" id="btn-pill-ship">▶ Ship!</button>`
+        : hasPendingSpark
+        ? `<button type="button" class="action-btn compact amber build-pill-spark" id="btn-pill-spark" title="Your team has a creative direction idea!">💡 Idea!</button>`
+        : ""
+    }
   `;
 
   pillEl.onclick = (e) => {
-    if ((e.target as HTMLElement | null)?.closest("#btn-pill-ship")) return;
+    const t = e.target as HTMLElement | null;
+    if (t?.closest("#btn-pill-ship") || t?.closest("#btn-pill-spark")) return;
     onOpenProjects();
   };
   const shipBtn = pillEl.querySelector<HTMLButtonElement>("#btn-pill-ship");
@@ -445,6 +507,13 @@ export function renderHudActiveBuildPill(
     shipBtn.addEventListener("click", (e) => {
       e.stopPropagation();
       onShipNow(String(dev.id || ""));
+    });
+  }
+  const sparkBtn = pillEl.querySelector<HTMLButtonElement>("#btn-pill-spark");
+  if (sparkBtn && onOpenSpark) {
+    sparkBtn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      onOpenSpark();
     });
   }
 }
