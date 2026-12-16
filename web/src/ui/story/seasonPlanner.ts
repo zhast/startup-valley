@@ -30,6 +30,7 @@ export interface SeasonPlannerView {
   strategicHint: string;
   hintTone: "great" | "amber" | "danger" | "good";
   launchDaysLeft: number | null;
+  slipHeld: boolean;
   paydayDaysLeft: number;
   paydayCents: number;
 }
@@ -49,6 +50,7 @@ export interface SeasonPlannerInput {
     ready?: boolean;
     devDays?: number;
     devDaysRequired?: number;
+    slip?: { pending?: boolean; enabled?: boolean } | boolean | null;
     topicId?: string;
     name?: string;
   } | null;
@@ -82,13 +84,19 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
 
   const dev = input.developing ?? null;
   let launchDaysLeft: number | null = null;
+  let slipHeld = false;
   if (dev) {
     if (dev.ready) {
+      // Already ready to ship right now regardless of slip state
       launchDaysLeft = 0;
     } else {
       const done = Math.max(0, Number(dev.devDays ?? 0));
       const req = Math.max(1, Number(dev.devDaysRequired ?? 3));
-      launchDaysLeft = Math.max(0, req - done);
+      slipHeld = dev.slip === true || Boolean(typeof dev.slip === "object" && dev.slip?.pending);
+      // Authoritative harness rule (tycoon.ts tickDevelopment): an armed slip holds dev_days
+      // for the next endDay while the calendar still advances +1 day.
+      const baseRemaining = Math.max(0, req - done);
+      launchDaysLeft = baseRemaining + (baseRemaining > 0 && slipHeld ? 1 : 0);
     }
   }
 
@@ -122,10 +130,22 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
     const isPayday = dayOfSeason === seasonLen;
     const isFestival = (isToday && Boolean(todayEvName)) || (nextEvDays !== null && nextEvDays === offset);
 
-    // Choose highest-signal icon + compact 1-word tag for the cell
+    // Choose crisp icon + compact tag; explicitly show dual indicators when Ready coincides with Payday/Festival/Flip!
     let badgeIcon = isToday ? "●" : "·";
     let badgeText = isToday ? "Today" : `D${dayOfSeason}`;
-    if (isLaunchDay) {
+    if (isLaunchDay && isPayday) {
+      badgeIcon = "🚀💴";
+      badgeText = offset === 0 ? "Ship+Pay" : "Rdy+Pay";
+    } else if (isLaunchDay && isFestival) {
+      badgeIcon = "🚀🎏";
+      badgeText = offset === 0 ? "Ship+Fst" : "Rdy+Fst";
+    } else if (isLaunchDay && isSeasonFlip) {
+      badgeIcon = `🚀${meta.icon}`;
+      badgeText = `Rdy+${meta.short}`;
+    } else if (isFestival && isPayday) {
+      badgeIcon = "🎏💴";
+      badgeText = "Fst+Pay";
+    } else if (isLaunchDay) {
       badgeIcon = "🚀";
       badgeText = offset === 0 ? "Ship!" : "Ready";
     } else if (isFestival) {
@@ -140,7 +160,15 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
     }
 
     const notes: string[] = [`${meta.name} ${dayOfSeason}${isToday ? " (Today)" : ""}`];
-    if (isLaunchDay) notes.push(offset === 0 ? "Active build ready to ship!" : "Projected build ready day");
+    if (isLaunchDay) {
+      notes.push(
+        offset === 0
+          ? "Active build ready to ship!"
+          : slipHeld
+          ? "Projected build ready day (+1d held slip)"
+          : "Projected build ready day",
+      );
+    }
     if (isFestival) notes.push(`Event: ${isToday && todayEvName ? todayEvName : nextEvName}`);
     if (isPayday) notes.push(paydayCents > 0 ? `Season Payday (${fmtDollars(paydayCents)})` : "Season End / Payday");
     if (isSeasonFlip) notes.push(`Season flips to ${meta.name} (fresh +20% trends!)`);
@@ -206,6 +234,7 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
     strategicHint,
     hintTone,
     launchDaysLeft,
+    slipHeld,
     paydayDaysLeft,
     paydayCents,
   };

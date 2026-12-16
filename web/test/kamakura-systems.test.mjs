@@ -1869,7 +1869,7 @@ test("resetStudio: clearStudioLocalMeta wipes ALL 9 studio keys (including emaWi
   // Populate global user accessibility & audio preferences that MUST survive Start New Studio!
   const globalPrefs = [
     ["sv_kamakura_calm_motion_v1", "1"],
-    ["sv_kamakura_mute_v1", "1"],
+    ["sv_kamakura_audio_muted_v1", "1"],
     ["sv_kamakura_music_on_v1", "0"],
     ["sv_kamakura_sfx_on_v1", "1"],
     ["sv_kamakura_jukebox_track_v1", "lofi_rain"],
@@ -1950,6 +1950,8 @@ test("seasonPlanner: marks Today, Projected Launch, Festival, Payday, and Season
   assert.equal(view.days[0].isToday, true);
   assert.equal(view.days[2].isLaunchDay, true, "2 remaining dev days should mark offset +2 as launch day");
   assert.equal(view.days[2].isPayday, true, "Day 28 of Spring should mark Payday");
+  assert.equal(view.days[2].badgeIcon, "🚀💴", "Coincident Launch + Payday must visibly show BOTH icons");
+  assert.equal(view.days[2].badgeText, "Rdy+Pay", "Coincident Launch + Payday must visibly show dual label");
   assert.equal(view.days[3].isSeasonFlip, true, "Day 1 of Summer should mark Season Flip");
   assert.equal(view.days[3].season, "summer");
   assert.equal(view.days[3].isFestival, true, "daysUntil=3 should mark offset +3 as Festival");
@@ -2151,4 +2153,72 @@ test("seasonPlanner: handles Winter->Spring year rollover cleanly on day 27..28.
   assert.equal(view.days[2].season, "spring");
   assert.equal(view.hintTone, "great");
   assert.match(view.strategicHint, /ready to ship/i);
+});
+
+test("seasonPlanner: armed slip.pending shifts projected ready day by +1d across Spring 28 -> Summer 1 rollover (fail-old/pass-new)", () => {
+  const view = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "spring",
+      seasonName: "Spring",
+      dayOfSeason: 26,
+      year: 1,
+      favoredTopics: [],
+      event: null,
+      nextEvent: { id: "drop_day", name: "Drop Day", daysUntil: 13 },
+    },
+    payroll: { cents: 12000, payday: "Spring 28" },
+    developing: {
+      ready: false,
+      devDays: 1,
+      devDaysRequired: 3,
+      slip: { enabled: false, pending: true, reason: "Already held." },
+      topicId: "gaming",
+      name: "Slip Quest",
+    },
+    cashCents: 40000,
+  });
+
+  // Base remaining = 2d, armed slip adds +1 held day => 3d total -> lands on Summer 1 (offset 3), NOT Spring 28 (offset 2)!
+  assert.equal(view.slipHeld, true);
+  assert.equal(view.launchDaysLeft, 3);
+  assert.equal(view.days[2].isPayday, true);
+  assert.equal(view.days[2].isLaunchDay, false, "Spring 28 must NOT be marked Ready while slip is armed");
+  assert.equal(view.days[2].badgeIcon, "💴");
+  assert.equal(view.days[3].season, "summer");
+  assert.equal(view.days[3].dayOfSeason, 1);
+  assert.equal(view.days[3].isSeasonFlip, true);
+  assert.equal(view.days[3].isLaunchDay, true, "Summer 1 (offset +3) must be marked Ready with +1d held slip");
+  assert.equal(view.days[3].badgeIcon, "🚀☀");
+  assert.equal(view.days[3].badgeText, "Rdy+Sum");
+  assert.match(view.days[3].tooltip, /\+1d held slip/);
+});
+
+test("seasonPlanner: already-ready build stays at offset 0 (Ship+Pay on Day 28) even if slip.pending is set", () => {
+  const view = storyEngine.buildSeasonPlanner({
+    calendar: {
+      season: "fall",
+      seasonName: "Fall",
+      dayOfSeason: 28,
+      year: 1,
+      favoredTopics: [],
+      nextEvent: { id: "cozy_gift_guide", name: "Cozy Gift Guide", daysUntil: 25 },
+    },
+    payroll: { cents: 8000, payday: "Fall 28" },
+    developing: {
+      ready: true,
+      devDays: 3,
+      devDaysRequired: 3,
+      slip: { enabled: false, pending: true, reason: "" },
+      topicId: "cooking",
+    },
+    cashCents: 30000,
+  });
+
+  assert.equal(view.slipHeld, false);
+  assert.equal(view.launchDaysLeft, 0);
+  assert.equal(view.days[0].isToday, true);
+  assert.equal(view.days[0].isLaunchDay, true);
+  assert.equal(view.days[0].isPayday, true);
+  assert.equal(view.days[0].badgeIcon, "🚀💴");
+  assert.equal(view.days[0].badgeText, "Ship+Pay");
 });

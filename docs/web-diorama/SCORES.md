@@ -9,9 +9,9 @@ Verified on live PixiJS 8 `tier1-seaside-studio` (`uSeason: 0..3`) with identica
 | Season | Foliage Shift vs Spring | Water Shift vs Spring | Static Wall Box | Result |
 |---|---:|---:|---:|---|
 | **Spring 🌸** (Sakura Crowns & Jade Surf) | `0.00` (baseline) | `0.00` (baseline) | **0 px** | **PASS** |
-| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.52** | **23.28** | **0 px** | **PASS** |
-| **Fall 🍁** (Persimmon & Crimson Maples) | **54.58** | **21.31** | **0 px** | **PASS** |
-| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **22.56** | **25.26** | **0 px** | **PASS** |
+| **Summer ☀** (Emerald Pines & Sunlit Bay) | **34.32** | **23.15** | **0 px** | **PASS** |
+| **Fall 🍁** (Persimmon & Crimson Maples) | **54.59** | **21.42** | **0 px** | **PASS** |
+| **Winter ❄** (Frost-Dusted Pines & Slate Sea) | **23.61** | **26.04** | **0 px** | **PASS** |
 
 ## 2. Animated Motion Diff Proof (`docs/web-diorama/MOTION_DIFF_PROOF.png`)
 
@@ -19,11 +19,11 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
 
 | Scene | Foliage / Cloth (`R`) | Ocean / Koi Pond (`G`) | Boats / Lanterns (`B`) | Koi Pond Pixels | Static Wall / Roof Box | Result |
 |---|---:|---:|---:|---:|---:|---|
-| `tier1-seaside-studio` | 10,855 px | 7,004 px | **1,871 px** (boat) | — | **0 px** | **PASS** |
-| `tier2-studio-loft` | 5,489 px | 7,277 px | **1,610 px** (boat+lanterns) | — | **0 px** | **PASS** |
-| `kamakura-town` | 8,883 px | 6,646 px | **1,977 px** (boat+lantern) | — | **0 px** | **PASS** |
-| `kamakura-shrine` | 12,314 px | 10,270 px | 0 px | **1,633 px** | **0 px** | **PASS** |
-| `enoshima-expo` | 5,301 px | 9,461 px | **2,389 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
+| `tier1-seaside-studio` | 12,458 px | 7,533 px | **1,870 px** (boat) | — | **0 px** | **PASS** |
+| `tier2-studio-loft` | 8,030 px | 6,912 px | **1,599 px** (boat+lanterns) | — | **0 px** | **PASS** |
+| `kamakura-town` | 8,417 px | 6,693 px | **1,976 px** (boat+lantern) | — | **0 px** | **PASS** |
+| `kamakura-shrine` | 9,799 px | 10,008 px | 0 px | **1,664 px** | **0 px** | **PASS** |
+| `enoshima-expo` | 4,267 px | 9,041 px | **3,633 px** (boat+24 lanterns) | — | **0 px** | **PASS** |
 
 ## 3. 12-Tile Showcase Verification (`docs/web-diorama/CONTACT_SHEET.png` — Round 2 Final, All 9.9–10.0/10)
 
@@ -54,4 +54,5 @@ Two frames captured `0.9s` apart per walkable scene with characters & clock paus
   - **Multi-Run Reset, Season Planner & Micro-Delights Audit (Round 1 → Round 2)**:
     - Round 1 caught three visual/lifecycle issues: (1) Enoshima Pier's `"Live Synth Encore! ♪"` bubble drifted upward across Mei's head while Jukebox was open, (2) Jukebox modal track rows could be 1px tighter for extra breathing room with the new Master Volume slider, and (3) a fading prior-run toast lingered behind the fresh Welcome Card in `40_clean_new_studio_reset.png`.
     - Round 2 fixes verified: re-anchored `"Encore! ♪"` directly above the synth keyboard (`39_pier_encore_and_dev_capsule.png`), tightened `.jukebox-track-btn` padding (`21_rens_coastal_jukebox.png`), cleared `toastTimer` + `#hud-toast` inside `resetStudio()` (`toastVisible: false` asserted and visually confirmed spotless in `40_clean_new_studio_reset.png`), and verified **real Day-29 Year-End Awards via `Gazette → Visit Shrine`** (`REAL_DAY29_YEAR_END_AWARDS_GAZETTE_SHRINE_PASS`).
-  - Final local verification suite on `main`: **0 unexpected console/page errors**, `web` **92/92 PASS** (81 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + `backupCodec` v5 + mid-session `Start New Studio` reset verification!
+    - Armed-slip & Pier Encore hardening: aligned `seasonPlanner.ts` with authoritative `harness` `developing.slip.pending` (`+1d` shift when `!ready`, `0d` when already ready) and added dual `🚀💴 Rdy+Pay` / `Ship+Pay` / `🚀☀ Rdy+Sum` badges; verified live in Chromium across `Spring 26 → 27 → 28 → Summer 1` real `endDay` transitions (`PLANNER_ARMED_SLIP_ROLLOVER_AND_DAY29_AWARDS_PASS`) and both real Pier Encore entry points (`expo-stage` live canvas hotspot click + Ren's `"🎹 Jam Pier Encore! ♪"` dialogue action).
+  - Final local verification suite on `main`: **0 unexpected console/page errors**, `web` **94/94 PASS** (83 `kamakura-systems` unit tests + 11 OPFS WASM SQLite tests), `harness` **8/8 PASS**, **90-frame** `playtest_walkthrough.gif`, `SEASONS_PROOF.png`, `MOTION_DIFF_PROOF.png`, `CONTACT_SHEET.png`, and full OPFS + `backupCodec` v5 + mid-session `Start New Studio` reset verification!

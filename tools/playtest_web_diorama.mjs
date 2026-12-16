@@ -1530,17 +1530,38 @@ try {
   console.log("ENODEN_404_FALLBACK_AND_RECOVERY_PASS:", JSON.stringify({ intercepted: enoden404InterceptCount, focusAfter404Chain }));
 
   // =========================================================================
-  // 5c. ENOSHIMA PIER LIVE SYNTH ENCORE + REN'S COASTAL JUKEBOX MASTER VOLUME + CALM MOTION & ARIA!
+  // 5c. ENOSHIMA PIER LIVE SYNTH ENCORE (REAL HOTSPOT CLICK + REN DIALOGUE!)
+  //     + REN'S COASTAL JUKEBOX MASTER VOLUME + CALM MOTION & ARIA!
   // =========================================================================
   await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("expo"));
   await page.waitForTimeout(420);
   await page.evaluate(() => {
-    window.__SV_DIORAMA__.app.setMood("golden", true);
-    window.__SV_DIORAMA__.app.triggerPierEncore(false);
+    const { app } = window.__SV_DIORAMA__;
+    app.setZoom(1.0);
+    app.setMood("golden", true);
   });
   await page.waitForTimeout(240);
-  const encoreActive = await page.evaluate(() => window.__SV_DIORAMA__.app.isPierEncoreActive());
-  if (!encoreActive) throw new Error("Expected Enoshima Pier Live Synth Encore notes to be active!");
+  // Path 1: Click the real `expo-stage` station pin hotspot on the live PixiJS canvas!
+  const stagePt = await page.evaluate(() => window.__SV_DIORAMA__.app.getStationScreenPoint("expo-stage"));
+  if (!stagePt) throw new Error("Could not resolve live viewport coordinates for expo-stage station pin!");
+  const canvasBeforeEncore = await page.evaluate(() => window.__SV_DIORAMA__.app.captureLiveCanvas().toDataURL());
+  await page.mouse.click(stagePt.x, stagePt.y);
+  await page.waitForTimeout(260);
+  const hotspotEncore = await page.evaluate((beforeUrl) => {
+    const afterUrl = window.__SV_DIORAMA__.app.captureLiveCanvas().toDataURL();
+    return {
+      encoreActive: window.__SV_DIORAMA__.app.isPierEncoreActive(),
+      toast: document.getElementById("hud-toast")?.textContent?.trim() || "",
+      canvasChanged: afterUrl !== beforeUrl,
+    };
+  }, canvasBeforeEncore);
+  if (
+    !hotspotEncore.encoreActive ||
+    !hotspotEncore.toast.includes("harbor synth encore") ||
+    !hotspotEncore.canvasChanged
+  ) {
+    throw new Error(`Real expo-stage hotspot click Pier Encore failed: ${JSON.stringify(hotspotEncore)}`);
+  }
   await page.click("#btn-jukebox");
   await page.waitForSelector("#jukebox-modal", { timeout: 5000 });
   await page.locator('.jukebox-track-btn[data-track="lofi_rain"]').click();
@@ -1587,14 +1608,39 @@ try {
   }
   await page.screenshot({ path: resolve(OUT_DIR, "21_rens_coastal_jukebox.png") });
   await page.click("#btn-jukebox-close");
-  await page.waitForTimeout(140);
-  // Trigger a fresh Synth Encore burst right before capture so pixel ♪ notes & "Encore! ♪" pop crisply over the synth!
-  await page.evaluate(() => window.__SV_DIORAMA__.app.triggerPierEncore(false));
+  await page.waitForTimeout(160);
+  // Path 2: Exercise Ren's real pier dialogue button ("🎹 Jam Pier Encore! ♪")!
+  await page.evaluate(() => window.__SV_DIORAMA__.hud.openCharacterDialogue("ren"));
+  await page.waitForSelector("#portrait-dialogue.open", { timeout: 5000 });
+  for (let b = 0; b < 6; b++) {
+    if ((await page.locator("#btn-dialogue-next").count()) === 0) break;
+    await page.click("#btn-dialogue-next");
+    await page.waitForTimeout(120);
+  }
+  const renEncoreBtn = page.locator(".dialogue-actions button", { hasText: /Jam Pier Encore/i });
+  if ((await renEncoreBtn.count()) === 0) {
+    throw new Error('Expected "🎹 Jam Pier Encore! ♪" action button in Ren pier dialogue!');
+  }
+  await renEncoreBtn.first().click();
   await page.waitForTimeout(260);
+  const dialogueEncore = await page.evaluate(() => ({
+    dialogueOpen: Boolean(document.querySelector("#portrait-dialogue.open")),
+    encoreActive: window.__SV_DIORAMA__.app.isPierEncoreActive(),
+    trackId: window.__SV_DIORAMA__.app.audio.getEffectiveTrackId(),
+    toast: document.getElementById("hud-toast")?.textContent?.trim() || "",
+  }));
+  if (
+    dialogueEncore.dialogueOpen ||
+    !dialogueEncore.encoreActive ||
+    dialogueEncore.trackId !== "expo" ||
+    !dialogueEncore.toast.includes("harbor synth encore")
+  ) {
+    throw new Error(`Ren dialogue Jam Pier Encore check failed: ${JSON.stringify(dialogueEncore)}`);
+  }
   await page.screenshot({ path: resolve(OUT_DIR, "39_pier_encore_and_dev_capsule.png") });
   await page.evaluate(() => window.__SV_DIORAMA__.hud.travelToScene("studio"));
   await page.waitForTimeout(360);
-  console.log("RENS_JUKEBOX_VOLUME_AND_PIER_ENCORE_PASS:", JSON.stringify({ encoreActive, ...jukeboxCheck }));
+  console.log("RENS_JUKEBOX_VOLUME_AND_PIER_ENCORE_PASS:", JSON.stringify({ hotspotEncore, dialogueEncore, ...jukeboxCheck }));
 
   // Verify Calm Motion Mode toggle + ARIA attributes inside ? Studio Guide!
   await page.click("#btn-guide");
@@ -2005,17 +2051,27 @@ try {
   console.log("GAZETTE_TO_SHRINE_ASYNC_CHAIN_AND_SPARK_PASS:", JSON.stringify({ ...afterShrineSpark, focusAfterGazetteShrine }));
 
   // =========================================================================
-  // 8c. REAL CHROMIUM DAY-29 YEAR-END AWARDS VIA GAZETTE -> VISIT SHRINE!
-  //     Advances cleanly through real worker.endDay(10..27), then clicks
-  //     #btn-end-day on Day 28 -> Day 29 (nextDay % 28 === 1)!
+  // 8c. REAL CHROMIUM SEASONAL PLANNER AUTHORITATIVE COMPARISON (COINCIDENT
+  //     READY+PAYDAY + ARMED SLIP + SEASON ROLLOVER Spring 26..28 -> Summer 1)
+  //     + DAY-29 YEAR-END AWARDS VIA GAZETTE -> VISIT SHRINE!
   // =========================================================================
   await page.evaluate(async () => {
     const { worker, hud } = window.__SV_DIORAMA__;
     let boot = await worker.bootstrap();
-    while (Number(boot?.clock?.day ?? 1) < 28) {
+    // Finish/clear p2 cleanly so we can start a fresh 2-day build on Spring 26!
+    if (boot?.journey?.tycoon?.developing) {
+      await worker.cancelBuild();
+      boot = await worker.bootstrap();
+    }
+    while (Number(boot?.clock?.day ?? 1) < 26) {
       await worker.endDay(Number(boot.clock.day));
       boot = await worker.bootstrap();
     }
+    // Start a fresh 2-day build (Pixel Puzzle: devDaysRequired = 2) on Spring 26
+    const twoDayType = (boot?.journey?.tycoon?.types ?? []).find((t) => Number(t.devDays) === 2)?.id || "plugin";
+    const staffIds = (boot?.employees ?? []).map((e) => e.id);
+    await worker.startProject({ topicId: "gaming", typeId: twoDayType, staffIds, size: "catalog", focus: "balanced" });
+    boot = await worker.bootstrap();
     // Ensure Year 1 annual awards hasn't been marked seen yet so Day 29 triggers it naturally!
     const raw = localStorage.getItem("sv_kamakura_story_v1");
     if (raw) {
@@ -2026,6 +2082,115 @@ try {
     await hud.syncFromBootstrap(boot, true, true);
   });
   await page.waitForTimeout(200);
+
+  const readPlannerCells = async () => {
+    if (!(await page.locator("#studio-drawer.open").count())) await page.click("#btn-studio");
+    await page.waitForSelector("#studio-drawer.open", { timeout: 4000 });
+    await page.click('.drawer-tab[data-tab="story"]');
+    await page.waitForSelector("#season-timeline-planner .planner-day", { timeout: 5000 });
+    return page.evaluate(() =>
+      [...document.querySelectorAll("#season-timeline-planner .planner-day")].map((el) => ({
+        offset: Number(el.getAttribute("data-offset")),
+        season: el.getAttribute("data-season"),
+        dayOfSeason: Number(el.getAttribute("data-day-of-season")),
+        isLaunch: el.getAttribute("data-is-launch") === "true",
+        isPayday: el.getAttribute("data-is-payday") === "true",
+        isFlip: el.getAttribute("data-is-flip") === "true",
+        icon: el.querySelector(".planner-day-ico")?.textContent?.trim() || "",
+        tag: el.querySelector(".planner-day-tag")?.textContent?.trim() || "",
+        title: el.getAttribute("title") || "",
+      })),
+    );
+  };
+
+  // (A) Spring 26 BEFORE slip: 2d build => offset +2 (Spring 28) is COINCIDENT Ready + Payday!
+  const day26BeforeSlip = await readPlannerCells();
+  if (
+    day26BeforeSlip[2]?.season !== "spring" ||
+    day26BeforeSlip[2]?.dayOfSeason !== 28 ||
+    !day26BeforeSlip[2]?.isLaunch ||
+    !day26BeforeSlip[2]?.isPayday ||
+    day26BeforeSlip[2]?.icon !== "🚀💴" ||
+    day26BeforeSlip[2]?.tag !== "Rdy+Pay"
+  ) {
+    throw new Error(`Expected coincident Ready+Payday on Spring 28 before slip, got: ${JSON.stringify(day26BeforeSlip[2])}`);
+  }
+
+  // (B) Arm real slip via Projects UI ("Hold Day (+1d Buffer)" -> tycoon.slipDay())!
+  await page.click('.drawer-tab[data-tab="projects"]');
+  await page.waitForTimeout(160);
+  const slipBtn = page.locator("button", { hasText: /Hold Day/i });
+  if ((await slipBtn.count()) === 0) throw new Error('Expected "Hold Day (+1d Buffer)" button in Projects tab!');
+  await slipBtn.first().click();
+  await page.waitForTimeout(220);
+  const slipArmedState = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    return {
+      day: boot?.clock?.day,
+      devDays: boot?.journey?.tycoon?.developing?.devDays,
+      req: boot?.journey?.tycoon?.developing?.devDaysRequired,
+      slipPending: Boolean(boot?.journey?.tycoon?.developing?.slip?.pending),
+    };
+  });
+  if (!slipArmedState.slipPending || slipArmedState.devDays !== 0 || slipArmedState.req !== 2) {
+    throw new Error(`Expected authoritative slip.pending=true on Spring 26 (0/2d), got: ${JSON.stringify(slipArmedState)}`);
+  }
+  const day26AfterSlip = await readPlannerCells();
+  if (
+    day26AfterSlip[2]?.isLaunch !== false ||
+    day26AfterSlip[2]?.isPayday !== true ||
+    day26AfterSlip[3]?.season !== "summer" ||
+    day26AfterSlip[3]?.dayOfSeason !== 1 ||
+    !day26AfterSlip[3]?.isLaunch ||
+    !day26AfterSlip[3]?.isFlip ||
+    day26AfterSlip[3]?.icon !== "🚀☀" ||
+    day26AfterSlip[3]?.tag !== "Rdy+Sum"
+  ) {
+    throw new Error(`Expected armed slip to shift launch from Spring 28 to Summer 1 (Rdy+Sum), got: ${JSON.stringify({ d2: day26AfterSlip[2], d3: day26AfterSlip[3] })}`);
+  }
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(140);
+
+  // (C) Advance real End Day 26 -> 27 (held slip day: devDays stays 0!) and 27 -> 28 (devDays becomes 1!)
+  for (const expected of [
+    { targetDay: 27, expectedDevDays: 0, expectedReady: false, expectedLaunchOffset: 2 },
+    { targetDay: 28, expectedDevDays: 1, expectedReady: false, expectedLaunchOffset: 1 },
+  ]) {
+    await page.click("#btn-end-day");
+    await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+    await page.click("#btn-ledger-wake");
+    await page.waitForTimeout(260);
+    if (await page.locator("#portrait-dialogue.open").count()) {
+      await page.locator(".dialogue-actions button").first().click();
+      await page.waitForTimeout(180);
+    }
+    const authSnap = await page.evaluate(async () => {
+      const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+      return {
+        day: boot?.clock?.day,
+        devDays: boot?.journey?.tycoon?.developing?.devDays,
+        ready: Boolean(boot?.journey?.tycoon?.developing?.ready),
+        slipPending: Boolean(boot?.journey?.tycoon?.developing?.slip?.pending),
+      };
+    });
+    const cells = await readPlannerCells();
+    const launchCell = cells.find((c) => c.isLaunch);
+    if (
+      authSnap.day !== expected.targetDay ||
+      authSnap.devDays !== expected.expectedDevDays ||
+      authSnap.ready !== expected.expectedReady ||
+      authSnap.slipPending !== false ||
+      launchCell?.offset !== expected.expectedLaunchOffset ||
+      launchCell?.season !== "summer" ||
+      launchCell?.dayOfSeason !== 1
+    ) {
+      throw new Error(`Planner vs authoritative mismatch on Day ${expected.targetDay}: auth=${JSON.stringify(authSnap)}, launchCell=${JSON.stringify(launchCell)}`);
+    }
+    await page.click("#btn-drawer-close");
+    await page.waitForTimeout(120);
+  }
+
+  // (D) Real End Day 28 -> Day 29 (Summer 1 rollover!) via Gazette -> Visit Shrine -> Year-End Awards!
   const execsBeforeDay29 = await page.evaluate(() => window.__SV_DIORAMA__.hud.getPostWakeExecutions().length);
   await page.click("#btn-end-day");
   await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
@@ -2057,7 +2222,33 @@ try {
   }
   await page.click("#btn-awards-done");
   await page.waitForTimeout(200);
-  console.log("REAL_DAY29_YEAR_END_AWARDS_GAZETTE_SHRINE_PASS:", JSON.stringify(day29AwardsCheck));
+
+  // Verify authoritative Summer 1 matches Day-26 armed-slip projection to the EXACT day (ready === true, offset 0 = Ship!)
+  const summer1Auth = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    return {
+      day: boot?.clock?.day,
+      season: boot?.journey?.tycoon?.calendar?.season,
+      dayOfSeason: boot?.journey?.tycoon?.calendar?.dayOfSeason,
+      devDays: boot?.journey?.tycoon?.developing?.devDays,
+      ready: Boolean(boot?.journey?.tycoon?.developing?.ready),
+    };
+  });
+  const summer1Cells = await readPlannerCells();
+  if (
+    summer1Auth.day !== 29 ||
+    summer1Auth.season !== "summer" ||
+    summer1Auth.dayOfSeason !== 1 ||
+    summer1Auth.devDays !== 2 ||
+    !summer1Auth.ready ||
+    !summer1Cells[0]?.isLaunch ||
+    summer1Cells[0]?.tag !== "Ship!"
+  ) {
+    throw new Error(`Summer 1 rollover ready-day verification failed: auth=${JSON.stringify(summer1Auth)}, cell0=${JSON.stringify(summer1Cells[0])}`);
+  }
+  await page.click("#btn-drawer-close");
+  await page.waitForTimeout(140);
+  console.log("PLANNER_ARMED_SLIP_ROLLOVER_AND_DAY29_AWARDS_PASS:", JSON.stringify({ day26Coincident: day26BeforeSlip[2].tag, day26SlippedTo: `${day26AfterSlip[3].season} ${day26AfterSlip[3].dayOfSeason} (${day26AfterSlip[3].tag})`, summer1Auth, summer1Tag: summer1Cells[0].tag, day29AwardsCheck }));
 
   // =========================================================================
   // 8d. FULL MID-SESSION `Start New Studio` RESET REGRESSION (REAL CHROMIUM)!

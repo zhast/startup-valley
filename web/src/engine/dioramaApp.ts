@@ -821,6 +821,21 @@ export class DioramaApp {
     return this.ambient.hasActiveBellRipple();
   }
 
+  /** Returns the current live viewport coordinates of a station pin hotspot (read-only helper for QA/a11y). */
+  getStationScreenPoint(stationId: string): { x: number; y: number } | null {
+    if (!this.loaded) return null;
+    const st = this.loaded.manifest.stations.find((s) => s.id === stationId);
+    if (!st) return null;
+    const globalPt = this.loaded.stationPins.toGlobal({ x: st.x, y: st.y - 6 });
+    const rect = this.app.canvas.getBoundingClientRect();
+    const scaleX = rect.width / this.app.screen.width;
+    const scaleY = rect.height / this.app.screen.height;
+    return {
+      x: rect.left + globalPt.x * scaleX,
+      y: rect.top + globalPt.y * scaleY,
+    };
+  }
+
   burstExpoDemo(gameTitle: string): void {
     this.audio.playCoin();
     this.bubbles.spawn(430, 152, "hype", `Demo: ${gameTitle.slice(0, 14)}`, true);

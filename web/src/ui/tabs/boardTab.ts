@@ -126,7 +126,7 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
           .filter(Boolean)
           .join(" ");
         return `
-          <div class="${cls}" title="${d.tooltip.replace(/"/g, "&quot;")}">
+          <div class="${cls}" data-offset="${d.offset}" data-season="${d.season}" data-day-of-season="${d.dayOfSeason}" data-is-launch="${d.isLaunchDay}" data-is-payday="${d.isPayday}" data-is-flip="${d.isSeasonFlip}" title="${d.tooltip.replace(/"/g, "&quot;")}">
             <span class="planner-day-lbl">${d.label}</span>
             <span class="planner-day-ico">${d.badgeIcon}</span>
             <span class="planner-day-tag">${d.badgeText}</span>
