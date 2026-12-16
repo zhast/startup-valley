@@ -2309,3 +2309,28 @@ test("postMortem: extractFavoredTopicIds wires authoritative calendar.favoredTop
   assert.equal(marketPill?.value, "🔥 +20% Trend");
   assert.equal(marketPill?.tone, "great");
 });
+
+test("japaneseTheme: legacy & malformed calendars (empty favoredTopics + populated trendTopicIds, non-arrays, bad entries) normalize safely", () => {
+  // Empty favoredTopics alongside populated trendTopicIds MUST fall back to trendTopicIds!
+  const emptyPrimary = { favoredTopics: [], trendTopicIds: ["fitness", "dating"] };
+  assert.deepEqual(japaneseTheme.extractFavoredTopicIds(emptyPrimary), ["fitness", "dating"]);
+  assert.deepEqual(japaneseTheme.extractFavoredTopicNames(emptyPrimary), ["Coastal Surfing", "Shrine Romance"]);
+
+  // Malformed entries in favoredTopics alongside valid trendTopicIds MUST ignore garbage and fall back!
+  const malformedPrimary = {
+    favoredTopics: [null, undefined, 42, {}, [], { id: 123, name: {} }, "[object Object]", "   "],
+    trendTopicIds: ["gaming", { id: "cooking", name: "Cooking" }],
+  };
+  assert.deepEqual(japaneseTheme.extractFavoredTopicIds(malformedPrimary), ["gaming", "cooking"]);
+  assert.deepEqual(japaneseTheme.extractFavoredTopicNames(malformedPrimary), ["Pixel Dungeon", "Ramen & Café"]);
+
+  // Non-array favoredTopics alongside valid trendTopicIds MUST NOT throw!
+  const nonArrayPrimary = { favoredTopics: "corrupted", trendTopicIds: ["trading"] };
+  assert.deepEqual(japaneseTheme.extractFavoredTopicIds(nonArrayPrimary), ["trading"]);
+  assert.deepEqual(japaneseTheme.extractFavoredTopicNames(nonArrayPrimary), ["Shinkansen Rail"]);
+
+  // drawDailyOmikuji with completely malformed entries falls back cleanly to generic Board whisper (never [object Object])
+  const badOmikuji = japaneseTheme.drawDailyOmikuji(3, [null, {}, 99, "[object Object]"]);
+  assert.equal(badOmikuji.hint.includes("[object Object]"), false);
+  assert.match(badOmikuji.hint, /Watch the Board for seasonal festivals/);
+});

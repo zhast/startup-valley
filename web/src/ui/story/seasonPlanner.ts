@@ -41,7 +41,8 @@ export interface SeasonPlannerInput {
     seasonName?: string;
     dayOfSeason?: number;
     year?: number;
-    favoredTopics?: Array<{ id?: string; name?: string } | string>;
+    favoredTopics?: unknown;
+    trendTopicIds?: unknown;
     event?: { id?: string; name?: string } | null;
     nextEvent?: { id?: string; name?: string; daysUntil?: number } | null;
   } | null;
@@ -191,9 +192,22 @@ export function buildSeasonPlanner(input: SeasonPlannerInput): SeasonPlannerView
   }
 
   // Compute strategic timing hint purely from authoritative state
-  const favoredIds = new Set(
-    (cal.favoredTopics ?? []).map((t) => (typeof t === "string" ? t : String(t?.id ?? ""))).filter(Boolean),
-  );
+  const parseTrendIds = (raw: unknown): string[] => {
+    if (!Array.isArray(raw)) return [];
+    const out: string[] = [];
+    for (const item of raw) {
+      const id =
+        typeof item === "string"
+          ? item.trim()
+          : item && typeof item === "object" && !Array.isArray(item) && typeof (item as { id?: unknown }).id === "string"
+          ? String((item as { id?: unknown }).id).trim()
+          : "";
+      if (id && id !== "[object Object]" && !out.includes(id)) out.push(id);
+    }
+    return out;
+  };
+  const primaryFavIds = parseTrendIds(cal.favoredTopics);
+  const favoredIds = new Set(primaryFavIds.length > 0 ? primaryFavIds : parseTrendIds(cal.trendTopicIds));
   const devMatchesTrend = Boolean(dev?.topicId && favoredIds.has(dev.topicId));
   const devClashesRival = Boolean(dev?.topicId && input.rival?.topicId && dev.topicId === input.rival.topicId);
 

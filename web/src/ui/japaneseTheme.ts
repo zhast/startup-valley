@@ -190,40 +190,52 @@ export function buildKamakuraFanPosts(product: any): string[] {
   ];
 }
 
-export type FavoredTopicEntry = string | { id?: string; name?: string } | null | undefined;
+export type FavoredTopicEntry = string | { id?: unknown; name?: unknown } | null | undefined;
 
 export interface CalendarTrendSource {
-  favoredTopics?: FavoredTopicEntry[] | null;
-  trendTopicIds?: FavoredTopicEntry[] | null;
+  favoredTopics?: unknown;
+  trendTopicIds?: unknown;
 }
 
-export function topicName(idOrEntry: FavoredTopicEntry, fallback?: string): string {
+function cleanTopicText(v: unknown): string {
+  if (typeof v !== "string") return "";
+  const trimmed = v.trim();
+  if (!trimmed || trimmed === "[object Object]") return "";
+  return trimmed;
+}
+
+export function topicName(idOrEntry: FavoredTopicEntry | unknown, fallback?: string): string {
+  const safeFallback = cleanTopicText(fallback);
   if (typeof idOrEntry === "string") {
-    return TOPIC_THEME[idOrEntry]?.name ?? fallback ?? idOrEntry;
+    const id = cleanTopicText(idOrEntry);
+    if (!id) return safeFallback;
+    return TOPIC_THEME[id]?.name ?? (safeFallback || id);
   }
-  if (idOrEntry && typeof idOrEntry === "object") {
-    const id = typeof idOrEntry.id === "string" ? idOrEntry.id.trim() : "";
-    const rawName = typeof idOrEntry.name === "string" ? idOrEntry.name.trim() : "";
-    return (id ? TOPIC_THEME[id]?.name : undefined) ?? (rawName || fallback || id);
+  if (idOrEntry && typeof idOrEntry === "object" && !Array.isArray(idOrEntry)) {
+    const rec = idOrEntry as { id?: unknown; name?: unknown };
+    const id = cleanTopicText(rec.id);
+    const rawName = cleanTopicText(rec.name);
+    return (id ? TOPIC_THEME[id]?.name : undefined) ?? (rawName || safeFallback || id);
   }
-  return fallback ?? "";
+  return safeFallback;
 }
 
-/** Extract normalized trending topic IDs from authoritative `TycoonCalendar.favoredTopics` (or legacy string arrays). */
-export function extractFavoredTopicIds(calendar?: CalendarTrendSource | null): string[] {
-  const raw = calendar?.favoredTopics ?? calendar?.trendTopicIds ?? [];
+function extractIdsFromList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
   for (const entry of raw) {
-    const id = typeof entry === "string" ? entry.trim() : typeof entry?.id === "string" ? entry.id.trim() : "";
+    let id = "";
+    if (typeof entry === "string") {
+      id = cleanTopicText(entry);
+    } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      id = cleanTopicText((entry as { id?: unknown }).id);
+    }
     if (id && !out.includes(id)) out.push(id);
   }
   return out;
 }
 
-/** Extract localized Kamakura theme display names from authoritative `TycoonCalendar.favoredTopics` (never `[object Object]`). */
-export function extractFavoredTopicNames(calendar?: CalendarTrendSource | null): string[] {
-  const raw = calendar?.favoredTopics ?? calendar?.trendTopicIds ?? [];
+function extractNamesFromList(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
   const out: string[] = [];
   for (const entry of raw) {
@@ -231,6 +243,29 @@ export function extractFavoredTopicNames(calendar?: CalendarTrendSource | null):
     if (name && name !== "[object Object]" && !out.includes(name)) out.push(name);
   }
   return out;
+}
+
+/**
+ * Extract normalized trending topic IDs from authoritative `TycoonCalendar.favoredTopics`,
+ * falling back cleanly to `trendTopicIds` when `favoredTopics` is absent, empty, or malformed.
+ */
+export function extractFavoredTopicIds(calendar?: CalendarTrendSource | null): string[] {
+  if (!calendar || typeof calendar !== "object") return [];
+  const primary = extractIdsFromList(calendar.favoredTopics);
+  if (primary.length > 0) return primary;
+  return extractIdsFromList(calendar.trendTopicIds);
+}
+
+/**
+ * Extract localized Kamakura theme display names from authoritative `TycoonCalendar.favoredTopics`,
+ * falling back cleanly to `trendTopicIds` when `favoredTopics` is absent, empty, or malformed
+ * (never returning `[object Object]`).
+ */
+export function extractFavoredTopicNames(calendar?: CalendarTrendSource | null): string[] {
+  if (!calendar || typeof calendar !== "object") return [];
+  const primary = extractNamesFromList(calendar.favoredTopics);
+  if (primary.length > 0) return primary;
+  return extractNamesFromList(calendar.trendTopicIds);
 }
 
 export function typeName(id: string, fallback?: string): string {
