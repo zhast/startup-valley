@@ -21,6 +21,7 @@ import {
   typeName,
 } from "../japaneseTheme";
 import {
+  buildActiveBuildDirection,
   buildPitchTradeoffBrief,
   computeBuildCardGuidance,
   computePitchDisclosureDefaults,
@@ -78,6 +79,14 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       typeId: String(active.typeId || "course"),
       title: prodTitle,
     });
+    const activeTypeObj = (tycoon.types ?? []).find((t: any) => t.id === active.typeId) ?? null;
+    const activeDir = buildActiveBuildDirection({
+      dev: active,
+      typeWeights: activeTypeObj,
+      favoredTopicIds: extractFavoredTopicIds(tycoon.calendar),
+      rivalTopicId: tycoon.rival?.topicId ?? null,
+      shippedHistory: tycoon.history ?? [],
+    });
 
     const card = document.createElement("div");
     card.className = "card active-build-card";
@@ -95,6 +104,9 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           </div>
           <div class="card-sub">${topicName(active.topicId, active.topicName)} · ${typeName(active.typeId, active.typeName)}${active.sequel?.isSequel ? " · Sequel" : ""}${active.publisher?.signed ? " · Published" : ""}</div>
         </div>
+      </div>
+      <div class="build-direction-strip" id="active-build-direction">
+        ${activeDir.tags.map((t) => `<span class="build-dir-tag tone-${t.tone}" data-dir-tag="${t.id}">${t.label}</span>`).join("")}
       </div>
       <div class="stat-chips">
         <span class="stat-chip">Design ${active.design ?? 0}</span>
@@ -145,7 +157,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
 
     const planLabel = document.createElement("div");
     planLabel.className = "section-label";
-    planLabel.textContent = "Today's Focus";
+    planLabel.id = "active-build-focus-label";
+    planLabel.textContent = `Today's Focus · ${activeDir.focusHintLabel}`;
     card.appendChild(planLabel);
 
     const pillGroup = document.createElement("div");
@@ -932,6 +945,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         }
         pitch.customTitle = "";
         await ctx.syncFromBootstrap(boot);
+        body.scrollTop = 0;
         ctx.app.spawnWorkBubblesNow();
         ctx.toast(`Development started on "${chosenTitle}"!`);
       } catch (e: any) {

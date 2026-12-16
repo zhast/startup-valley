@@ -432,13 +432,24 @@ try {
 
   await page.click("#btn-start-dev");
   await page.waitForTimeout(240);
-  // Verify Contextual Active Build Card starts calm with Producer Tactics collapsed!
+  // Verify Contextual Active Build Card starts calm with Producer Tactics collapsed, scrolled to top, and carrying chosen direction cues!
   const buildCardCheck = await page.evaluate(() => ({
     tacticsOpenDefault: Boolean(document.getElementById("build-tactics-details")?.hasAttribute("open")),
     hasPrimaryWorkBtn: Boolean(document.getElementById("btn-work-end-day")),
     endDayTopLabel: document.getElementById("btn-end-day")?.textContent?.trim() || "",
+    drawerScrollTop: document.getElementById("drawer-body")?.scrollTop ?? -1,
+    dirTags: [...document.querySelectorAll("#active-build-direction .build-dir-tag")].map((el) => el.textContent?.trim() || ""),
+    focusLabel: document.getElementById("active-build-focus-label")?.textContent?.trim() || "",
   }));
-  if (buildCardCheck.tacticsOpenDefault || !buildCardCheck.hasPrimaryWorkBtn || buildCardCheck.endDayTopLabel !== "Work & End Day") {
+  if (
+    buildCardCheck.tacticsOpenDefault ||
+    !buildCardCheck.hasPrimaryWorkBtn ||
+    buildCardCheck.endDayTopLabel !== "Work & End Day" ||
+    buildCardCheck.drawerScrollTop !== 0 ||
+    !buildCardCheck.dirTags.some((t) => t.includes("Design-led") && t.includes("$49")) ||
+    !buildCardCheck.dirTags.some((t) => t.includes("Start +1 Design")) ||
+    !buildCardCheck.focusLabel.includes("Genre favors Design")
+  ) {
     throw new Error(`Contextual Active Build Card check failed: ${JSON.stringify(buildCardCheck)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "43_contextual_build_card.png") });

@@ -92,6 +92,7 @@ export class DioramaApp {
   private activeBugsCount = 0;
   private activeDayPlan = "even";
   private activeTopicId: string | null = null;
+  private activeBuildLeadStat: "design" | "tech" | "hype" | null = null;
   private bubbleTimer = 0;
   private bubbleCycle = 0;
   private hiredIds = new Set<string>();
@@ -367,7 +368,7 @@ export class DioramaApp {
     if (scene === "studio") {
       await this.syncHiredEmployees([...this.hiredIds]);
       this.setOwnedUpgradeIds([...this.ownedUpgradeIds]);
-      this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan, this.activeTopicId);
+      this.setProjectActive(this.activeProjectWorking, this.activeBugsCount, this.activeDayPlan, this.activeTopicId, this.activeBuildLeadStat);
       this.niboshiOwned = loadStoryState().niboshiTreatsOwned;
       this.ambient.setNiboshiTreatsOwned(this.niboshiOwned);
     }
@@ -504,12 +505,19 @@ export class DioramaApp {
     this.setOwnedUpgradeIds(order.slice(0, Math.max(0, count)));
   }
 
-  setProjectActive(active: boolean, bugsCount = 0, dayPlan = "even", topicId?: string | null): void {
+  setProjectActive(
+    active: boolean,
+    bugsCount = 0,
+    dayPlan = "even",
+    topicId?: string | null,
+    buildLeadStat?: "design" | "tech" | "hype" | null,
+  ): void {
     const justStarted = active && !this.activeProjectWorking;
     this.activeProjectWorking = active;
     this.activeBugsCount = bugsCount;
     this.activeDayPlan = dayPlan || "even";
     this.activeTopicId = active ? (topicId ?? this.activeTopicId ?? "gaming") : null;
+    this.activeBuildLeadStat = active ? (buildLeadStat ?? null) : null;
     this.ambient.setProjectActive(active, this.activeTopicId);
     this.applyEmployeeCues();
     this.syncDeskBugs();
@@ -959,12 +967,12 @@ export class DioramaApp {
   spawnWorkBubblesNow(): void {
     let idx = 0;
     for (const [eid, emp] of this.employees) {
-      const kind = computeWorkBubbleKind(eid, this.activeBugsCount, this.activeDayPlan, this.bubbleCycle + idx);
+      const kind = computeWorkBubbleKind(eid, this.activeBugsCount, this.activeDayPlan, this.bubbleCycle + idx, this.activeBuildLeadStat);
       this.bubbles.spawn(emp.x + ((idx % 2) * 8 - 4), emp.y - 38, kind);
       idx++;
     }
     if (this.founder) {
-      const kind = computeWorkBubbleKind("founder", 0, this.activeDayPlan, this.bubbleCycle);
+      const kind = computeWorkBubbleKind("founder", 0, this.activeDayPlan, this.bubbleCycle, this.activeBuildLeadStat);
       this.bubbles.spawn(this.founder.x, this.founder.y - 40, kind);
     }
     this.bubbleCycle += 1;
@@ -1097,7 +1105,7 @@ export class DioramaApp {
         if (actors.length > 0) {
           const pick = actors[this.bubbleCycle % actors.length];
           this.bubbleCycle += 1;
-          const kind = computeWorkBubbleKind(pick.id, this.activeBugsCount, this.activeDayPlan, this.bubbleCycle);
+          const kind = computeWorkBubbleKind(pick.id, this.activeBugsCount, this.activeDayPlan, this.bubbleCycle, this.activeBuildLeadStat);
           this.bubbles.spawn(pick.x + (Math.random() * 10 - 5), pick.y - 38, kind);
         }
       }

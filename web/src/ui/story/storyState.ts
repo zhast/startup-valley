@@ -1840,3 +1840,106 @@ export function buildPitchTradeoffBrief(input: PitchTradeoffBriefInput): PitchTr
     lastLaunchLine,
   };
 }
+
+export interface ActiveBuildDirectionTag {
+  id: string;
+  label: string;
+  tone: "neutral" | "great" | "amber" | "warn";
+}
+
+export interface ActiveBuildDirectionSummary {
+  leadStat: "design" | "tech" | "hype" | null;
+  leadLabel: string;
+  focusHintLabel: string;
+  unitPriceDollars: number;
+  tags: ActiveBuildDirectionTag[];
+}
+
+export function buildActiveBuildDirection(input: {
+  dev: any;
+  typeWeights?: { design?: number; tech?: number; hype?: number; priceCents?: number } | null;
+  favoredTopicIds?: string[] | null;
+  rivalTopicId?: string | null;
+  shippedHistory?: any[] | null;
+}): ActiveBuildDirectionSummary {
+  const dev = input.dev ?? {};
+  const wD = Number(input.typeWeights?.design ?? 2);
+  const wC = Number(input.typeWeights?.tech ?? 2);
+  const wH = Number(input.typeWeights?.hype ?? 2);
+  const maxW = Math.max(wD, wC, wH);
+
+  let leadStat: "design" | "tech" | "hype" | null = null;
+  let leadLabel = "Balanced";
+  let focusHintLabel = "Balanced Craft";
+  if (wD === maxW && wD > wC && wD > wH) {
+    leadStat = "design";
+    leadLabel = "Design-led";
+    focusHintLabel = "Genre favors Design";
+  } else if (wC === maxW && wC > wD && wC > wH) {
+    leadStat = "tech";
+    leadLabel = "Code-led";
+    focusHintLabel = "Genre favors Code";
+  } else if (wH === maxW && wH > wD && wH > wC) {
+    leadStat = "hype";
+    leadLabel = "Hype-led";
+    focusHintLabel = "Genre favors Hype";
+  } else if (wD === maxW && wH === maxW) {
+    leadStat = "design";
+    leadLabel = "Des+Hype";
+    focusHintLabel = "Genre favors Design & Hype";
+  }
+
+  const pricePct = Number(dev.pricePercent ?? 100);
+  const rawPriceCents = Number(dev.priceCents ?? input.typeWeights?.priceCents ?? 1900);
+  const unitPriceDollars = Math.max(1, Math.round(rawPriceCents / 100));
+  const priceSuffix = pricePct === 80 ? " (−20%)" : pricePct === 120 ? " (+20%)" : "";
+
+  const tags: ActiveBuildDirectionTag[] = [
+    {
+      id: "genre-price",
+      label: `${leadLabel} · $${unitPriceDollars}${priceSuffix}`,
+      tone: "neutral",
+    },
+  ];
+
+  const topicId = String(dev.topicId ?? "");
+  const favored = input.favoredTopicIds ?? [];
+  if (topicId && favored.includes(topicId)) {
+    tags.push({ id: "trend", label: "🔥 +20% Trend", tone: "great" });
+  } else if (topicId && input.rivalTopicId && input.rivalTopicId === topicId) {
+    tags.push({ id: "rival", label: "⚠ −10% Rival", tone: "warn" });
+  }
+
+  const sizeId = typeof dev.size === "string" ? dev.size : String(dev.size?.id ?? "");
+  if (sizeId === "short") {
+    tags.push({ id: "size", label: "Short (−10% copies)", tone: "amber" });
+  } else if (sizeId === "long") {
+    tags.push({ id: "size", label: "Long (+10% copies)", tone: "amber" });
+  }
+
+  const audId = typeof dev.audience === "string" ? dev.audience : String(dev.audience?.id ?? "");
+  if (audId === "regulars") {
+    const hasPrior = (input.shippedHistory ?? []).some((p: any) => String(p?.topicId ?? "") === topicId);
+    tags.push({
+      id: "audience",
+      label: hasPrior ? "Regulars (+2★ ✓)" : "Regulars (+0★)",
+      tone: hasPrior ? "great" : "warn",
+    });
+  } else if (audId === "newcomers") {
+    tags.push({ id: "audience", label: "Newcomers (+2★, −10%)", tone: "amber" });
+  }
+
+  const focusStat = typeof dev.focus === "object" && dev.focus ? String(dev.focus.stat ?? "") : "";
+  if (focusStat === "design" || focusStat === "tech" || focusStat === "hype") {
+    const fLbl = focusStat === "tech" ? "Code" : focusStat === "design" ? "Design" : "Hype";
+    tags.push({ id: "focus", label: `Start +1 ${fLbl}`, tone: "great" });
+  }
+
+  return {
+    leadStat,
+    leadLabel,
+    focusHintLabel,
+    unitPriceDollars,
+    tags,
+  };
+}

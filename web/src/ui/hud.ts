@@ -49,6 +49,7 @@ import {
 } from "./japaneseTheme";
 import { StudioModals } from "./modals";
 import {
+  buildActiveBuildDirection,
   buildMorningGazetteData,
   buildYearAlmanacData,
   CAREER_MILESTONES,
@@ -516,7 +517,7 @@ export class StudioHud {
     this.activeTab = tab;
     this.dialogue.close();
     this.toggleDrawer(true);
-    this.renderDrawer();
+    this.drawerBodyEl.scrollTop = 0;
   }
 
   toggleDrawer(open: boolean): void {
@@ -528,7 +529,10 @@ export class StudioHud {
     this.root.querySelectorAll<HTMLButtonElement>(".drawer-tab").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === this.activeTab);
     });
-    if (open) this.renderDrawer();
+    if (open) {
+      this.renderDrawer();
+      this.drawerBodyEl.scrollTop = 0;
+    }
   }
 
   onClockTick(minuteOfDay: number, mood: LightingMood, phase: DayPhase): void {
@@ -688,7 +692,17 @@ export class StudioHud {
 
     const dev = tycoon?.developing ?? null;
     const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
-    this.app.setProjectActive(Boolean(dev), bugsRem, dev?.dayPlan?.stat ?? "even", dev?.topicId ?? null);
+    let devLeadStat: "design" | "tech" | "hype" | null = null;
+    if (dev) {
+      const focusStat = typeof dev.focus === "object" && dev.focus ? String(dev.focus.stat ?? "") : "";
+      if (focusStat === "design" || focusStat === "tech" || focusStat === "hype") {
+        devLeadStat = focusStat;
+      } else {
+        const typeObj = (tycoon?.types ?? []).find((t: any) => t.id === dev.typeId) ?? null;
+        devLeadStat = buildActiveBuildDirection({ dev, typeWeights: typeObj }).leadStat;
+      }
+    }
+    this.app.setProjectActive(Boolean(dev), bugsRem, dev?.dayPlan?.stat ?? "even", dev?.topicId ?? null, devLeadStat);
 
     // Reconcile persisted pending Mid-Build Spark against authoritative dev state:
     // clear stale spark & desk 💡 when build becomes ready / ships / cancels, or re-spawn 💡 after page reload!

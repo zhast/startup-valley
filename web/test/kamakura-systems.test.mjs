@@ -3413,3 +3413,77 @@ test("pitchTradeoff: explains active Strategy levers accurately including Regula
   assert.match(activeBrief.tradeoffLine, /−20% price \(\$39, \+20% copies\)/);
   assert.match(activeBrief.lastLaunchLine, /returning to Coastal Surfing unlocks Regulars/);
 });
+
+test("activeBuildDirection: surfaces distinct committed tradeoffs for Short Code-led vs Long Design-led builds and aligns work bubbles", () => {
+  const shortCode = storyEngine.buildActiveBuildDirection({
+    dev: {
+      topicId: "fitness",
+      typeId: "template_pack",
+      pricePercent: 100,
+      priceCents: 1900,
+      size: null,
+      audience: null,
+      focus: null,
+    },
+    typeWeights: { design: 2, tech: 3, hype: 1, priceCents: 1900 },
+    favoredTopicIds: ["fitness", "dating"],
+    rivalTopicId: "cooking",
+    shippedHistory: [{ topicId: "gaming", typeId: "course" }],
+  });
+  assert.equal(shortCode.leadStat, "tech");
+  assert.equal(shortCode.focusHintLabel, "Genre favors Code");
+  assert.deepEqual(
+    shortCode.tags.map((t) => t.label),
+    ["Code-led · $19", "🔥 +20% Trend"],
+  );
+
+  const longDesign = storyEngine.buildActiveBuildDirection({
+    dev: {
+      topicId: "gaming",
+      typeId: "course",
+      pricePercent: 120,
+      priceCents: 5880,
+      size: { id: "long", label: "Long" },
+      audience: { id: "regulars", label: "Regulars" },
+      focus: { id: "design", label: "Design", stat: "design", bonus: 1 },
+    },
+    typeWeights: { design: 3, tech: 1, hype: 2, priceCents: 4900 },
+    favoredTopicIds: ["fitness", "dating"],
+    rivalTopicId: "cooking",
+    shippedHistory: [{ topicId: "gaming", typeId: "course" }],
+  });
+  assert.equal(longDesign.leadStat, "design");
+  assert.equal(longDesign.focusHintLabel, "Genre favors Design");
+  assert.deepEqual(
+    longDesign.tags.map((t) => t.label),
+    ["Design-led · $59 (+20%)", "Long (+10% copies)", "Regulars (+2★ ✓)", "Start +1 Design"],
+  );
+
+  // Untried Regulars + Rival clash warns accurately
+  const rivalUntried = storyEngine.buildActiveBuildDirection({
+    dev: {
+      topicId: "cooking",
+      typeId: "newsletter",
+      pricePercent: 80,
+      priceCents: 720,
+      size: { id: "short", label: "Short" },
+      audience: { id: "regulars", label: "Regulars" },
+      focus: null,
+    },
+    typeWeights: { design: 1, tech: 1, hype: 3, priceCents: 900 },
+    favoredTopicIds: ["fitness"],
+    rivalTopicId: "cooking",
+    shippedHistory: [{ topicId: "gaming", typeId: "course" }],
+  });
+  assert.equal(rivalUntried.leadStat, "hype");
+  assert.deepEqual(
+    rivalUntried.tags.map((t) => t.label),
+    ["Hype-led · $7 (−20%)", "⚠ −10% Rival", "Short (−10% copies)", "Regulars (+0★)"],
+  );
+
+  // Work bubble alignment under default "even" plan vs explicit override
+  assert.equal(sceneDirector.computeWorkBubbleKind("founder", 0, "even", 0, "tech"), "code");
+  assert.equal(sceneDirector.computeWorkBubbleKind("founder", 0, "even", 0, "design"), "design");
+  assert.equal(sceneDirector.computeWorkBubbleKind("founder", 0, "hype", 0, "tech"), "hype");
+  assert.equal(sceneDirector.computeWorkBubbleKind("founder", 2, "even", 0, "tech"), "bug");
+});

@@ -261,6 +261,7 @@ export function computeWorkBubbleKind(
   bugsCount: number,
   dayPlan: string,
   cycle: number,
+  buildLeadStat?: "design" | "tech" | "hype" | null,
 ): BubbleKind {
   if (bugsCount > 0 && cycle % 4 === 0) return "bug";
   if (dayPlan === "design") return "design";
@@ -269,6 +270,9 @@ export function computeWorkBubbleKind(
   if (actorId === "mira") return cycle % 2 === 0 ? "design" : "hype";
   if (actorId === "theo") return "code";
   if (actorId === "creative") return cycle % 2 === 0 ? "art" : "design";
+  if (buildLeadStat && cycle % 2 === 0) {
+    return buildLeadStat === "tech" ? "code" : buildLeadStat;
+  }
   const fKinds: BubbleKind[] = ["design", "code", "hype"];
   return fKinds[cycle % fKinds.length];
 }

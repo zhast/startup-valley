@@ -1088,6 +1088,44 @@
   color: #fff6e0;
 }
 
+.build-direction-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.build-dir-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  background: #f5ebd6;
+  border: 1px solid #d2b78a;
+  color: #462d1b;
+  white-space: nowrap;
+}
+
+.build-dir-tag.tone-great {
+  background: #e7f6ea;
+  border-color: #3f8a55;
+  color: #19532b;
+}
+
+.build-dir-tag.tone-amber {
+  background: #fdf2d1;
+  border-color: #ce912e;
+  color: #774406;
+}
+
+.build-dir-tag.tone-warn {
+  background: #fdeae7;
+  border-color: #c8584b;
+  color: #842319;
+}
+
 .craft-focus-row {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
