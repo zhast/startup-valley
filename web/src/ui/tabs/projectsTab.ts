@@ -274,6 +274,19 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
 
     if (tactGrid.children.length > 0) card.appendChild(tactGrid);
 
+    if (Number(active.devDays ?? 0) >= 1 || active.ready) {
+      const devCrtBtn = document.createElement("button");
+      devCrtBtn.type = "button";
+      devCrtBtn.className = "action-btn soft";
+      devCrtBtn.id = "btn-playtest-dev-crt";
+      devCrtBtn.textContent = "🕹 Playtest Build on CRT (DEV BUILD)";
+      devCrtBtn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        ctx.openCrtPlaytest({ ...active, isDevBuild: true });
+      });
+      card.appendChild(devCrtBtn);
+    }
+
     if (ctx.getPivotOpen() && active.pivot?.enabled) {
       const pvTopics = (active.pivot.options?.topics ?? []).filter((t: any) => t.unlocked !== false);
       const pvTypes = (active.pivot.options?.types ?? []).filter((t: any) => t.unlocked !== false);

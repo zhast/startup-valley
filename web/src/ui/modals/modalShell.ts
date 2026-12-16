@@ -28,6 +28,7 @@ export interface ModalHost {
   addTimer(id: number): void;
   setEqRaf(id: number | null): void;
   clearEqRaf(): void;
+  registerCleanup(fn: () => void): void;
   close(): void;
 }
 

@@ -168,6 +168,11 @@ export class AmbientEffects {
   private calmMotion = false;
   private projectActive = false;
   private activeTopicId: string | null = null;
+  private onTramBell: (() => void) | null = null;
+  private skiffX = 28;
+  private tramTimer = 8;
+  private tramX = -52;
+  private tramActive = false;
 
   private elapsed = 0;
   private mood: LightingMood = "morning";
@@ -338,6 +343,10 @@ export class AmbientEffects {
   }
 
   /** Enables rising pixel sky lanterns & harbor fireworks for the Chapter 5 Enoshima Finale! */
+  setTramBellCallback(fn: (() => void) | null): void {
+    this.onTramBell = fn;
+  }
+
   setFestivalFinaleActive(active: boolean, onFireworkPop?: () => void): void {
     this.festivalActive = active;
     this.onFireworkPop = onFireworkPop;
@@ -633,6 +642,55 @@ export class AmbientEffects {
     }
   }
 
+  private drawHorizonLife(dt: number): void {
+    // 1. Distant passing wooden fishing skiff gliding slowly across the upper-left bay horizon (clear of StaticBox!)
+    if (this.sceneId === "studio" || this.sceneId === "expo") {
+      const speed = this.calmMotion ? 2.4 : 6.2;
+      this.skiffX += dt * speed;
+      const maxSpan = this.sceneId === "expo" ? 190 : 158;
+      if (this.skiffX > maxSpan) this.skiffX = -16;
+      const sx = Math.round(this.skiffX);
+      const sy = Math.round((this.sceneId === "expo" ? 28 : 18) + Math.sin(this.elapsed * 2.1) * 1);
+      if (sx > 2 && sx < maxSpan - 8) {
+        this.waterGfx.rect(sx - 4, sy + 3, 4, 1).fill({ color: 0xeafbf7, alpha: 0.52 });
+        this.waterGfx.rect(sx, sy + 2, 9, 2).fill({ color: 0x6e4326, alpha: 0.92 });
+        this.waterGfx.rect(sx + 1, sy + 1, 7, 1).fill({ color: 0x8f5b36, alpha: 0.92 });
+        this.waterGfx.rect(sx + 4, sy - 3, 1, 4).fill({ color: 0x3f2414, alpha: 0.9 });
+        this.waterGfx.rect(sx + 5, sy - 2, 3, 3).fill({ color: 0xfff6e3, alpha: 0.92 });
+      }
+    }
+
+    // 2. Occasional green-and-cream Enoden coastal tram gliding softly along far upper-left Kamakura Town edge!
+    if (this.sceneId === "town") {
+      if (!this.tramActive) {
+        this.tramTimer -= dt * (this.calmMotion ? 0.5 : 1.0);
+        if (this.tramTimer <= 0) {
+          this.tramActive = true;
+          this.tramX = -46;
+          this.onTramBell?.();
+        }
+      } else {
+        this.tramX += dt * (this.calmMotion ? 16 : 32);
+        const tx = Math.round(this.tramX);
+        const ty = 8;
+        if (tx > -42 && tx < 142) {
+          this.waterGfx.rect(tx, ty + 6, 30, 1).fill({ color: 0x261d17, alpha: 0.45 });
+          this.waterGfx.rect(tx, ty, 14, 6).fill({ color: 0x2b6e49, alpha: 0.95 });
+          this.waterGfx.rect(tx, ty + 2, 14, 2).fill({ color: 0xf6ebd2, alpha: 0.96 });
+          this.waterGfx.rect(tx + 16, ty, 14, 6).fill({ color: 0x2b6e49, alpha: 0.95 });
+          this.waterGfx.rect(tx + 16, ty + 2, 14, 2).fill({ color: 0xf6ebd2, alpha: 0.96 });
+          for (const wx of [2, 6, 10, 18, 22, 26]) {
+            this.waterGfx.rect(tx + wx, ty + 2, 2, 2).fill({ color: 0xffe89e, alpha: 0.92 });
+          }
+        }
+        if (this.tramX > 148) {
+          this.tramActive = false;
+          this.tramTimer = 20;
+        }
+      }
+    }
+  }
+
   private drawCloudShadowsAndSunbeams(dt: number): void {
     // Soft coastal cloud shadows drifting gently over the bay water (organic stepped pixel oval, never a hard box on sand)
     if (this.weather !== "rain" && this.mood !== "dusk") {
@@ -854,6 +912,7 @@ export class AmbientEffects {
       }
     }
     this.drawKoiAndRipples(effDt);
+    this.drawHorizonLife(effDt);
     this.drawCloudShadowsAndSunbeams(effDt);
 
     // 2. FX layer: radial lantern glows + live monitors + multi-puff steam + Mikan micro-life + coastal birds + wind-synced petals/rain

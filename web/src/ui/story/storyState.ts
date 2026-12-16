@@ -122,6 +122,7 @@ export interface StoryState {
   lovedGiftChars: string[];
   completedSeasonalChallenges: string[];
   earnedSeasonalSeals: SeasonId[];
+  matchaRitualDay: number;
 }
 
 const STORY_STORAGE_KEY = "sv_kamakura_story_v1";
@@ -152,6 +153,7 @@ function defaultStoryState(): StoryState {
     lovedGiftChars: [],
     completedSeasonalChallenges: [],
     earnedSeasonalSeals: [],
+    matchaRitualDay: 0,
   };
 }
 
@@ -190,6 +192,7 @@ export function loadStoryState(): StoryState {
       earnedSeasonalSeals: Array.isArray(parsed.earnedSeasonalSeals)
         ? (parsed.earnedSeasonalSeals.filter((s) => s === "spring" || s === "summer" || s === "fall" || s === "winter") as SeasonId[])
         : [],
+      matchaRitualDay: Math.max(0, Number(parsed.matchaRitualDay ?? 0) || 0),
     };
   } catch {
     return defaultStoryState();
@@ -666,6 +669,7 @@ export interface TeamMoodInput {
   recentHitScore: number;
   lovedGiftReceived: boolean;
   hearts: number;
+  matchaInspiredToday?: boolean;
 }
 
 export interface TeamMoodSpec {
@@ -683,16 +687,24 @@ export function computeTeamMemberMood(input: TeamMoodInput): TeamMoodSpec {
       icon: "☕",
       label: "Needs Tea",
       emote: "☕",
-      tip: "Squash bugs or host a Veranda Tea Picnic to spark ✨ Inspired!",
+      tip: "Squash bugs or whisk Veranda Matcha to spark ✨ Inspired!",
     };
   }
-  if (input.lovedGiftReceived || input.townDayTaken || input.recentHitScore >= 8 || input.hearts >= 4) {
+  if (
+    input.matchaInspiredToday ||
+    input.lovedGiftReceived ||
+    input.townDayTaken ||
+    input.recentHitScore >= 8 ||
+    input.hearts >= 4
+  ) {
     return {
       id: "inspired",
       icon: "✨",
       label: "Inspired",
       emote: "✨",
-      tip: "Glowing with Kamakura creative flow from recent warmth & hits!",
+      tip: input.matchaInspiredToday
+        ? "Glowing with silky Uji matcha warmth & Kamakura creative flow!"
+        : "Glowing with Kamakura creative flow from recent warmth & hits!",
     };
   }
   if (input.isDeveloping) {
@@ -711,4 +723,65 @@ export function computeTeamMemberMood(input: TeamMoodInput): TeamMoodSpec {
     emote: "♪",
     tip: "Give a Loved Regional Gift, host a Tea Picnic, or ship an 8+ hit to spark ✨ Inspired!",
   };
+}
+
+// ---------------------------------------------------------------------------
+// Veranda Matcha Whisk Mini-Ritual Scoring & Daily Inspired Boost
+// ---------------------------------------------------------------------------
+export interface WhiskTapResult {
+  points: 1 | 2 | 3;
+  tier: "perfect" | "good" | "gentle";
+  label: string;
+}
+
+export function evaluateWhiskTap(ringPos: number): WhiskTapResult {
+  const dist = Math.abs(Math.max(0, Math.min(1, ringPos)) - 0.5);
+  if (dist <= 0.16) return { points: 3, tier: "perfect", label: "✨ Silky Sweet Spot!" };
+  if (dist <= 0.30) return { points: 2, tier: "good", label: "🍵 Smooth Whisk!" };
+  return { points: 1, tier: "gentle", label: "🌿 Gentle Swirl" };
+}
+
+export interface MatchaRitualGrade {
+  totalPoints: number;
+  gradeTitle: string;
+  blurb: string;
+  grantsInspired: boolean;
+}
+
+export function gradeMatchaRitual(tapPoints: number[]): MatchaRitualGrade {
+  const total = tapPoints.reduce((s, n) => s + (Number(n) || 0), 0);
+  if (total >= 7) {
+    return {
+      totalPoints: total,
+      gradeTitle: "Silky Uji Microfoam!",
+      blurb: "Haru grins — glossy emerald foam! Everyone on the veranda feels ✨ Inspired today.",
+      grantsInspired: true,
+    };
+  }
+  if (total >= 5) {
+    return {
+      totalPoints: total,
+      gradeTitle: "Warm Fragrant Matcha!",
+      blurb: "Fragrant Uji matcha fills the cedar workshop — your team feels ✨ Inspired today.",
+      grantsInspired: true,
+    };
+  }
+  return {
+    totalPoints: total,
+    gradeTitle: "Cozy Rustic Brew!",
+    blurb: "Warm and earthy by the sea breeze — Haru serves cups to everyone for an ✨ Inspired studio glow.",
+    grantsInspired: true,
+  };
+}
+
+export function recordMatchaRitualCompleted(day: number): StoryState {
+  const st = loadStoryState();
+  st.matchaRitualDay = Math.max(st.matchaRitualDay, Math.max(1, Number(day) || 1));
+  saveStoryState(st);
+  return st;
+}
+
+export function hasMatchaInspiredToday(day: number): boolean {
+  const st = loadStoryState();
+  return st.matchaRitualDay >= Math.max(1, Number(day) || 1);
 }

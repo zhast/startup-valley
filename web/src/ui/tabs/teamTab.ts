@@ -6,7 +6,7 @@ import {
   staffPortrait,
   staffRole,
 } from "../japaneseTheme";
-import { computeTeamMemberMood, loadStoryState } from "../storyEngine";
+import { computeTeamMemberMood, hasMatchaInspiredToday, loadStoryState } from "../storyEngine";
 import { fmtMoney, type DrawerTabContext } from "./tabContext";
 
 export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx: DrawerTabContext): void {
@@ -19,6 +19,8 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
   body.appendChild(hiredSection);
 
   const storyState = loadStoryState();
+  const day = Number(ctx.state?.clock?.day ?? 1);
+  const matchaInspiredToday = hasMatchaInspiredToday(day);
   const dev = tycoon.developing;
   const bugsCount = Number(dev?.bugs?.count ?? 0);
   const townDayTaken = Boolean(tycoon.townDay?.taken);
@@ -38,6 +40,7 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
       recentHitScore,
       lovedGiftReceived: storyState.lovedGiftChars.includes(String(s.id)),
       hearts: friendRec.hearts,
+      matchaInspiredToday,
     });
     card.innerHTML = `
       <div class="staff-row">

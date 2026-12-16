@@ -7,8 +7,10 @@ import type {
   ChapterNum,
   CutsceneBeat,
   JamCartridgeRecord,
+  MatchaRitualGrade,
   StoryRuntimeContext,
 } from "./storyEngine";
+import { renderMatchaRitualModal } from "./modals/matchaRitualModal";
 import {
   renderAwardsCeremony,
   renderDayLedger,
@@ -43,6 +45,7 @@ export class StudioModals {
   private readonly overlay: HTMLElement;
   private readonly audio: StudioAudio;
   private timers: number[] = [];
+  private cleanups: Array<() => void> = [];
   private eqRafId: number | null = null;
   private lastFocused: HTMLElement | null = null;
   private onPauseChange: (paused: boolean) => void;
@@ -76,6 +79,7 @@ export class StudioModals {
           this.eqRafId = null;
         }
       },
+      registerCleanup: (fn) => this.cleanups.push(fn),
       close: () => this.close(),
     };
   }
@@ -109,6 +113,10 @@ export class StudioModals {
   }
 
   close(): void {
+    for (const fn of this.cleanups) {
+      try { fn(); } catch { /* ignore */ }
+    }
+    this.cleanups = [];
     for (const t of this.timers) window.clearTimeout(t);
     this.timers = [];
     if (this.eqRafId !== null) {
@@ -243,5 +251,12 @@ export class StudioModals {
 
   showJukebox(onTrackChange?: (label: string) => void): void {
     renderJukebox(this.host, onTrackChange);
+  }
+
+  showMatchaRitual(
+    opts: { studioName: string; day: number },
+    onComplete: (grade: MatchaRitualGrade) => void,
+  ): void {
+    renderMatchaRitualModal(this.host, opts, onComplete);
   }
 }

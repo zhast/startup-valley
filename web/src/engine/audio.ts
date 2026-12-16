@@ -612,6 +612,36 @@ export class StudioAudio {
     this.softTone(1318.51, now + 0.055, 0.16, 0.065, "square");
   }
 
+  /** Soft bamboo-chasen-in-ceramic-bowl whisk swish for Haru's Veranda Matcha Ritual! */
+  playWhiskSwish(perfect = false): void {
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
+    const osc = this.ctx!.createOscillator();
+    const gain = this.ctx!.createGain();
+    osc.type = "triangle";
+    osc.frequency.setValueAtTime(perfect ? 420 : 320, now);
+    osc.frequency.exponentialRampToValueAtTime(perfect ? 880 : 540, now + 0.12);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.06, now + 0.025);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.16);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start(now);
+    osc.stop(now + 0.18);
+    if (perfect) {
+      this.softTone(1046.5, now + 0.07, 0.16, 0.045, "sine");
+    }
+  }
+
+  /** Distant coastal Enoden tram brass double-chime on Kamakura Coastal Lane! */
+  playTramBell(): void {
+    if (!this.canPlaySfx()) return;
+    const now = this.ctx!.currentTime;
+    this.softTone(880.0, now, 0.28, 0.032, "sine");
+    this.softTone(1318.5, now + 0.015, 0.22, 0.018, "triangle");
+    this.softTone(880.0, now + 0.24, 0.34, 0.028, "sine");
+  }
+
   /** Lightweight synthesized 8-bit chiptune loop tailored to the game's Theme while playing on the CRT! */
   startCrtChiptune(topicId: string): void {
     this.stopCrtChiptune();

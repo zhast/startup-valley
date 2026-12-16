@@ -11,8 +11,10 @@ export interface CrtCartridgeSpec {
   score?: number | null;
   isSequel?: boolean;
   isPrototype?: boolean;
+  isDevBuild?: boolean;
   shellId?: string | null;
   stickerId?: string | null;
+  onClose?: (finalScore: number) => void;
 }
 
 interface CrtEntity {
@@ -331,7 +333,9 @@ export class RetroCrtModal {
       stickerId: spec.stickerId,
     });
     const scoreBadge =
-      spec.score != null
+      spec.isDevBuild
+        ? `<span class="badge amber" id="crt-dev-stamp">🛠 DEV BUILD</span>`
+        : spec.score != null
         ? `<span class="badge ${spec.score >= 8 ? "great" : "amber"}">★ ${spec.score}/10 Critic Seal</span>`
         : `<span class="badge amber">🧪 Live Playtest Build</span>`;
     const modeBadgeHtml = `<span class="crt-mode-pill mode-${modeSpec.id}" id="crt-mode-badge">${modeSpec.badge}</span>`;
@@ -429,6 +433,8 @@ export class RetroCrtModal {
     }
     this.audio.stopCrtChiptune();
     const wasOpen = this.overlay.classList.contains("open");
+    const closingSpec = this.activeSpec;
+    const closingScore = this.score;
     this.overlay.classList.remove("open");
     this.overlay.innerHTML = "";
     this.canvas = null;
@@ -439,6 +445,7 @@ export class RetroCrtModal {
     if (wasOpen) {
       if (restore && restore.isConnected) restore.focus({ preventScroll: true });
       this.onPauseChange(false);
+      closingSpec?.onClose?.(closingScore);
     }
   }
 

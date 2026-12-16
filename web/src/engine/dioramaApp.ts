@@ -292,6 +292,7 @@ export class DioramaApp {
     }
     this.worldLayer.addChild(loaded.stationPins);
 
+    this.ambient.setTramBellCallback(() => this.audio.playTramBell());
     this.ambient.configure(
       loaded.manifest.ambient,
       loaded.manifest.width,

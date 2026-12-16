@@ -16,6 +16,7 @@ import {
   claimRegionalGift,
   getTotalGiftsInPouch,
   giveRegionalGift,
+  hasMatchaInspiredToday,
   loadStoryState,
   markChapterSeen,
   recordStoryFlag,
@@ -42,6 +43,7 @@ export interface DialogueFlowHost {
   toggleDrawer: (open: boolean) => void;
   openDrawer: (tab: "projects" | "team" | "upgrades" | "story") => void;
   openGameShop: () => void;
+  openMatchaRitual?: () => void;
   travelToScene: (scene: "studio" | "town" | "shrine" | "expo") => Promise<void>;
   refreshChrome: () => void;
   refreshMorningMail: () => void;
@@ -236,6 +238,17 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
   });
 
   const cashCents = Number(host.state?.journey?.company?.cashCents ?? 0);
+  if (charId === "haru" && host.openMatchaRitual) {
+    const doneToday = hasMatchaInspiredToday(day);
+    actions.push({
+      label: doneToday ? "🍵 Whisk Studio Matcha (Done ✓)" : "🍵 Whisk Studio Matcha",
+      variant: "amber",
+      onClick: () => {
+        host.dialogue.close();
+        host.openMatchaRitual!();
+      },
+    });
+  }
   if (charId === "haru" && tycoon?.townDay && !tycoon.townDay.taken && cashCents >= Number(tycoon.townDay.costCents ?? 2000)) {
     actions.push({
       label: `Host Tea Picnic (${fmtMoney(tycoon.townDay.costCents)})`,

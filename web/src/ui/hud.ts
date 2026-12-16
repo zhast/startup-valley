@@ -55,6 +55,7 @@ import {
   evaluateStudioDecor,
   getDiscoveredFieldNotes,
   getRumoredCombos,
+  hasMatchaInspiredToday,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   recordFieldNoteDiscovery,
@@ -600,6 +601,7 @@ export class StudioHud {
       toggleDrawer: (open) => this.toggleDrawer(open),
       openDrawer: (tab) => this.openDrawer(tab),
       openGameShop: () => this.openGameShop(),
+      openMatchaRitual: () => this.openMatchaRitual(),
       travelToScene: (scene) => this.travelToScene(scene),
       refreshChrome: () => this.refreshChrome(),
       refreshMorningMail: () => {
@@ -735,20 +737,39 @@ export class StudioHud {
     const target = product ?? tycoon.history?.[0] ?? tycoon.developing ?? null;
     this.toggleDrawer(false);
     if (target) {
-      const isPrototype = target === tycoon.developing;
+      const isDevBuild = Boolean(target.isDevBuild || target === tycoon.developing);
+      const isPrototype = isDevBuild;
+      const crtTitle =
+        target.name && (String(target.id || "").startsWith("jam_") || String(target.id || "").startsWith("crt_"))
+          ? target.name
+          : displayProductName(target);
       this.crt.open({
         id: String(target.id || `${target.topicId}:${target.typeId}`),
-        title:
-          target.name && (String(target.id || "").startsWith("jam_") || String(target.id || "").startsWith("crt_"))
-            ? target.name
-            : displayProductName(target),
+        title: crtTitle,
         topicId: String(target.topicId || this.pitch.selectedTopic),
         typeId: String(target.typeId || this.pitch.selectedType),
         score: isPrototype ? null : target.review?.score ?? null,
         isSequel: Boolean(target.sequel?.isSequel),
         isPrototype,
+        isDevBuild,
         shellId: target.shellId ?? null,
         stickerId: target.stickerId ?? null,
+        onClose: isDevBuild
+          ? (finalScore) => {
+              const hiredIds: string[] = (this.state?.employees ?? []).map((e: any) => String(e.id));
+              const reactor = hiredIds.includes("mira")
+                ? { id: "mira", name: "Mina" }
+                : hiredIds.includes("theo")
+                ? { id: "theo", name: "Theo" }
+                : { id: "haru", name: "Haru" };
+              this.app.spawnEmoteAt(reactor.id, finalScore >= 20 ? "✨" : "♪");
+              this.toast(
+                finalScore >= 20
+                  ? `${reactor.name}: "Whoa—${crtTitle}'s dev build already feels super snappy! (${finalScore} pts on CRT!)"`
+                  : `${reactor.name}: "Good early CRT check on ${crtTitle}! Let's polish the game feel!"`,
+              );
+            }
+          : undefined,
       });
     } else {
       const title = this.pitch.customTitle || generateCozyGameTitle(this.pitch.selectedTopic, this.pitch.selectedType);
@@ -1102,9 +1123,25 @@ export class StudioHud {
     this.emitTeamMoodEmotes();
   }
 
+  openMatchaRitual(): void {
+    const day = Number(this.state?.clock?.day ?? 1);
+    this.toggleDrawer(false);
+    this.modals.showMatchaRitual(
+      { studioName: this.studioName, day },
+      (grade) => {
+        this.app.hostTeaBreakVisual();
+        this.emitTeamMoodEmotes();
+        if (this.drawerOpen) this.renderDrawer();
+        this.toast(`🍵 ${grade.gradeTitle} Studio team is ✨ Inspired today!`);
+      },
+    );
+  }
+
   emitTeamMoodEmotes(): void {
     if (!this.state || this.app.getScene() !== "studio") return;
     const tycoon = this.state?.journey?.tycoon ?? {};
+    const day = Number(this.state?.clock?.day ?? 1);
+    const matchaInspiredToday = hasMatchaInspiredToday(day);
     const dev = tycoon.developing;
     const bugsCount = Number(dev?.bugs?.count ?? 0);
     const townDayTaken = Boolean(tycoon.townDay?.taken);
@@ -1121,6 +1158,7 @@ export class StudioHud {
         recentHitScore,
         lovedGiftReceived: storyState.lovedGiftChars.includes(id),
         hearts: getFriendship(id).hearts,
+        matchaInspiredToday,
       });
       this.app.spawnEmoteAt(id, mood.emote);
     }
