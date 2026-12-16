@@ -12,6 +12,7 @@ import {
   typeName,
 } from "../japaneseTheme";
 import {
+  buildBoardResearchSummary,
   buildSeasonPlanner,
   CHAPTER_CATALOG,
   computeBoardRdDisclosure,
@@ -33,19 +34,30 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   const activeSeason = (tycoon.calendar?.season as SeasonId) || ctx.app.getSeason() || "spring";
   const historyList: any[] = tycoon.history ?? [];
 
+  const lockedTopics = (tycoon.topics ?? []).filter((t: any) => t.unlocked === false);
+  const lockedTypes = (tycoon.types ?? []).filter((t: any) => t.unlocked === false);
+  const rp = Number(tycoon.researchPoints ?? 0);
+  const eng = tycoon.engine;
+  const engCanBuy = Boolean(eng && !eng.owned && (eng.enabled ?? eng.affordable));
+  const hasRdContent = lockedTopics.length > 0 || lockedTypes.length > 0 || Boolean(eng);
+  const favIdSet = new Set(extractFavoredTopicIds(tycoon.calendar));
+
   // 1. Season Calendar, 7-Day Planner, Trends & Inline Rival Watch (Primary Board Card)
   const cal = tycoon.calendar;
   if (cal) {
-    const lockedTopicIds = new Set(
-      (tycoon.topics ?? []).filter((t: any) => t.unlocked === false).map((t: any) => String(t.id)),
-    );
+    const lockedTopicIds = new Set(lockedTopics.map((t: any) => String(t.id)));
     const favIds = extractFavoredTopicIds(cal);
+    const hasLockedFavored = favIds.some((id) => lockedTopicIds.has(id));
     const favNames =
       favIds.length > 0
         ? favIds
             .map((id) => `${topicName(id)}${lockedTopicIds.has(id) ? " (🔒 Research)" : ""}`)
             .join(", ")
         : extractFavoredTopicNames(cal).join(", ");
+    const rdJumpHtml =
+      hasLockedFavored && hasRdContent
+        ? ` <button type="button" class="inline-rd-jump" id="btn-board-jump-rd" title="Jump to Research Lab below (${rp} RP available)">Research Lab ↓ (${rp} RP)</button>`
+        : "";
     const nextEv = cal.nextEvent ? eventDisplay(cal.nextEvent) : null;
     const planner = buildSeasonPlanner({
       calendar: cal,
@@ -83,12 +95,25 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
     calCard.id = "season-timeline-card";
     calCard.innerHTML = `
       <div class="card-title"><span>${SEASON_ICON[cal.season as SeasonId] ?? "🌸"} ${cal.label}</span><span class="badge">7-Day Planner</span></div>
-      <div class="card-sub"><strong>🔥 Trending (+20%):</strong> ${favNames || "All genres"}</div>
+      <div class="card-sub"><strong>🔥 Trending (+20%):</strong> ${favNames || "All genres"}${rdJumpHtml}</div>
       ${rivalLine}
       ${nextEv ? `<div class="card-sub"><strong>🎏 Next Festival:</strong> ${nextEv.name} in ${cal.nextEvent.daysUntil}d</div>` : ""}
       <div class="season-planner-strip" id="season-timeline-planner" aria-label="7-Day Kamakura Season Timeline">${timelineCellsHtml}</div>
       <div class="season-planner-hint tone-${planner.hintTone}" id="season-planner-hint">🧭 ${planner.strategicHint}</div>
     `;
+    const jumpRdBtn = calCard.querySelector<HTMLButtonElement>("#btn-board-jump-rd");
+    if (jumpRdBtn) {
+      jumpRdBtn.addEventListener("click", () => {
+        const rdEl = body.querySelector<HTMLDetailsElement>("#board-rd-details");
+        if (!rdEl) return;
+        rdEl.open = true;
+        const reduced =
+          ctx.app.isCalmMotion() || Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
+        rdEl.scrollIntoView({ behavior: reduced ? "auto" : "smooth", block: "nearest" });
+        const summaryEl = rdEl.querySelector<HTMLElement>("summary");
+        summaryEl?.focus({ preventScroll: true });
+      });
+    }
     const row = document.createElement("div");
     row.className = "btn-grid-2";
     if (tycoon.townDay) {
@@ -226,12 +251,6 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
   }
 
   // 4. Progressive R&D & Custom Engine Drawer (collapsed on Day 1–3 until RP > 0, Game #1 shipped, or Engine affordable/owned)
-  const lockedTopics = (tycoon.topics ?? []).filter((t: any) => t.unlocked === false);
-  const lockedTypes = (tycoon.types ?? []).filter((t: any) => t.unlocked === false);
-  const rp = Number(tycoon.researchPoints ?? 0);
-  const eng = tycoon.engine;
-  const engCanBuy = Boolean(eng && !eng.owned && (eng.enabled ?? eng.affordable));
-  const hasRdContent = lockedTopics.length > 0 || lockedTypes.length > 0 || Boolean(eng);
   if (hasRdContent) {
     const rdDisclosure = computeBoardRdDisclosure({
       rp,
@@ -241,6 +260,24 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
       engineCanBuy: engCanBuy,
       hasEngine: Boolean(eng),
     });
+    const rdSummary = buildBoardResearchSummary({
+      rp,
+      lockedTopics: lockedTopics.map((t: any) => ({
+        id: String(t.id),
+        name: topicName(t.id, t.name),
+        cost: Number(t.researchCost ?? 4),
+        trending: favIdSet.has(String(t.id)),
+      })),
+      lockedTypes: lockedTypes.map((g: any) => ({
+        id: String(g.id),
+        name: typeName(g.id, g.name),
+        cost: Number(g.researchCost ?? 6),
+        devDays: Number(g.devDays ?? 0) || undefined,
+        priceCents: Number(g.priceCents ?? 0) || undefined,
+      })),
+      engineOwned: Boolean(eng?.owned),
+      engineCanBuy: engCanBuy,
+    });
     const rdDetails = document.createElement("details");
     rdDetails.className = "board-rd-card";
     rdDetails.id = "board-rd-details";
@@ -249,35 +286,44 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
     rdDetails.innerHTML = `
       <summary>
         <span>🔬 Research Lab &amp; Custom Engine</span>
-        <span class="badge ${rp > 0 || eng?.owned ? "great" : ""}">${summaryMeta}</span>
+        <span class="badge ${rdSummary.badgeTone}">${summaryMeta}</span>
       </summary>
     `;
     const rdBody = document.createElement("div");
     rdBody.className = "board-rd-body";
 
-    if (lockedTopics.length > 0 || lockedTypes.length > 0) {
+    if (rdSummary.topicButtons.length > 0 || rdSummary.typeButtons.length > 0) {
       const sub = document.createElement("div");
       sub.className = "card-sub";
-      sub.textContent = "Spend Research Points earned from shipping games to unlock fresh genres & themes.";
+      sub.id = "board-rd-guidance";
+      sub.textContent = rdSummary.guidanceLine;
       rdBody.appendChild(sub);
       const rRow = document.createElement("div");
       rRow.className = "btn-row-wrap";
-      for (const t of lockedTopics.slice(0, 4)) {
+      for (const spec of rdSummary.topicButtons.slice(0, 4)) {
         const b = document.createElement("button");
         b.type = "button";
-        b.className = "action-btn soft compact";
-        b.textContent = `Theme: ${topicName(t.id, t.name)} (${t.researchCost} RP)`;
-        b.disabled = rp < t.researchCost;
-        b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.research("topic", t.id), `Unlocked theme: ${topicName(t.id)}!`));
+        b.className = `action-btn soft compact${spec.trending && spec.affordable ? " rd-trending" : ""}`;
+        b.textContent = spec.label;
+        b.title = spec.title;
+        b.dataset.researchKind = "topic";
+        b.dataset.researchId = spec.id;
+        b.dataset.trending = spec.trending ? "true" : "false";
+        b.disabled = !spec.affordable;
+        b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.research("topic", spec.id), `Unlocked theme: ${spec.name}!`));
         rRow.appendChild(b);
       }
-      for (const g of lockedTypes.slice(0, 3)) {
+      for (const spec of rdSummary.typeButtons.slice(0, 3)) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "action-btn soft compact";
-        b.textContent = `Genre: ${typeName(g.id, g.name)} (${g.researchCost} RP)`;
-        b.disabled = rp < g.researchCost;
-        b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.research("type", g.id), `Unlocked genre: ${typeName(g.id)}!`));
+        b.textContent = spec.label;
+        b.title = spec.title;
+        b.dataset.researchKind = "type";
+        b.dataset.researchId = spec.id;
+        b.dataset.trending = "false";
+        b.disabled = !spec.affordable;
+        b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.research("type", spec.id), `Unlocked genre: ${spec.name}!`));
         rRow.appendChild(b);
       }
       rdBody.appendChild(rRow);

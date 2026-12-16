@@ -526,6 +526,50 @@ html.calm-motion .card {
   border-top: 1px dashed rgba(126, 86, 52, 0.28);
 }
 
+.board-rd-card > summary:focus-visible {
+  outline: 2px solid #d4892a;
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
+.inline-rd-jump {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: baseline;
+  margin-left: 4px;
+  padding: 1px 7px;
+  min-height: 22px;
+  border-radius: 999px;
+  border: 1px solid rgba(176, 108, 34, 0.55);
+  background: #fdf0d5;
+  color: #6b3b09;
+  font-size: 10.5px;
+  font-weight: 800;
+  font-family: inherit;
+  cursor: pointer;
+  line-height: 1.2;
+}
+
+.inline-rd-jump:hover {
+  background: #fae2b3;
+  border-color: #b46a1c;
+}
+
+.inline-rd-jump:focus-visible {
+  outline: 2px solid #d4892a;
+  outline-offset: 2px;
+}
+
+.action-btn.soft.compact.rd-trending {
+  border-color: rgba(196, 118, 28, 0.72);
+  background: #fdf0d5;
+  color: #5a310a;
+}
+
+.action-btn.soft.compact.rd-trending:hover:not(:disabled) {
+  background: #fae2b3;
+}
+
 .board-chronicle-strip {
   padding-top: 6px;
   border-top: 1px dashed rgba(126, 86, 52, 0.28);

@@ -4508,3 +4508,91 @@ test("seasonal opportunity: Pitch, Active Build, Season Planner & Shrine Whisper
   const shrineLocked = japaneseTheme.drawDailyOmikuji(29, ["Street Skate", "Sumo & Tactics"], { dayOfSeason: 1, allFavoredLocked: true });
   assert.match(shrineLocked.hint, /Unlock in Board → Research Lab/);
 });
+
+test("buildBoardResearchSummary surfaces trending locked themes first, live RP affordability, alternatives & no-research pitch reminder", () => {
+  const lockedTopics = [
+    { id: "reselling", name: "Flea Market", cost: 4, trending: false },
+    { id: "sneakers", name: "Street Skate", cost: 4, trending: true },
+    { id: "sports_betting", name: "Sumo & Tactics", cost: 4, trending: true },
+  ];
+  const lockedTypes = [
+    { id: "coaching", name: "Tactics RPG", cost: 6, devDays: 3, priceCents: 7900 },
+    { id: "software", name: "Metroidvania", cost: 6, devDays: 4, priceCents: 3900 },
+  ];
+
+  // 1. Just-enough RP (4 RP): trending locked themes sorted first with 🔥, genre save-up hint shown
+  const enough = storyEngine.buildBoardResearchSummary({
+    rp: 4,
+    lockedTopics,
+    lockedTypes,
+    engineOwned: false,
+    engineCanBuy: true,
+  });
+  assert.equal(enough.badgeTone, "great");
+  assert.equal(enough.canAffordTrending, true);
+  assert.equal(enough.canAffordGenre, false);
+  assert.deepEqual(
+    enough.topicButtons.map((b) => b.id),
+    ["sneakers", "sports_betting", "reselling"],
+  );
+  assert.equal(enough.topicButtons[0].label, "Theme: Street Skate 🔥 (4 RP)");
+  assert.equal(enough.topicButtons[0].affordable, true);
+  assert.match(enough.topicButtons[0].title, /\+20% seasonal sales/);
+  assert.equal(enough.topicButtons[2].label, "Theme: Flea Market (4 RP)");
+  assert.equal(enough.typeButtons[0].label, "Genre: Tactics RPG (6 RP · 3d/$79)");
+  assert.equal(enough.typeButtons[0].affordable, false);
+  assert.match(enough.typeButtons[0].title, /Need 2 more RP \(4\/6 RP\)/);
+  assert.equal(enough.typeButtons[1].label, "Genre: Metroidvania (6 RP · 4d/$39)");
+  assert.match(enough.guidanceLine, /4 RP ready.*trending theme \(4 RP.*save 2 more RP for a 6 RP genre.*Pitching needs no research/i);
+
+  // 2. Short RP (1 RP): amber badge (not green!), exact shortfall, cash engine distinction, disabled titles populated
+  const short = storyEngine.buildBoardResearchSummary({
+    rp: 1,
+    lockedTopics,
+    lockedTypes,
+    engineOwned: false,
+    engineCanBuy: true,
+  });
+  assert.equal(short.badgeTone, "amber");
+  assert.equal(short.canAffordAny, false);
+  assert.equal(short.topicButtons[0].affordable, false);
+  assert.equal(short.topicButtons[0].shortBy, 3);
+  assert.match(short.topicButtons[0].title, /Need 3 more RP \(1\/4 RP\)/);
+  assert.match(short.guidanceLine, /1 RP on hand — need 3 more RP from shipping games for a 🔥 trending theme \(4 RP\)\. Kuma2D Engine uses cash below\. Pitching needs no research\./);
+
+  // 3. Zero RP with unaffordable engine: neutral badge, no cash-engine false promise
+  const zeroNoEng = storyEngine.buildBoardResearchSummary({
+    rp: 0,
+    lockedTopics,
+    lockedTypes,
+    engineOwned: false,
+    engineCanBuy: false,
+  });
+  assert.equal(zeroNoEng.badgeTone, "");
+  assert.doesNotMatch(zeroNoEng.guidanceLine, /Kuma2D Engine uses cash/);
+  assert.match(zeroNoEng.guidanceLine, /0 RP on hand — need 4 more RP/);
+
+  // 4. High RP (6 RP): both trending theme and genre affordable
+  const rich = storyEngine.buildBoardResearchSummary({
+    rp: 6,
+    lockedTopics,
+    lockedTypes,
+    engineOwned: false,
+    engineCanBuy: false,
+  });
+  assert.equal(rich.badgeTone, "great");
+  assert.equal(rich.canAffordGenre, true);
+  assert.equal(rich.typeButtons[0].affordable, true);
+  assert.match(rich.guidanceLine, /6 RP ready.*trending theme \(4 RP.*or a 6 RP genre/);
+
+  // 5. All unlocked
+  const allDone = storyEngine.buildBoardResearchSummary({
+    rp: 2,
+    lockedTopics: [],
+    lockedTypes: [],
+    engineOwned: true,
+    engineCanBuy: false,
+  });
+  assert.equal(allDone.badgeTone, "great");
+  assert.equal(allDone.guidanceLine, "All themes & genres unlocked!");
+});

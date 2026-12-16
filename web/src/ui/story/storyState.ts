@@ -2027,6 +2027,184 @@ export function computeBoardRdDisclosure(input: BoardRdDisclosureInput): BoardRd
   return { autoOpen, minResearchCost, canAffordResearch, summaryMeta };
 }
 
+export interface BoardResearchTopicItem {
+  id: string;
+  name: string;
+  cost: number;
+  trending: boolean;
+}
+
+export interface BoardResearchTypeItem {
+  id: string;
+  name: string;
+  cost: number;
+  devDays?: number;
+  priceCents?: number;
+}
+
+export interface BoardResearchButtonSpec {
+  kind: "topic" | "type";
+  id: string;
+  name: string;
+  cost: number;
+  trending: boolean;
+  affordable: boolean;
+  shortBy: number;
+  label: string;
+  title: string;
+}
+
+export interface BoardResearchSummaryInput {
+  rp: number;
+  lockedTopics: BoardResearchTopicItem[];
+  lockedTypes: BoardResearchTypeItem[];
+  engineOwned: boolean;
+  engineCanBuy: boolean;
+}
+
+export interface BoardResearchSummary {
+  rp: number;
+  badgeTone: "great" | "amber" | "";
+  hasTrendingLocked: boolean;
+  canAffordAny: boolean;
+  canAffordTrending: boolean;
+  canAffordGenre: boolean;
+  guidanceLine: string;
+  topicButtons: BoardResearchButtonSpec[];
+  typeButtons: BoardResearchButtonSpec[];
+}
+
+/**
+ * Pure, authoritative Board Research Lab projection:
+ * - Surfaces currently trending locked themes first with a 🔥 tag so players jumping from
+ *   Gazette/Shrine spot the exact seasonal unlock immediately.
+ * - States live RP affordability, RP shortfall, genre alternatives (days/price), and whether
+ *   the cash-priced Kuma2D Engine is available—while reminding players that pitching needs no research.
+ */
+export function buildBoardResearchSummary(input: BoardResearchSummaryInput): BoardResearchSummary {
+  const rp = Math.max(0, Math.floor(Number(input.rp ?? 0) || 0));
+  const sortedTopics = [...(input.lockedTopics ?? [])].sort(
+    (a, b) => Number(Boolean(b.trending)) - Number(Boolean(a.trending)),
+  );
+  const lockedTypes = [...(input.lockedTypes ?? [])];
+
+  const minCostOf = (items: Array<{ cost: number }>): number | null => {
+    let min = Infinity;
+    for (const item of items) {
+      const c = Number(item.cost);
+      if (Number.isFinite(c) && c > 0 && c < min) min = c;
+    }
+    return Number.isFinite(min) ? min : null;
+  };
+
+  const minThemeCost = minCostOf(sortedTopics);
+  const minTrendingCost = minCostOf(sortedTopics.filter((t) => t.trending));
+  const minGenreCost = minCostOf(lockedTypes);
+  const minAnyCost = minCostOf([...sortedTopics, ...lockedTypes]);
+
+  const hasTrendingLocked = minTrendingCost !== null;
+  const canAffordTheme = minThemeCost !== null && rp >= minThemeCost;
+  const canAffordTrending = minTrendingCost !== null && rp >= minTrendingCost;
+  const canAffordGenre = minGenreCost !== null && rp >= minGenreCost;
+  const canAffordAny = minAnyCost !== null && rp >= minAnyCost;
+  const badgeTone: "great" | "amber" | "" = canAffordAny || input.engineOwned ? "great" : rp > 0 ? "amber" : "";
+
+  let guidanceLine: string;
+  if (minAnyCost === null) {
+    guidanceLine = "All themes & genres unlocked!";
+  } else if (canAffordTrending && minTrendingCost !== null) {
+    if (minGenreCost !== null && !canAffordGenre) {
+      guidanceLine = `${rp} RP ready — unlock a 🔥 trending theme (${minTrendingCost} RP, +20% this season) or save ${minGenreCost - rp} more RP for a ${minGenreCost} RP genre. Pitching needs no research.`;
+    } else if (minGenreCost !== null && canAffordGenre) {
+      guidanceLine = `${rp} RP ready — unlock a 🔥 trending theme (${minTrendingCost} RP, +20% this season) or a ${minGenreCost} RP genre. Pitching needs no research.`;
+    } else {
+      guidanceLine = `${rp} RP ready — unlock a 🔥 trending theme (${minTrendingCost} RP, +20% this season). Pitching needs no research.`;
+    }
+  } else if (canAffordTheme && minThemeCost !== null) {
+    if (minGenreCost !== null && !canAffordGenre) {
+      guidanceLine = `${rp} RP ready — unlock a ${minThemeCost} RP theme or save ${minGenreCost - rp} more RP for a ${minGenreCost} RP genre. Pitching needs no research.`;
+    } else if (minGenreCost !== null && canAffordGenre) {
+      guidanceLine = `${rp} RP ready — unlock a ${minThemeCost} RP theme or a ${minGenreCost} RP genre. Pitching needs no research.`;
+    } else {
+      guidanceLine = `${rp} RP ready — unlock a ${minThemeCost} RP theme. Pitching needs no research.`;
+    }
+  } else if (canAffordGenre && minGenreCost !== null) {
+    guidanceLine = `${rp} RP ready — unlock a ${minGenreCost} RP genre. Pitching needs no research.`;
+  } else {
+    const shortBy = Math.max(1, minAnyCost - rp);
+    const targetKind =
+      minTrendingCost !== null && minTrendingCost === minAnyCost
+        ? "a 🔥 trending theme"
+        : minThemeCost !== null && minThemeCost === minAnyCost
+        ? "a theme"
+        : "a genre";
+    const engineClause = !input.engineOwned && input.engineCanBuy ? " Kuma2D Engine uses cash below." : "";
+    guidanceLine = `${rp} RP on hand — need ${shortBy} more RP from shipping games for ${targetKind} (${minAnyCost} RP).${engineClause} Pitching needs no research.`;
+  }
+
+  const topicButtons: BoardResearchButtonSpec[] = sortedTopics.map((t) => {
+    const cost = Math.max(1, Math.floor(Number(t.cost) || 4));
+    const affordable = rp >= cost;
+    const shortBy = Math.max(0, cost - rp);
+    const label = `Theme: ${t.name}${t.trending ? " 🔥" : ""} (${cost} RP)`;
+    const title = affordable
+      ? `Unlock ${t.name} (${cost} RP)${t.trending ? " — 🔥 +20% seasonal sales this season" : " — new Pitch theme"}`
+      : `Need ${shortBy} more RP (${rp}/${cost} RP) to unlock ${t.trending ? "trending " : ""}${t.name}. Earn RP by shipping games.`;
+    return {
+      kind: "topic",
+      id: t.id,
+      name: t.name,
+      cost,
+      trending: Boolean(t.trending),
+      affordable,
+      shortBy,
+      label,
+      title,
+    };
+  });
+
+  const typeButtons: BoardResearchButtonSpec[] = lockedTypes.map((g) => {
+    const cost = Math.max(1, Math.floor(Number(g.cost) || 6));
+    const affordable = rp >= cost;
+    const shortBy = Math.max(0, cost - rp);
+    const days = Number(g.devDays ?? 0);
+    const priceDollars = Number.isFinite(Number(g.priceCents)) && Number(g.priceCents) > 0
+      ? Math.round(Number(g.priceCents) / 100)
+      : 0;
+    const specParts: string[] = [];
+    if (days > 0) specParts.push(`${days}d`);
+    if (priceDollars > 0) specParts.push(`$${priceDollars}`);
+    const specTag = specParts.join("/");
+    const label = `Genre: ${g.name} (${cost} RP${specTag ? ` · ${specTag}` : ""})`;
+    const title = affordable
+      ? `Unlock ${g.name}${specTag ? ` (${specTag})` : ""} (${cost} RP) — new Pitch genre`
+      : `Need ${shortBy} more RP (${rp}/${cost} RP) to unlock ${g.name}${specTag ? ` (${specTag})` : ""}. Earn RP by shipping games.`;
+    return {
+      kind: "type",
+      id: g.id,
+      name: g.name,
+      cost,
+      trending: false,
+      affordable,
+      shortBy,
+      label,
+      title,
+    };
+  });
+
+  return {
+    rp,
+    badgeTone,
+    hasTrendingLocked,
+    canAffordAny,
+    canAffordTrending,
+    canAffordGenre,
+    guidanceLine,
+    topicButtons,
+    typeButtons,
+  };
+}
+
 /**
  * Gives Days 1–3 (first-game onboarding) breathing room by gently deferring the
  * mid-build Creative Direction Spark into a clickable world + Build Card invitation

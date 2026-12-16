@@ -4024,6 +4024,45 @@ try {
   if (summerBoardLockCheck.hasLockedFav && !summerBoardLockCheck.trendLine.includes("🔒 Research")) {
     throw new Error(`Expected Board trend line to flag locked Summer trend with 🔒 Research: ${JSON.stringify(summerBoardLockCheck)}`);
   }
+  if (summerBoardLockCheck.hasLockedFav) {
+    const jumpBtnExists = await page.locator("#btn-board-jump-rd").count();
+    if (!jumpBtnExists) {
+      throw new Error("Expected #btn-board-jump-rd waypoint button when a Summer trending theme is research-locked");
+    }
+    await page.click("#btn-board-jump-rd");
+    await page.waitForTimeout(180);
+    const rdJumpCheck = await page.evaluate(() => {
+      const rd = document.getElementById("board-rd-details");
+      const body = document.getElementById("drawer-body");
+      const rdRect = rd?.getBoundingClientRect();
+      const bodyRect = body?.getBoundingClientRect();
+      const btns = [...(rd?.querySelectorAll(".btn-row-wrap button") || [])].map((b) => ({
+        text: b.textContent?.trim() || "",
+        title: b.title || "",
+        disabled: b.disabled,
+        kind: b.dataset.researchKind || "",
+        trending: b.dataset.trending || "",
+      }));
+      return {
+        rdOpen: Boolean(rd?.open),
+        rdVisible: Boolean(rdRect && bodyRect && rdRect.top < bodyRect.bottom - 10 && rdRect.bottom > bodyRect.top + 10),
+        focusedInRd: Boolean(document.activeElement?.closest("#board-rd-details")),
+        guidance: document.getElementById("board-rd-guidance")?.textContent?.trim() || "",
+        firstBtn: btns[0] || null,
+        allHaveTitles: btns.every((b) => b.title.length > 0),
+        genreSpecVisible: btns.filter((b) => b.kind === "type").every((b) => /\dd\/\$/.test(b.text)),
+      };
+    });
+    if (!rdJumpCheck.rdOpen || !rdJumpCheck.rdVisible || !rdJumpCheck.focusedInRd) {
+      throw new Error(`Expected #btn-board-jump-rd to open, scroll to, and focus Research Lab: ${JSON.stringify(rdJumpCheck)}`);
+    }
+    if (rdJumpCheck.firstBtn?.trending !== "true" || !rdJumpCheck.firstBtn?.text.includes("🔥")) {
+      throw new Error(`Expected trending locked theme to sort first with 🔥 badge in Research Lab: ${JSON.stringify(rdJumpCheck)}`);
+    }
+    if (!rdJumpCheck.allHaveTitles || !rdJumpCheck.genreSpecVisible || !rdJumpCheck.guidance.includes("Pitching needs no research.")) {
+      throw new Error(`Expected Research Lab guidance, titles, and genre specs: ${JSON.stringify(rdJumpCheck)}`);
+    }
+  }
   await page.click("#btn-drawer-close");
   await page.waitForTimeout(120);
   await page.click("#btn-mail");
