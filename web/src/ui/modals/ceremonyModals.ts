@@ -261,7 +261,7 @@ export function renderDayLedger(
   });
   host.overlay.querySelector("#btn-ledger-gazette")?.addEventListener("click", () => {
     host.audio.playUiClick();
-    host.close();
+    // Chain directly into Morning Gazette so focus & after-close hooks stay intact without flickering pause
     onWakeAndReadGazette?.();
   });
 }

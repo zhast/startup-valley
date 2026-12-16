@@ -130,17 +130,23 @@ export function renderEnodenShowcaseModal(
     setViewMode("diorama");
   });
 
-  void renderEnodenPosterDataUrl(input).then(({ dataUrl, meta }) => {
+  void renderEnodenPosterDataUrl(input).then(({ dataUrl, meta, artworkLoaded, artworkWidth, artworkHeight }) => {
     if (!alive) return;
     posterDataUrl = dataUrl;
     posterCaption = meta.caption;
     posterFilename = meta.filename;
+    imgEl.dataset.artworkLoaded = String(artworkLoaded);
+    imgEl.dataset.artworkWidth = String(artworkWidth);
+    imgEl.dataset.artworkHeight = String(artworkHeight);
+    if (!artworkLoaded) {
+      console.error("Enoden Station diorama artwork failed to load for commemorative train poster.");
+    }
     imgEl.src = dataUrl;
     dlLink.href = dataUrl;
     dlLink.download = meta.filename;
     if (pinBtn) {
-      pinBtn.disabled = false;
-      pinBtn.textContent = "📌 Pin Poster to Scrapbook";
+      pinBtn.disabled = !artworkLoaded;
+      pinBtn.textContent = artworkLoaded ? "📌 Pin Poster to Scrapbook" : "⚠ Artwork Missing";
     }
   });
 

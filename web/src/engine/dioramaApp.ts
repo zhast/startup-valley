@@ -65,6 +65,8 @@ export class DioramaApp {
   private lastDecorIds: StudioDecorId[] = [];
   private lastDecorPosters: StudioPosterSpec[] = [];
   private lastLaunchDayActive = false;
+  private dailySalesCelebrationCount = 0;
+  private lastSalesCelebrationCents = 0;
 
   private loaded: LoadedDiorama | null = null;
   private founder: CharacterActor | null = null;
@@ -582,9 +584,15 @@ export class DioramaApp {
   getPlacedStudioDecorIds(): StudioDecorId[] { return this.decor.getPlacedIds(); }
   isLaunchDayBuntingVisible(): boolean { return this.currentScene === "studio" && this.decor.isLaunchDayBuntingVisible(); }
 
+  getDailySalesCelebrationStats(): { count: number; lastCents: number } {
+    return { count: this.dailySalesCelebrationCount, lastCents: this.lastSalesCelebrationCents };
+  }
+
   /** Floating golden +$ and ★ sales sparkles over the studio veranda when daily launch sales land! */
   burstDailySalesCelebration(deltaCents: number, title?: string): void {
     if (deltaCents <= 0) return;
+    this.dailySalesCelebrationCount += 1;
+    this.lastSalesCelebrationCents = deltaCents;
     this.audio.playCoin();
     const dollars = Math.round(deltaCents / 100);
     const fx = this.founder?.x ?? 320;

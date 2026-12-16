@@ -95,6 +95,10 @@ const postcardUrl = compileModule("ui/postcard.ts", "postcard.mjs", {
   "./studioCrest": "./studioCrest.mjs",
 });
 const scrapbookUrl = compileModule("ui/scrapbook.ts", "scrapbook.mjs");
+const hudActionsUrl = compileModule("ui/hudActions.ts", "hudActions.mjs", {
+  "./japaneseTheme": "./japaneseTheme.mjs",
+  "./storyEngine": "./storyEngine.mjs",
+});
 
 const isoNav = await import(isoNavUrl);
 const audioMod = await import(audioUrl);
@@ -106,6 +110,7 @@ await import(boxArtUrl);
 const sceneDirector = await import(sceneDirectorUrl);
 const postcardMod = await import(postcardUrl);
 const scrapbookMod = await import(scrapbookUrl);
+const hudActionsMod = await import(hudActionsUrl);
 
 // ============================================================================
 // 1. isoNav.ts — Polygon Containment, Clamping & Doorway-Safe Pathfinding
@@ -1472,4 +1477,196 @@ test("shortcutHygiene: shouldAllowGlobalShortcut blocks hotkeys while typing or 
     storyEngine.shouldAllowGlobalShortcut({ key: "p", metaKey: true, targetTag: "BODY", modalOpen: false, dialogueOpen: false, crtOpen: false }),
     false,
   );
+});
+
+// ============================================================================
+// 15. Post-Wake Parity Regression Tests (Normal Wake vs Wake & Read Gazette)
+// ============================================================================
+function createWakeTestHarness(opts = {}) {
+  const calls = [];
+  let modalOpen = Boolean(opts.startModalOpen);
+  let dialogueOpen = false;
+  const afterClosedQueue = [];
+  const deferredQueue = [];
+  const host = {
+    state: {
+      journey: {
+        tycoon: {
+          developing: opts.developing ?? { id: "dev1", devDays: 1, ready: false },
+          history: opts.history ?? [{ id: "g1", review: { score: 8 } }],
+          calendar: opts.calendar ?? { year: 1, nextEvent: null },
+        },
+      },
+    },
+    app: {
+      burstDailySalesCelebration(delta, title) {
+        calls.push({ op: "salesBurst", delta, title });
+      },
+    },
+    modals: {
+      scheduleAfterAllClosed(fn) {
+        if (!modalOpen) fn();
+        else afterClosedQueue.push(fn);
+      },
+    },
+    isAnyModalOpen: () => modalOpen,
+    isDialogueOpen: () => dialogueOpen,
+    checkCareerMilestones(show) {
+      calls.push({ op: "milestones", show });
+      return 1;
+    },
+    openAwardsCeremony(_p, mark) {
+      calls.push({ op: "awards", mark });
+      modalOpen = true;
+      return true;
+    },
+    maybeTriggerStoryChapter() {
+      calls.push({ op: "story" });
+      if (opts.storyOpensDialogue) dialogueOpen = true;
+    },
+    openMidBuildSparkCard(force) {
+      calls.push({ op: "spark", force });
+      return true;
+    },
+    openMorningGazette() {
+      calls.push({ op: "gazette" });
+      modalOpen = true;
+    },
+    toast(msg) {
+      calls.push({ op: "toast", msg });
+    },
+  };
+
+  return {
+    host,
+    calls,
+    setModalOpen(v) {
+      modalOpen = v;
+    },
+    closeAllModals() {
+      modalOpen = false;
+      const list = afterClosedQueue.splice(0, afterClosedQueue.length);
+      for (const fn of list) fn();
+    },
+    schedule: (fn) => deferredQueue.push(fn),
+    flushDeferred() {
+      const list = deferredQueue.splice(0, deferredQueue.length);
+      for (const fn of list) fn();
+    },
+  };
+}
+
+test("postWake: Wake Up — Start Day X runs sales celebration, milestones, story & spark exactly once", () => {
+  const h = createWakeTestHarness();
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 4,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 42000,
+    liveLaunchTitle: "Kamakura Cat Bakery",
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [] }),
+  });
+
+  wake.wakeNormal();
+  // Calling twice must be idempotent (never duplicate sales burst or post-wake checks!)
+  wake.wakeNormal();
+  h.flushDeferred();
+
+  assert.equal(wake.hasRunPostWakeChecks(), true);
+  assert.equal(h.calls.filter((c) => c.op === "salesBurst").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "story").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "gazette").length, 0);
+});
+
+test("postWake: Wake Up & Read Gazette runs identical post-wake checks exactly once AFTER Gazette closes", () => {
+  const h = createWakeTestHarness({ startModalOpen: true });
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 4,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 42000,
+    liveLaunchTitle: "Kamakura Cat Bakery",
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [] }),
+  });
+
+  wake.wakeAndReadGazette();
+  // While Gazette is still open, post-wake checks must NOT prematurely interrupt or run!
+  h.flushDeferred();
+  assert.equal(wake.hasRunPostWakeChecks(), false);
+  assert.equal(h.calls.filter((c) => c.op === "gazette").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "salesBurst").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 0);
+
+  // Now close Gazette back to studio -> post-wake checks fire cleanly once!
+  h.closeAllModals();
+  h.flushDeferred();
+  assert.equal(wake.hasRunPostWakeChecks(), true);
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "story").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 1);
+
+  // Closing again or calling wakeNormal afterward must NEVER duplicate checks!
+  h.closeAllModals();
+  wake.wakeNormal();
+  h.flushDeferred();
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "story").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 1);
+});
+
+test("postWake: Wake Up & Read Gazette triggers Year-End Awards cleanly AFTER Gazette closes without clobbering", () => {
+  const h = createWakeTestHarness({
+    startModalOpen: true,
+    calendar: { year: 2, nextEvent: { id: "festival" } },
+  });
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 29,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 0,
+    liveLaunchTitle: null,
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [1] }),
+  });
+
+  wake.wakeAndReadGazette();
+  h.flushDeferred();
+  assert.equal(h.calls.filter((c) => c.op === "awards").length, 0);
+
+  h.closeAllModals();
+  h.flushDeferred();
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "awards").length, 1);
+  // Year-End Awards returns early so story/spark don't stack on top of the Awards modal
+  assert.equal(h.calls.filter((c) => c.op === "story").length, 0);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 0);
+});
+
+test("postWake: Story chapter cutscene opening suppresses mid-build spark overlap on both wake paths", () => {
+  const h = createWakeTestHarness({ startModalOpen: true, storyOpensDialogue: true });
+  const wake = hudActionsMod.createPostWakeOrchestrator({
+    nextDay: 5,
+    studioName: "Shonan Studio",
+    tycoon: h.host.state.journey.tycoon,
+    cashDelta: 0,
+    liveLaunchTitle: null,
+    host: h.host,
+    schedule: h.schedule,
+    getStoryState: () => ({ annualAwardYearsSeen: [] }),
+  });
+
+  wake.wakeAndReadGazette();
+  h.closeAllModals();
+  h.flushDeferred();
+
+  assert.equal(h.calls.filter((c) => c.op === "milestones").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "story").length, 1);
+  assert.equal(h.calls.filter((c) => c.op === "spark").length, 0);
 });

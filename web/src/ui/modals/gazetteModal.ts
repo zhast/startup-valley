@@ -99,7 +99,10 @@ export function renderMorningGazette(
     btn.addEventListener("click", () => {
       const action = btn.dataset.action as GazetteActionId;
       host.audio.playUiClick();
-      host.close();
+      // Modal-chaining targets (matcha, gift, field_notes) chain directly via beginOpen() preserving trigger focus!
+      if (action === "shrine" || action === "seasonal") {
+        host.close();
+      }
       onJumpAction(action);
     });
   });

@@ -55,6 +55,8 @@ export class StudioModals {
   private cleanups: Array<() => void> = [];
   private eqRafId: number | null = null;
   private lastFocused: HTMLElement | null = null;
+  private isChaining = false;
+  private afterAllClosed: Array<() => void> = [];
   private onPauseChange: (paused: boolean) => void;
   private readonly host: ModalHost;
 
@@ -72,7 +74,9 @@ export class StudioModals {
       isOpen: () => this.isOpen(),
       beginOpen: () => {
         const preservedFocus = this.isOpen() ? this.lastFocused : null;
+        this.isChaining = true;
         this.close();
+        this.isChaining = false;
         if (preservedFocus && preservedFocus.isConnected) this.lastFocused = preservedFocus;
         this.onPauseChange(true);
       },
@@ -95,6 +99,15 @@ export class StudioModals {
 
   isOpen(): boolean {
     return this.overlay.classList.contains("open");
+  }
+
+  /** Runs `fn` once the modal overlay truly returns to the closed world state (never firing mid-chain). */
+  scheduleAfterAllClosed(fn: () => void): void {
+    if (!this.isOpen()) {
+      fn();
+      return;
+    }
+    this.afterAllClosed.push(fn);
   }
 
   private applyDialogAttrs(explicitLabel?: string): HTMLElement | null {
@@ -137,10 +150,22 @@ export class StudioModals {
     this.overlay.innerHTML = "";
     const restore = this.lastFocused;
     this.lastFocused = null;
-    if (wasOpen && restore && restore.isConnected) {
-      restore.focus({ preventScroll: true });
+    if (!this.isChaining) {
+      if (wasOpen && restore && restore.isConnected) {
+        restore.focus({ preventScroll: true });
+      }
+      this.onPauseChange(false);
+      if (wasOpen && this.afterAllClosed.length > 0) {
+        const callbacks = this.afterAllClosed.splice(0, this.afterAllClosed.length);
+        for (const cb of callbacks) {
+          try {
+            cb();
+          } catch {
+            /* ignore */
+          }
+        }
+      }
     }
-    this.onPauseChange(false);
   }
 
   showReviewCeremony(product: any, onDone?: () => void, market?: PostMortemMarketContext): void {

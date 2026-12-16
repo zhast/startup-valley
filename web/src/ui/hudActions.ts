@@ -90,6 +90,106 @@ export async function executeRelease(host: HudLifecycleHost, productId: string):
   }
 }
 
+export interface PostWakeOrchestratorInput {
+  nextDay: number;
+  studioName: string;
+  tycoon: any;
+  cashDelta: number;
+  liveLaunchTitle: string | null;
+  host: {
+    state: any;
+    app: { burstDailySalesCelebration: (deltaCents: number, title?: string) => void };
+    modals: { scheduleAfterAllClosed: (fn: () => void) => void };
+    isAnyModalOpen: () => boolean;
+    isDialogueOpen: () => boolean;
+    checkCareerMilestones: (showToast?: boolean) => number;
+    openAwardsCeremony: (product?: any, markYearSeen?: boolean) => boolean;
+    maybeTriggerStoryChapter: () => void;
+    openMidBuildSparkCard: (force?: boolean) => boolean;
+    openMorningGazette: () => void;
+    toast: (msg: string) => void;
+  };
+  schedule?: (fn: () => void, delayMs: number) => void;
+  getStoryState?: () => { annualAwardYearsSeen: number[] };
+}
+
+/**
+ * Coordinates both End-of-Day wake paths ("Wake Up — Start Day X" and "Wake Up & Read Gazette 📰")
+ * so daily sales sparkles, career milestones, year-end awards, story chapters, and mid-build sparks
+ * execute with exact-once parity and sensible modal sequencing (never lost and never duplicated).
+ */
+export function createPostWakeOrchestrator(input: PostWakeOrchestratorInput): {
+  wakeNormal: () => void;
+  wakeAndReadGazette: () => void;
+  hasRunPostWakeChecks: () => boolean;
+} {
+  const { nextDay, studioName, tycoon, cashDelta, liveLaunchTitle, host } = input;
+  const defer = input.schedule ?? ((fn: () => void, ms: number) => {
+    window.setTimeout(fn, ms);
+  });
+  const readStory = input.getStoryState ?? (() => loadStoryState());
+
+  let salesCelebrated = false;
+  let postWakeScheduled = false;
+  let postWakeExecuted = false;
+
+  const celebrateDailySalesOnce = () => {
+    if (salesCelebrated) return;
+    salesCelebrated = true;
+    if (cashDelta > 0 && liveLaunchTitle) {
+      host.app.burstDailySalesCelebration(cashDelta, liveLaunchTitle);
+    }
+  };
+
+  const executePostWakeChecksOnce = () => {
+    if (postWakeExecuted) return;
+    postWakeExecuted = true;
+    host.checkCareerMilestones(true);
+    const curStory = readStory();
+    const curYear = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(nextDay / 28)));
+    const isYearEndAwards =
+      nextDay > 1 &&
+      (nextDay % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
+      (tycoon?.history ?? []).length > 0 &&
+      !curStory.annualAwardYearsSeen.includes(curYear);
+    if (isYearEndAwards && !host.isAnyModalOpen() && !host.isDialogueOpen()) {
+      host.openAwardsCeremony(undefined, true);
+      return;
+    }
+    host.maybeTriggerStoryChapter();
+    if (!host.isAnyModalOpen() && !host.isDialogueOpen()) {
+      const activeDev = host.state?.journey?.tycoon?.developing;
+      if (activeDev && !activeDev.ready && Number(activeDev.devDays ?? 0) >= 1) {
+        host.openMidBuildSparkCard(false);
+      }
+    }
+  };
+
+  const schedulePostWakeOnce = () => {
+    if (postWakeScheduled) return;
+    postWakeScheduled = true;
+    defer(executePostWakeChecksOnce, 220);
+  };
+
+  return {
+    wakeNormal: () => {
+      celebrateDailySalesOnce();
+      host.toast(`Day ${nextDay} begins at ${studioName}.`);
+      schedulePostWakeOnce();
+    },
+    wakeAndReadGazette: () => {
+      celebrateDailySalesOnce();
+      host.openMorningGazette();
+      // Run the exact same post-wake checks once the Gazette (and any chained modal) closes back to the studio!
+      host.modals.scheduleAfterAllClosed(() => {
+        host.toast(`Day ${nextDay} begins at ${studioName}.`);
+        schedulePostWakeOnce();
+      });
+    },
+    hasRunPostWakeChecks: () => postWakeExecuted,
+  };
+}
+
 export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
   if (!host.state) return;
   try {
@@ -130,35 +230,14 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
       activeLaunchTitle: liveLaunchTitle,
     });
 
-    const runPostWakeEvents = (openGazetteImmediately: boolean) => {
-      if (cashDelta > 0 && liveLaunchTitle) {
-        host.app.burstDailySalesCelebration(cashDelta, liveLaunchTitle);
-      }
-      if (openGazetteImmediately) {
-        host.openMorningGazette();
-        return;
-      }
-      host.toast(`Day ${nextDay} begins at ${host.studioName}.`);
-      window.setTimeout(() => {
-        host.checkCareerMilestones(true);
-        const curStory = loadStoryState();
-        const curYear = Math.max(1, Number(tycoon?.calendar?.year ?? Math.ceil(nextDay / 28)));
-        const isYearEndAwards =
-          nextDay > 1 &&
-          (nextDay % 28 === 1 || tycoon?.calendar?.nextEvent?.id === "festival") &&
-          (tycoon?.history ?? []).length > 0 &&
-          !curStory.annualAwardYearsSeen.includes(curYear);
-        if (isYearEndAwards && !host.isAnyModalOpen() && !host.isDialogueOpen()) {
-          host.openAwardsCeremony(undefined, true);
-          return;
-        }
-        host.maybeTriggerStoryChapter();
-        const activeDev = host.state?.journey?.tycoon?.developing;
-        if (activeDev && !activeDev.ready && Number(activeDev.devDays ?? 0) >= 1) {
-          host.openMidBuildSparkCard(false);
-        }
-      }, 220);
-    };
+    const wake = createPostWakeOrchestrator({
+      nextDay,
+      studioName: host.studioName,
+      tycoon,
+      cashDelta,
+      liveLaunchTitle,
+      host,
+    });
 
     host.modals.showDayLedger(
       {
@@ -178,8 +257,8 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
         highlights,
         canOpenGazette: nextDay >= 2,
       },
-      () => runPostWakeEvents(false),
-      () => runPostWakeEvents(true),
+      () => wake.wakeNormal(),
+      () => wake.wakeAndReadGazette(),
     );
   } catch (e: any) {
     host.toast(sanitizeText(e.message || "Could not advance day"));

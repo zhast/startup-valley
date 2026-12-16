@@ -267,7 +267,13 @@ export function formatEnodenPosterMeta(input: EnodenPosterInput): FormattedEnode
 
 export async function renderEnodenPosterDataUrl(
   input: EnodenPosterInput,
-): Promise<{ dataUrl: string; meta: FormattedEnodenPosterMeta }> {
+): Promise<{
+  dataUrl: string;
+  meta: FormattedEnodenPosterMeta;
+  artworkLoaded: boolean;
+  artworkWidth: number;
+  artworkHeight: number;
+}> {
   const meta = formatEnodenPosterMeta(input);
   const W = 1040;
   const H = 720;
@@ -325,9 +331,15 @@ export async function renderEnodenPosterDataUrl(
 
   // 3. Centerpiece Enoden Station floating-island diorama blended seamlessly on #ebe4d4!
   const artSrc = input.artworkUrl || "./art/enoden-station-diorama.jpg";
+  let artworkLoaded = false;
+  let artworkWidth = 0;
+  let artworkHeight = 0;
   await new Promise<void>((resolve) => {
     const img = new Image();
     img.onload = () => {
+      artworkWidth = img.naturalWidth || 0;
+      artworkHeight = img.naturalHeight || 0;
+      artworkLoaded = artworkWidth > 0 && artworkHeight > 0;
       ctx.imageSmoothingEnabled = true;
       const drawW = 880;
       const drawH = 495;
@@ -336,7 +348,15 @@ export async function renderEnodenPosterDataUrl(
       ctx.drawImage(img, dx, dy, drawW, drawH);
       resolve();
     };
-    img.onerror = () => resolve();
+    img.onerror = () => {
+      artworkLoaded = false;
+      ctx.fillStyle = "#842319";
+      ctx.font = "bold 14px ui-monospace, SFMono-Regular, Menlo, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("Enoden Station diorama artwork failed to load", W / 2, 330);
+      ctx.textAlign = "left";
+      resolve();
+    };
     img.src = artSrc;
   });
 
@@ -424,5 +444,5 @@ export async function renderEnodenPosterDataUrl(
     });
   }
 
-  return { dataUrl: canvas.toDataURL("image/png"), meta };
+  return { dataUrl: canvas.toDataURL("image/png"), meta, artworkLoaded, artworkWidth, artworkHeight };
 }

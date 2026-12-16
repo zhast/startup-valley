@@ -285,7 +285,21 @@ try {
   console.log("PITCH_READINESS_AND_FOCUS_PILLS_PASS:", JSON.stringify(pitchFold));
 
   await page.click("#btn-start-dev");
-  await page.waitForTimeout(220);
+  await page.waitForTimeout(240);
+  // Verify chosen Craft Focus ("design") genuinely persisted into authoritative worker developing state!
+  const workerFocusCheck = await page.evaluate(async () => {
+    const boot = await window.__SV_DIORAMA__.worker.bootstrap();
+    const dev = boot?.journey?.tycoon?.developing;
+    return {
+      developingId: dev?.id || null,
+      focusId: dev?.focus?.id || null,
+      focusStat: dev?.focus?.stat || null,
+    };
+  });
+  if (!workerFocusCheck.developingId || workerFocusCheck.focusId !== "design") {
+    throw new Error(`Expected chosen Craft Focus "design" to reach authoritative worker state, got: ${JSON.stringify(workerFocusCheck)}`);
+  }
+  console.log("AUTHORITATIVE_CRAFT_FOCUS_PASS:", JSON.stringify(workerFocusCheck));
 
   // Verify Mid-Build Creative Direction Spark Card + real harness action!
   await page.evaluate(() => window.__SV_DIORAMA__.hud.openMidBuildSparkCard(true));
@@ -414,7 +428,7 @@ try {
   await page.waitForTimeout(240);
   console.log("CHAPTER_2_PASS:", ch2Speakers.join(" -> "));
 
-  // Verify Launch-Day Celebration Bunting + Launch Week Fan Review Ticker + Seamless Ledger -> Gazette!
+  // Verify Launch-Day Celebration Bunting + Launch Week Fan Review Ticker + Positive Daily Sales Celebration + Seamless Ledger -> Gazette!
   const buntingActive = await page.evaluate(() => window.__SV_DIORAMA__.app.isLaunchDayBuntingVisible());
   if (!buntingActive) {
     throw new Error("Expected Launch-Day Celebration Bunting on studio doorway during Launch Week!");
@@ -423,33 +437,75 @@ try {
   if (!fanQuoteTxt || !fanQuoteTxt.includes("@")) {
     throw new Error(`Expected Launch Week Fan Review Ticker quote, got: ${fanQuoteTxt}`);
   }
+  // End release day (Day 6 -> Day 7: release-day sales already booked on Day 6), then End Day 7 -> Day 8 to book real positive Day 2 tail sales!
+  await page.click("#btn-end-day");
+  await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
+  await page.click("#btn-ledger-wake");
+  await page.waitForTimeout(260);
+  if (await page.locator("#portrait-dialogue.open").count()) {
+    await page.locator(".dialogue-actions button").first().click();
+    await page.waitForTimeout(180);
+  }
   await page.click("#btn-end-day");
   await page.waitForSelector("#day-ledger-modal", { timeout: 8000 });
   await page.waitForTimeout(220);
-  const ledgerCheck = await page.evaluate(() => ({
-    highlights: document.getElementById("ledger-highlights")?.textContent?.trim() || "",
-    hasGazetteBtn: Boolean(document.getElementById("btn-ledger-gazette")),
-  }));
-  if (!ledgerCheck.highlights.includes("Launch Week") || !ledgerCheck.hasGazetteBtn) {
-    throw new Error(`Expected Launch Week Highlights & Wake-Up-and-Read-Gazette CTA on Day Ledger: ${JSON.stringify(ledgerCheck)}`);
+  const ledgerCheck = await page.evaluate(() => {
+    const rows = [...document.querySelectorAll("#day-ledger-modal .ledger-row")].map((r) => r.textContent?.trim() || "");
+    const cashRow = rows.find((r) => r.includes("Daily Sales")) || "";
+    const m = cashRow.match(/\+\$([0-9,]+)/);
+    const positiveDollars = m ? Number(m[1].replace(/,/g, "")) : 0;
+    return {
+      highlights: document.getElementById("ledger-highlights")?.textContent?.trim() || "",
+      hasGazetteBtn: Boolean(document.getElementById("btn-ledger-gazette")),
+      cashRow,
+      positiveDollars,
+    };
+  });
+  if (!ledgerCheck.highlights.includes("Launch Week") || !ledgerCheck.hasGazetteBtn || ledgerCheck.positiveDollars <= 0) {
+    throw new Error(`Expected Launch Week Highlights, positive Day-2 sales & Wake-Up-and-Read-Gazette CTA on Day Ledger: ${JSON.stringify(ledgerCheck)}`);
   }
   await page.screenshot({ path: resolve(OUT_DIR, "36_launch_day_bunting_and_ledger.png") });
-  // Seamless 1-click Sleep Ledger -> Morning Gazette + Shortcut Hygiene check!
+  // Seamless 1-click Sleep Ledger -> Morning Gazette + positive daily-sales burst + multi-key shortcut suppression + post-wake parity!
   await page.click("#btn-ledger-gazette");
   await page.waitForSelector("#morning-gazette-modal", { timeout: 5000 });
   await page.waitForTimeout(180);
-  // Pressing "1" while Morning Gazette is open MUST NOT open the studio drawer!
-  await page.keyboard.press("1");
-  await page.waitForTimeout(120);
-  const drawerOpenedWhileModal = await page.evaluate(() =>
-    document.getElementById("studio-drawer")?.classList.contains("open") ?? false,
-  );
-  if (drawerOpenedWhileModal) {
-    throw new Error("Shortcut hygiene failed: pressing '1' opened Studio Drawer while Gazette modal was active!");
+  const salesBurst = await page.evaluate(() => window.__SV_DIORAMA__.app.getDailySalesCelebrationStats());
+  if (salesBurst.count < 1 || salesBurst.lastCents <= 0) {
+    throw new Error(`Expected positive daily-sales celebration to trigger on wake, got: ${JSON.stringify(salesBurst)}`);
+  }
+  // Focus the dialog surface (tabindex="-1") so native Space-on-button click doesn't trigger a modal CTA,
+  // then press global hotkeys (1, g, m, p, Space) and assert every single one is suppressed!
+  const speedBefore = await page.evaluate(() => {
+    document.getElementById("morning-gazette-modal")?.focus();
+    return window.__SV_DIORAMA__.app.getClockSpeed();
+  });
+  for (const key of ["1", "g", "m", "p", "Space"]) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(60);
+  }
+  const suppressionCheck = await page.evaluate(() => ({
+    gazetteStillOpen: Boolean(document.getElementById("morning-gazette-modal")),
+    drawerOpened: document.getElementById("studio-drawer")?.classList.contains("open") ?? false,
+    worldMapOpened: Boolean(document.getElementById("world-map-modal")),
+    photoModeOn: document.getElementById("hud-layer")?.classList.contains("photo-mode") ?? false,
+    speedAfter: window.__SV_DIORAMA__.app.getClockSpeed(),
+  }));
+  if (
+    !suppressionCheck.gazetteStillOpen ||
+    suppressionCheck.drawerOpened ||
+    suppressionCheck.worldMapOpened ||
+    suppressionCheck.photoModeOn ||
+    suppressionCheck.speedAfter !== speedBefore
+  ) {
+    throw new Error(`Browser shortcut suppression failed while Gazette open: ${JSON.stringify({ speedBefore, ...suppressionCheck })}`);
   }
   await page.click("#btn-gazette-done");
-  await page.waitForTimeout(180);
-  console.log("LAUNCH_DAY_BUNTING_AND_LEDGER_GAZETTE_PASS:", JSON.stringify({ buntingActive, fanQuoteTxt, ...ledgerCheck }));
+  await page.waitForTimeout(320);
+  const postWakeToast = await page.locator("#hud-toast").textContent();
+  if (!postWakeToast || !postWakeToast.includes("begins at")) {
+    throw new Error(`Expected post-wake lifecycle toast after closing Gazette, got: ${postWakeToast}`);
+  }
+  console.log("LAUNCH_DAY_BUNTING_SALES_AND_LEDGER_GAZETTE_PASS:", JSON.stringify({ buntingActive, salesBurst, positiveDollars: ledgerCheck.positiveDollars, suppressionCheck, postWakeToast }));
 
   // =========================================================================
   // 2b. PLAYABLE 16-BIT RETRO CRT MINI-PREVIEW (Animated Canvas + Space/Click Score!)
@@ -1190,8 +1246,11 @@ try {
   console.log("FOUNDER_WARDROBE_AND_CREST_PASS:", JSON.stringify(identityCheck));
 
   // =========================================================================
-  // 5f-5. ENODEN COASTAL LINE ILLUSTRATED SHOWCASE & COMMEMORATIVE TRAIN POSTER!
+  // 5f-5. ENODEN COASTAL LINE SHOWCASE (ALL 3 ENTRY POINTS, REAL ARTWORK LOAD,
+  //       DIORAMA PLATE TOGGLE & CHAINED-MODAL FOCUS RESTORATION)!
   // =========================================================================
+  // Entry Point 1: World Map (#btn-map -> #btn-map-enoden-showcase)
+  await page.focus("#btn-map");
   await page.click("#btn-map");
   await page.waitForSelector("#btn-map-enoden-showcase", { timeout: 5000 });
   await page.click("#btn-map-enoden-showcase");
@@ -1199,7 +1258,8 @@ try {
   await page.waitForFunction(
     () => {
       const btn = document.getElementById("btn-enoden-pin");
-      return btn && !btn.hasAttribute("disabled");
+      const img = document.getElementById("enoden-preview-img");
+      return btn && !btn.hasAttribute("disabled") && img?.dataset.artworkLoaded === "true";
     },
     { timeout: 10000 },
   );
@@ -1214,6 +1274,9 @@ try {
       ariaModal: modal?.getAttribute("aria-modal"),
       isPng: src.startsWith("data:image/png"),
       srcBytes: src.length,
+      artworkLoaded: img?.dataset.artworkLoaded === "true",
+      artworkWidth: Number(img?.dataset.artworkWidth || 0),
+      artworkHeight: Number(img?.dataset.artworkHeight || 0),
       downloadName: dl,
     };
   });
@@ -1222,10 +1285,29 @@ try {
     enodenCheck.ariaModal !== "true" ||
     !enodenCheck.isPng ||
     enodenCheck.srcBytes < 20000 ||
+    !enodenCheck.artworkLoaded ||
+    enodenCheck.artworkWidth !== 960 ||
+    enodenCheck.artworkHeight !== 540 ||
     !enodenCheck.downloadName.includes("enoden-poster")
   ) {
     throw new Error(`Enoden Coastal Line Showcase check failed: ${JSON.stringify(enodenCheck)}`);
   }
+  // Toggle Station Diorama Plate tab -> verify direct JPEG naturalWidth === 960, then switch back to Train Poster!
+  await page.click("#btn-enoden-view-diorama");
+  await page.waitForFunction(
+    () => {
+      const img = document.getElementById("enoden-preview-img");
+      return img && img.complete && img.naturalWidth === 960 && img.naturalHeight === 540;
+    },
+    { timeout: 5000 },
+  );
+  const dioramaPlateOk = await page.evaluate(() => {
+    const img = document.getElementById("enoden-preview-img");
+    return Boolean(img?.getAttribute("src")?.includes("enoden-station-diorama.jpg") && img.naturalWidth === 960);
+  });
+  if (!dioramaPlateOk) throw new Error("Enoden Station Diorama Plate toggle did not load 960x540 JPEG!");
+  await page.click("#btn-enoden-view-poster");
+  await page.waitForTimeout(160);
   // Pin Commemorative Enoden Train Poster straight into Kamakura Photo Scrapbook!
   await page.click("#btn-enoden-pin");
   await page.waitForFunction(
@@ -1236,7 +1318,43 @@ try {
   await page.screenshot({ path: resolve(OUT_DIR, "37_enoden_coastal_showcase.png") });
   await page.click("#btn-enoden-done");
   await page.waitForTimeout(180);
-  console.log("ENODEN_COASTAL_SHOWCASE_AND_POSTER_PASS:", JSON.stringify(enodenCheck));
+  const focusAfterMapChain = await page.evaluate(() => document.activeElement?.id || "");
+  if (focusAfterMapChain !== "btn-map") {
+    throw new Error(`Expected chained modal focus restoration back to #btn-map, got: "${focusAfterMapChain}"`);
+  }
+
+  // Entry Point 2: Studio Chronicle (#btn-story-journal -> #btn-chronicle-enoden -> Escape -> focus restored!)
+  await page.focus("#btn-story-journal");
+  await page.click("#btn-story-journal");
+  await page.waitForSelector("#btn-chronicle-enoden", { timeout: 5000 });
+  await page.click("#btn-chronicle-enoden");
+  await page.waitForFunction(
+    () => document.getElementById("enoden-preview-img")?.dataset.artworkLoaded === "true",
+    { timeout: 8000 },
+  );
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(180);
+  const focusAfterChronicleChain = await page.evaluate(() => document.activeElement?.id || "");
+  if (focusAfterChronicleChain !== "btn-story-journal") {
+    throw new Error(`Expected chained modal focus restoration back to #btn-story-journal, got: "${focusAfterChronicleChain}"`);
+  }
+
+  // Entry Point 3: Morning Gazette (#btn-mail -> #btn-gazette-enoden -> Close -> focus restored!)
+  await page.focus("#btn-mail");
+  await page.click("#btn-mail");
+  await page.waitForSelector("#btn-gazette-enoden", { timeout: 5000 });
+  await page.click("#btn-gazette-enoden");
+  await page.waitForFunction(
+    () => document.getElementById("enoden-preview-img")?.dataset.artworkLoaded === "true",
+    { timeout: 8000 },
+  );
+  await page.click("#btn-enoden-done");
+  await page.waitForTimeout(180);
+  const focusAfterGazetteChain = await page.evaluate(() => document.activeElement?.id || "");
+  if (focusAfterGazetteChain !== "btn-mail") {
+    throw new Error(`Expected chained modal focus restoration back to #btn-mail, got: "${focusAfterGazetteChain}"`);
+  }
+  console.log("ENODEN_ALL_3_ENTRIES_AND_CHAINED_FOCUS_PASS:", JSON.stringify({ ...enodenCheck, dioramaPlateOk, focusAfterMapChain, focusAfterChronicleChain, focusAfterGazetteChain }));
 
   // =========================================================================
   // 5c. REN'S COASTAL JUKEBOX + CALM MOTION & ARIA ACCESSIBILITY CHECKS!
@@ -1367,7 +1485,15 @@ try {
     if (db) db.scrollTop = 0;
   });
   await page.waitForTimeout(260);
+  const mobilePitchFold = await page.evaluate(() => {
+    const btn = document.getElementById("btn-start-dev")?.getBoundingClientRect();
+    return { top: btn ? Math.round(btn.top) : -1, bottom: btn ? Math.round(btn.bottom) : 9999, vh: window.innerHeight };
+  });
+  if (mobilePitchFold.bottom > mobilePitchFold.vh) {
+    throw new Error(`#btn-start-dev clipped below fold on 390x844 mobile bottom-sheet: ${JSON.stringify(mobilePitchFold)}`);
+  }
   await page.screenshot({ path: resolve(OUT_DIR, "15_mobile_390x844_responsive.png") });
+  console.log("MOBILE_390x844_PITCH_ABOVE_FOLD_PASS:", JSON.stringify(mobilePitchFold));
   await page.click("#btn-drawer-close");
   await page.waitForTimeout(180);
 
