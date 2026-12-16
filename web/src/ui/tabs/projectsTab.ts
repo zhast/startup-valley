@@ -11,6 +11,7 @@ import {
   computeLaunchPostMortem,
   displayProductName,
   generateCozyGameTitle,
+  getFriendship,
   sanitizeText,
   saveCustomGameTitle,
   topicIcon,
@@ -18,7 +19,14 @@ import {
   typeIcon,
   typeName,
 } from "../japaneseTheme";
-import { getRumoredCombos } from "../storyEngine";
+import {
+  computeTeamCraftReadiness,
+  computeTeamMemberMood,
+  getRumoredCombos,
+  hasMatchaInspiredToday,
+  loadStoryState,
+  PITCH_FOCUS_PILLS,
+} from "../storyEngine";
 import { fmtMoney, type DrawerTabContext } from "./tabContext";
 
 export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTabContext): void {
@@ -366,15 +374,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     const isFavored = favoredIds.has(pitch.selectedTopic);
     const isRivalTopic = rivalTopicId === pitch.selectedTopic;
 
-    let fitBadge = `<span class="badge">New Combo — Discover on Launch</span>`;
-    if (discoveredFit === "great") fitBadge = `<span class="badge great">★ Discovered Great Combo!</span>`;
-    else if (discoveredFit === "good") fitBadge = `<span class="badge">✓ Good Fit</span>`;
-    else if (discoveredFit === "okay") fitBadge = `<span class="badge amber">Okay Fit</span>`;
-    else if (discoveredFit === "bad") fitBadge = `<span class="badge danger">Tough Match</span>`;
-    else if (isRumored) fitBadge = `<span class="badge rumor">💡 Rumored Great Fit! (Field Note)</span>`;
-
     const sizes: any[] = tycoon.sizeOptions ?? [{ id: "catalog", label: "Standard" }, { id: "short", label: "Mini (-1d)" }, { id: "long", label: "Epic (+1d)" }];
-    const focuses: any[] = tycoon.focusOptions ?? [{ id: "balanced", label: "Balanced" }, { id: "design", label: "Design" }, { id: "tech", label: "Code" }, { id: "hype", label: "Hype" }];
+    const focuses: any[] = tycoon.focusOptions ?? PITCH_FOCUS_PILLS;
     const audiences: any[] = tycoon.audienceOptions ?? [{ id: "everyone", label: "Everyone" }, { id: "regulars", label: "Series Fans" }, { id: "newcomers", label: "New Players" }];
     const prices: any[] = tycoon.priceSteps ?? [{ percent: 80, label: "-20% Indie" }, { percent: 100, label: "Standard" }, { percent: 120, label: "+20% Deluxe" }];
     const mktOpts: any[] = tycoon.marketingOptions ?? [{ id: "none", label: "Word of Mouth", costCents: 0, enabled: true }];
@@ -383,7 +384,45 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     const selTypeObj = types.find((t) => t.id === pitch.selectedType) ?? types[0];
     const baseDays = Number(selTypeObj?.devDays ?? 3);
     const estDays = Math.max(2, baseDays + (pitch.selectedSize === "short" ? -1 : pitch.selectedSize === "long" ? 1 : 0));
-    const teamCount = 1 + (ctx.state?.employees?.length ?? 0);
+
+    // Compute live Team Craft Readiness purely from authoritative tycoon.staff & current mood cues
+    const storySt = loadStoryState();
+    const curDay = Number(ctx.state?.clock?.day ?? 1);
+    const matchaToday = hasMatchaInspiredToday(curDay);
+    const recentHitScore = shippedHistory.reduce((m: number, g: any) => Math.max(m, Number(g.review?.score ?? 0)), 0);
+    const hiredStaff: any[] = (tycoon.staff ?? []).filter((s: any) => s.hired);
+    const inspiredCount = hiredStaff.filter((s: any) => {
+      const id = String(s.id);
+      const mood = computeTeamMemberMood({
+        charId: id,
+        isDeveloping: false,
+        bugsCount: 0,
+        crunchActive: s.pace?.value === "crunch",
+        townDayTaken: Boolean(tycoon.townDay?.taken),
+        recentHitScore,
+        lovedGiftReceived: storySt.lovedGiftChars.includes(id),
+        hearts: id === "founder" ? 0 : getFriendship(id).hearts,
+        matchaInspiredToday: matchaToday,
+      });
+      return mood.id === "inspired";
+    }).length;
+    const readiness = computeTeamCraftReadiness({
+      staff: hiredStaff,
+      inspiredCount,
+      engineId: pitch.selectedEngine || null,
+      discoveredFit,
+      isRumored,
+      isFavored,
+      isRivalTopic,
+    });
+    const teamCount = readiness.teamCount;
+
+    const focusPillsHtml = PITCH_FOCUS_PILLS.map((fp) => {
+      const matchOpt = focuses.find((f: any) => f.id === fp.id);
+      const lbl = matchOpt?.id === "tech" ? "Code" : matchOpt?.label || fp.label;
+      const sel = pitch.selectedFocus === fp.id;
+      return `<button type="button" class="craft-focus-pill ${sel ? "active" : ""}" data-focus="${fp.id}" aria-pressed="${sel}">${fp.icon} ${lbl}</button>`;
+    }).join("");
 
     const pitchBoxUrl = renderBoxArtDataUrl({
       topicId: pitch.selectedTopic,
@@ -465,31 +504,32 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         <label>Genre <span style="opacity:0.7;font-weight:500">(★ Discovered Great · 💡 Field Note Hint)</span></label>
         <div class="pitch-chip-grid" id="pitch-type-chips">${typeChipsHtml}</div>
       </div>
-      <div class="btn-row-wrap">
-        ${fitBadge}
-        ${isFavored ? `<span class="badge great">🔥 Season Trend +20%</span>` : ""}
-        ${isRivalTopic ? `<span class="badge danger">⚠ Rival Clash (-10%)</span>` : ""}
+      <div class="team-readiness-strip" id="team-readiness-strip">
+        <span class="readiness-pill stat">🎨 Des <strong>${readiness.totalDesign}</strong> · ⚙ Code <strong>${readiness.totalTech}</strong> · 📣 Hype <strong>${readiness.totalHype}</strong></span>
+        ${readiness.inspiredCount > 0 ? `<span class="readiness-pill inspired">✨ ${readiness.inspiredCount} Inspired</span>` : ""}
+        <span class="readiness-pill engine">${readiness.engineLabel}</span>
+        <span class="readiness-pill tone-${readiness.synergyTone}">${readiness.synergyLabel}</span>
       </div>
       <div class="cart-designer-strip" id="cart-designer-strip">
         <span class="cart-designer-lbl">🎨 Shell</span>
         <div class="cart-shell-row">${shellSwatchesHtml}</div>
         <div class="cart-sticker-row">${stickerPillsHtml}</div>
       </div>
-      <div class="field-grid-2">
+      <div class="field-row">
+        <label>Craft Focus</label>
+        <div class="craft-focus-row" id="pitch-focus-pills">${focusPillsHtml}</div>
+      </div>
+      <div class="field-grid-3">
         <div class="field-row">
           <label for="sel-size">Scope</label>
           <select id="sel-size">${sizes.map((s) => `<option value="${s.id}" ${s.id === pitch.selectedSize ? "selected" : ""}>${s.label}</option>`).join("")}</select>
-        </div>
-        <div class="field-row">
-          <label for="sel-focus">Craft Focus</label>
-          <select id="sel-focus">${focuses.map((f) => `<option value="${f.id}" ${f.id === pitch.selectedFocus ? "selected" : ""}>${f.label}</option>`).join("")}</select>
         </div>
         <div class="field-row">
           <label for="sel-audience">Audience</label>
           <select id="sel-audience">${audiences.map((a) => `<option value="${a.id}" ${a.id === pitch.selectedAudience ? "selected" : ""}>${a.label}</option>`).join("")}</select>
         </div>
         <div class="field-row">
-          <label for="sel-price">Launch Price</label>
+          <label for="sel-price">Price</label>
           <select id="sel-price">${prices.map((p) => `<option value="${p.percent}" ${Number(p.percent) === pitch.selectedPrice ? "selected" : ""}>${p.label}</option>`).join("")}</select>
         </div>
       </div>
@@ -562,8 +602,23 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         ctx.renderDrawer();
       });
     });
+    card.querySelectorAll<HTMLButtonElement>("#pitch-focus-pills .craft-focus-pill").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        ctx.app.audio.playUiClick();
+        pitch.selectedFocus = btn.dataset.focus || "balanced";
+        card.querySelectorAll<HTMLButtonElement>("#pitch-focus-pills .craft-focus-pill").forEach((b) => {
+          const active = b === btn;
+          b.classList.toggle("active", active);
+          b.setAttribute("aria-pressed", String(active));
+        });
+      });
+    });
     card.querySelector<HTMLSelectElement>("#sel-size")!.addEventListener("change", (e) => {
       pitch.selectedSize = (e.target as HTMLSelectElement).value;
+      ctx.renderDrawer();
+    });
+    card.querySelector<HTMLSelectElement>("#sel-engine")!.addEventListener("change", (e) => {
+      pitch.selectedEngine = (e.target as HTMLSelectElement).value;
       ctx.renderDrawer();
     });
 
@@ -574,7 +629,6 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     startBtn.addEventListener("click", async () => {
       ctx.app.audio.playUiClick();
       pitch.selectedSize = (card.querySelector("#sel-size") as HTMLSelectElement).value;
-      pitch.selectedFocus = (card.querySelector("#sel-focus") as HTMLSelectElement).value;
       pitch.selectedAudience = (card.querySelector("#sel-audience") as HTMLSelectElement).value;
       pitch.selectedPrice = Number((card.querySelector("#sel-price") as HTMLSelectElement).value || 100);
       pitch.selectedMarketing = (card.querySelector("#sel-mkt") as HTMLSelectElement).value;

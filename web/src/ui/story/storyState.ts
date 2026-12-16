@@ -1132,3 +1132,87 @@ export function getCrtMedalTier(score: number): CrtMedalTier | null {
   }
   return null;
 }
+
+// ---------------------------------------------------------------------------
+// Pre-Production Craft Focus Pills & Live Team Craft Readiness Aggregation
+// ---------------------------------------------------------------------------
+export interface PitchFocusPillDef {
+  id: "balanced" | "design" | "tech" | "hype";
+  icon: string;
+  label: string;
+}
+
+export const PITCH_FOCUS_PILLS: PitchFocusPillDef[] = [
+  { id: "balanced", icon: "⚖", label: "Balanced" },
+  { id: "design",   icon: "🎨", label: "Design" },
+  { id: "tech",     icon: "⚙", label: "Code" },
+  { id: "hype",     icon: "📣", label: "Hype" },
+];
+
+export interface TeamCraftReadiness {
+  totalDesign: number;
+  totalTech: number;
+  totalHype: number;
+  teamCount: number;
+  inspiredCount: number;
+  engineLabel: string;
+  synergyLabel: string;
+  synergyTone: "great" | "amber" | "danger" | "good";
+}
+
+export function computeTeamCraftReadiness(input: {
+  staff: Array<{ id?: string; hired?: boolean; design?: number; tech?: number; hype?: number }>;
+  inspiredCount?: number;
+  engineId?: string | null;
+  discoveredFit?: string | null;
+  isRumored?: boolean;
+  isFavored?: boolean;
+  isRivalTopic?: boolean;
+}): TeamCraftReadiness {
+  const active = (input.staff ?? []).filter((s) => s.hired !== false);
+  const totalDesign = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.design ?? 0)), 0) : 2;
+  const totalTech = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.tech ?? 0)), 0) : 2;
+  const totalHype = active.length > 0 ? active.reduce((sum, s) => sum + Math.max(0, Number(s.hype ?? 0)), 0) : 2;
+  const teamCount = Math.max(1, active.length);
+  const inspiredCount = Math.max(0, Math.min(teamCount, Math.floor(Number(input.inspiredCount ?? 0))));
+  const engineLabel = input.engineId ? "Kuma2D (+1★)" : "Hand-Rolled";
+
+  let synergyLabel = "🌿 Fresh Combo";
+  let synergyTone: TeamCraftReadiness["synergyTone"] = "good";
+  if (input.isFavored && input.discoveredFit === "great") {
+    synergyLabel = "★ Great + 🔥 +20%";
+    synergyTone = "great";
+  } else if (input.isFavored) {
+    synergyLabel = "🔥 Trend +20%";
+    synergyTone = "great";
+  } else if (input.isRivalTopic) {
+    synergyLabel = "⚠ Rival −10%";
+    synergyTone = "danger";
+  } else if (input.discoveredFit === "great") {
+    synergyLabel = "★ Great Fit";
+    synergyTone = "great";
+  } else if (input.isRumored) {
+    synergyLabel = "💡 Rumor Hint";
+    synergyTone = "amber";
+  } else if (input.discoveredFit === "bad") {
+    synergyLabel = "× Tough Fit";
+    synergyTone = "danger";
+  } else if (input.discoveredFit === "okay") {
+    synergyLabel = "△ Okay Fit";
+    synergyTone = "amber";
+  } else if (input.discoveredFit === "good") {
+    synergyLabel = "✓ Good Fit";
+    synergyTone = "good";
+  }
+
+  return {
+    totalDesign,
+    totalTech,
+    totalHype,
+    teamCount,
+    inspiredCount,
+    engineLabel,
+    synergyLabel,
+    synergyTone,
+  };
+}
