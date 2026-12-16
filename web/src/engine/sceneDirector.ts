@@ -104,6 +104,46 @@ export function getUndiscoveredFieldNotesForDiorama(dioramaId: string, discovere
   return KAMAKURA_FIELD_NOTES.filter((n) => n.dioramaId === dioramaId && !discoveredIds.has(n.id));
 }
 
+export function findNearestFieldNote(
+  founderX: number,
+  founderY: number,
+  notes: readonly FieldNoteSpec[],
+  maxDist = 74,
+): FieldNoteSpec | null {
+  let best: FieldNoteSpec | null = null;
+  let bestD = maxDist;
+  for (const n of notes) {
+    const d = Math.hypot(founderX - n.x, founderY - n.y);
+    if (d <= bestD) {
+      bestD = d;
+      best = n;
+    }
+  }
+  return best;
+}
+
+export type WorldInteractTarget =
+  | { kind: "portal"; id: string }
+  | { kind: "station"; id: string }
+  | { kind: "field_note"; id: string }
+  | null;
+
+/**
+ * Strict open-world `[E]` priority arbitration:
+ * Walk-off exit portals > nearby stations > nearby undiscovered Field Note.
+ * Guarantees optional Field Notes never hijack scene exits or ordinary station controls.
+ */
+export function resolveWorldInteractTarget(input: {
+  activePortalId?: string | null;
+  nearbyStationId?: string | null;
+  nearbyFieldNoteId?: string | null;
+}): WorldInteractTarget {
+  if (input.activePortalId) return { kind: "portal", id: input.activePortalId };
+  if (input.nearbyStationId) return { kind: "station", id: input.nearbyStationId };
+  if (input.nearbyFieldNoteId) return { kind: "field_note", id: input.nearbyFieldNoteId };
+  return null;
+}
+
 export function getDeskBugSpots(studioTier: 1 | 2, bugsCount: number): Array<[number, number]> {
   if (bugsCount <= 0) return [];
   const spots: Array<[number, number]> =

@@ -5014,3 +5014,48 @@ test("Field Note mementos: Chronicle surfaces only discovered notes with title/p
   assert.equal(mementos[1].id, "fn_town_pier");
   assert.equal(mementos[1].title, "Harbor Gulls on the Pier");
 });
+
+test("sceneDirector: [E] proximity arbitration strictly prioritizes Portal > Station > Field Note", () => {
+  const townNotes = sceneDirector.getUndiscoveredFieldNotesForDiorama("kamakura-town", new Set());
+
+  // Near Aoi's noren on the lane (293, 175): fn_town_noren is within 74px
+  const nearNoren = sceneDirector.findNearestFieldNote(293, 175, townNotes, 74);
+  assert.equal(nearNoren?.id, "fn_town_noren");
+
+  // Farther away in the middle of the lane (350, 230): no Field Note triggers
+  assert.equal(sceneDirector.findNearestFieldNote(350, 230, townNotes, 74), null);
+
+  // Strict arbitration: portal > station > field_note
+  assert.deepEqual(
+    sceneDirector.resolveWorldInteractTarget({
+      activePortalId: "town-to-expo",
+      nearbyStationId: "town-shop",
+      nearbyFieldNoteId: "fn_town_pier",
+    }),
+    { kind: "portal", id: "town-to-expo" },
+  );
+  assert.deepEqual(
+    sceneDirector.resolveWorldInteractTarget({
+      activePortalId: null,
+      nearbyStationId: "town-shop",
+      nearbyFieldNoteId: "fn_town_noren",
+    }),
+    { kind: "station", id: "town-shop" },
+  );
+  assert.deepEqual(
+    sceneDirector.resolveWorldInteractTarget({
+      activePortalId: null,
+      nearbyStationId: null,
+      nearbyFieldNoteId: "fn_town_noren",
+    }),
+    { kind: "field_note", id: "fn_town_noren" },
+  );
+  assert.equal(
+    sceneDirector.resolveWorldInteractTarget({
+      activePortalId: null,
+      nearbyStationId: null,
+      nearbyFieldNoteId: null,
+    }),
+    null,
+  );
+});

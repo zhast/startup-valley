@@ -20,6 +20,7 @@ import {
   findNearestStation,
   moodForMinute,
   phaseForMinute,
+  resolveWorldInteractTarget,
   selectAfternoonVisitor,
   UPGRADE_DEFAULT_MAP,
   WorldBanterController,
@@ -432,11 +433,18 @@ export class DioramaApp {
     return true;
   }
 
-  /** Triggered by `[E]` in the open world: activates walk-off portal first, otherwise nearest station. */
+  /** Triggered by `[E]` in the open world: walk-off portal > nearest station > nearest undiscovered Field Note. */
   interactWorldKey(): boolean {
     if (this.modalPaused) return false;
-    if (this.widgets.tryTriggerActivePortalKey(this.modalPaused)) return true;
-    return this.interactNearestStation();
+    const target = resolveWorldInteractTarget({
+      activePortalId: this.widgets.getActivePortalId(),
+      nearbyStationId: this.nearbyStationId,
+      nearbyFieldNoteId: this.widgets.getNearbyFieldNoteId(),
+    });
+    if (!target) return false;
+    if (target.kind === "portal") return this.widgets.tryTriggerActivePortalKey(this.modalPaused);
+    if (target.kind === "station") return this.interactNearestStation();
+    return this.widgets.tryTriggerNearbyFieldNoteKey(this.modalPaused);
   }
 
   setNiboshiTreatsOwned(owned: boolean): void {
@@ -1205,6 +1213,12 @@ export class DioramaApp {
         ? findNearestStation(this.founder.x, this.founder.y, this.loaded.manifest.stations, 58)
         : null;
     this.nearbyStationId = nearStation?.id ?? null;
+    this.widgets.updateNearbyFieldNote(
+      this.founder.x,
+      this.founder.y,
+      this.modalPaused || this.charactersPaused || Boolean(this.widgets.getActivePortalId()) || Boolean(this.nearbyStationId),
+      [viewMinX, viewMaxX],
+    );
     const bobDy = this.calmMotion || this.charactersPaused ? 0 : Math.round(Math.sin(this.worldAnimTime * 3.0));
     for (const actor of [this.founder, ...this.employees.values(), ...this.npcs.values(), ...this.festivalGuests.values()]) {
       if (actor.barkBox.visible) actor.setBarkViewportXBounds(viewMinX, viewMaxX);

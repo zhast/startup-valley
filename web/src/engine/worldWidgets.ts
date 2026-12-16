@@ -3,6 +3,7 @@ import type { FieldNoteSpec } from "../ui/storyEngine";
 import type { StudioAudio } from "./audio";
 import {
   findActivePortal,
+  findNearestFieldNote,
   getDeskBugSpots,
   getUndiscoveredFieldNotesForDiorama,
   type WalkOffPortal,
@@ -12,8 +13,13 @@ import type { SceneId } from "./types";
 
 export function buildFieldNoteSparkleNode(
   spec: FieldNoteSpec,
+  virtualWidth: number,
   onClick: () => void,
-): { node: Container; diamond: Graphics } {
+): {
+  node: Container;
+  diamond: Graphics;
+  setProximityVisible: (on: boolean, viewBounds?: [number, number]) => void;
+} {
   const node = new Container();
   node.x = Math.round(spec.x);
   node.y = Math.round(spec.y);
@@ -26,43 +32,77 @@ export function buildFieldNoteSparkleNode(
     .fill({ color: 0xffdf7a, alpha: 0.96 });
   diamond.rect(0, 0, 1, 1).fill({ color: 0xffffff, alpha: 1.0 });
 
-  const tip = new Container();
-  const tipTxt = new Text({
-    text: `✦ ${spec.title}`,
-    style: new TextStyle({
-      fontFamily: '"Courier New", monospace',
-      fontSize: 7,
-      fontWeight: "bold",
-      fill: 0xfff8eb,
-    }),
-  });
-  tipTxt.resolution = 2;
-  const tw = Math.ceil(tipTxt.width) + 10;
-  const tipBg = new Graphics();
-  tipBg.roundRect(-tw / 2, -18, tw, 11, 2).fill({ color: 0x2b1c12, alpha: 0.94 }).stroke({ color: 0xf2c94c, width: 1 });
-  tipTxt.x = Math.round(-tipTxt.width / 2);
-  tipTxt.y = -17;
-  tip.addChild(tipBg, tipTxt);
-  tip.visible = false;
+  const makeTip = (label: string): { box: Container; width: number } => {
+    const box = new Container();
+    const txt = new Text({
+      text: label,
+      style: new TextStyle({
+        fontFamily: '"Courier New", monospace',
+        fontSize: 7,
+        fontWeight: "bold",
+        fill: 0xfff8eb,
+      }),
+    });
+    txt.resolution = 2;
+    const width = Math.ceil(txt.width) + 10;
+    const bg = new Graphics();
+    bg.roundRect(-width / 2, -18, width, 11, 2).fill({ color: 0x2b1c12, alpha: 0.94 }).stroke({ color: 0xf2c94c, width: 1 });
+    txt.x = Math.round(-txt.width / 2);
+    txt.y = -17;
+    box.addChild(bg, txt);
+    box.visible = false;
+    return { box, width };
+  };
 
-  node.addChild(diamond, tip);
+  const hoverTip = makeTip(`✦ ${spec.title}`);
+  const proxTip = makeTip(`✦ ${spec.title} [E]`);
+  let hovered = false;
+  let proximityOn = false;
+
+  const clampTipX = (box: Container, width: number, viewBounds?: [number, number]): void => {
+    const boundMin = viewBounds ? Math.max(8, viewBounds[0] + 6) : 8;
+    const boundMax = viewBounds ? Math.min(virtualWidth - 8, viewBounds[1] - 6) : virtualWidth - 8;
+    const half = width / 2;
+    const targetCenter =
+      boundMax - boundMin >= width
+        ? Math.max(boundMin + half, Math.min(boundMax - half, spec.x))
+        : (boundMin + boundMax) / 2;
+    box.x = Math.round(targetCenter - spec.x);
+  };
+
+  const syncTipVisibility = (viewBounds?: [number, number]): void => {
+    proxTip.box.visible = proximityOn;
+    hoverTip.box.visible = hovered && !proximityOn;
+    if (proximityOn) clampTipX(proxTip.box, proxTip.width, viewBounds);
+    else if (hovered) clampTipX(hoverTip.box, hoverTip.width, viewBounds);
+    diamond.scale.set(hovered || proximityOn ? 1.25 : 1.0);
+  };
+
+  node.addChild(diamond, hoverTip.box, proxTip.box);
   node.eventMode = "static";
   node.cursor = "pointer";
   node.hitArea = new Rectangle(-10, -10, 20, 20);
   node.on("pointerover", () => {
-    tip.visible = true;
-    diamond.scale.set(1.25);
+    hovered = true;
+    syncTipVisibility();
   });
   node.on("pointerout", () => {
-    tip.visible = false;
-    diamond.scale.set(1.0);
+    hovered = false;
+    syncTipVisibility();
   });
   node.on("pointerdown", (ev) => {
     ev.stopPropagation();
     onClick();
   });
 
-  return { node, diamond };
+  return {
+    node,
+    diamond,
+    setProximityVisible: (on: boolean, viewBounds?: [number, number]) => {
+      proximityOn = on;
+      syncTipVisibility(viewBounds);
+    },
+  };
 }
 
 export function buildDeskBugNode(bx: number, by: number, onSwat: (node: Container) => void): Container {
@@ -184,7 +224,15 @@ export class WorldWidgetsController {
   private readonly fieldNoteLayer = new Container();
   private readonly deskBugLayer = new Container();
 
-  private fieldNoteNodes: Array<{ spec: FieldNoteSpec; node: Container; diamond: Graphics; phase: number }> = [];
+  private fieldNoteNodes: Array<{
+    spec: FieldNoteSpec;
+    node: Container;
+    diamond: Graphics;
+    phase: number;
+    setProximityVisible: (on: boolean, viewBounds?: [number, number]) => void;
+    collect: () => void;
+  }> = [];
+  private nearbyFieldNoteId: string | null = null;
   private deskBugNodes: Array<{ node: Container; baseX: number; baseY: number; phase: number }> = [];
   private activeSparkNode: Container | null = null;
   private activePortal: WalkOffPortal | null = null;
@@ -211,26 +259,63 @@ export class WorldWidgetsController {
     this.clearSpark();
     this.clearPortal();
     this.clearDeskBugs();
+    this.nearbyFieldNoteId = null;
     this.portalCooldownSec = 1.4;
   }
 
   refreshFieldNotes(dioramaId: string, discoveredIds: Set<string>): void {
     this.fieldNoteLayer.removeChildren();
     this.fieldNoteNodes = [];
+    this.nearbyFieldNoteId = null;
     const notes = getUndiscoveredFieldNotesForDiorama(dioramaId, discoveredIds);
     for (let i = 0; i < notes.length; i++) {
       const spec = notes[i];
-      const { node, diamond } = buildFieldNoteSparkleNode(spec, () => {
+      const collect = () => {
+        this.nearbyFieldNoteId = null;
         this.bubbles.spawn(spec.x, spec.y - 8, "art", "✦ Field Note!", true);
         this.callbacks.onFieldNoteClick?.(spec);
-      });
+      };
+      const { node, diamond, setProximityVisible } = buildFieldNoteSparkleNode(spec, this.virtualWidth, collect);
       this.fieldNoteLayer.addChild(node);
-      this.fieldNoteNodes.push({ spec, node, diamond, phase: i * 1.4 });
+      this.fieldNoteNodes.push({ spec, node, diamond, phase: i * 1.4, setProximityVisible, collect });
     }
   }
 
   getActiveFieldNoteIds(): string[] {
     return this.fieldNoteNodes.map((n) => n.spec.id);
+  }
+
+  getNearbyFieldNoteId(): string | null {
+    return this.nearbyFieldNoteId;
+  }
+
+  updateNearbyFieldNote(
+    founderX: number,
+    founderY: number,
+    suppressed: boolean,
+    viewBounds?: [number, number],
+  ): string | null {
+    const nearest = suppressed
+      ? null
+      : findNearestFieldNote(
+          founderX,
+          founderY,
+          this.fieldNoteNodes.map((n) => n.spec),
+          74,
+        );
+    this.nearbyFieldNoteId = nearest?.id ?? null;
+    for (const fn of this.fieldNoteNodes) {
+      fn.setProximityVisible(fn.spec.id === this.nearbyFieldNoteId, viewBounds);
+    }
+    return this.nearbyFieldNoteId;
+  }
+
+  tryTriggerNearbyFieldNoteKey(modalPaused: boolean): boolean {
+    if (modalPaused || !this.nearbyFieldNoteId) return false;
+    const target = this.fieldNoteNodes.find((n) => n.spec.id === this.nearbyFieldNoteId);
+    if (!target) return false;
+    target.collect();
+    return true;
   }
 
   clearDeskBugs(): void {
@@ -355,6 +440,10 @@ export class WorldWidgetsController {
     if (!this.activePortal || modalPaused || this.portalCooldownSec > 0) return false;
     this.triggerPortal(this.activePortal.targetScene);
     return true;
+  }
+
+  getActivePortalId(): string | null {
+    return this.activePortal?.id ?? null;
   }
 
   getActivePortalLabel(): string | null {
