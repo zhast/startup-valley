@@ -47,6 +47,7 @@ import {
 } from "./japaneseTheme";
 import { StudioModals } from "./modals";
 import {
+  buildMorningGazetteData,
   buildYearAlmanacData,
   CAREER_MILESTONES,
   computeStudioMotto,
@@ -210,12 +211,7 @@ export class StudioHud {
       });
     });
     this.guideBtn.addEventListener("click", () => this.openStudioGuide());
-    this.mailBtn.addEventListener("click", () => {
-      if (!this.currentMail) return;
-      markMailRead(this.currentMail.day);
-      this.mailBtn.classList.remove("mail-unread");
-      this.modals.showMorningMail(this.currentMail);
-    });
+    this.mailBtn.addEventListener("click", () => this.openMorningGazette());
     this.mapBtn.addEventListener("click", () => this.openWorldMap());
     this.chapterPillBtn.addEventListener("click", () => this.openStoryJournal());
     this.tickerEl.addEventListener("click", () => {
@@ -281,6 +277,7 @@ export class StudioHud {
       },
       openWorldMap: () => this.openWorldMap(),
       openStoryJournal: () => this.openStoryJournal(),
+      openGazette: () => this.openMorningGazette(),
       openGuide: () => this.openStudioGuide(),
       togglePhotoMode: (on) => this.togglePhotoMode(Boolean(on)),
       startStudioTour: () => this.startStudioTour(),
@@ -574,14 +571,80 @@ export class StudioHud {
 
   private refreshMorningMail(day: number, tycoon: any, weather: WeatherKind): void {
     this.currentMail = buildMorningMail(day, this.studioName, tycoon, weather);
-    if (!this.currentMail) {
-      this.mailBtn.style.display = "none";
-      return;
-    }
     this.mailBtn.style.display = "inline-flex";
-    const unread = getLastReadMailDay() < day;
+    const unread = day >= 2 && Boolean(this.currentMail) && getLastReadMailDay() < day;
     this.mailBtn.classList.toggle("mail-unread", unread);
-    this.mailBtn.textContent = unread ? "✉ New Mail" : "✉ Mail";
+    this.mailBtn.textContent = unread ? "📰 Gazette •" : "📰 Gazette";
+  }
+
+  openMorningGazette(): void {
+    if (!this.state) return;
+    const tycoon = this.state?.journey?.tycoon ?? {};
+    const clock = this.state?.clock ?? { day: 1 };
+    const day = Number(clock.day ?? 1);
+    const season = (tycoon?.calendar?.season as SeasonId) || this.app.getSeason() || "spring";
+    const weather = this.app.getWeather();
+    if (!this.currentMail) this.currentMail = buildMorningMail(day, this.studioName, tycoon, weather);
+    if (this.currentMail) {
+      markMailRead(this.currentMail.day);
+      this.mailBtn.classList.remove("mail-unread");
+      this.mailBtn.textContent = "📰 Gazette";
+    }
+
+    const historyList: any[] = tycoon.history ?? [];
+    const ownedIds = (tycoon.upgrades ?? []).filter((u: any) => u.owned).map((u: any) => String(u.id));
+    const keepsakeCount = getUnlockedKeepsakes().length;
+    const decorEval = evaluateStudioDecor({
+      shippedCount: historyList.length,
+      keepsakeCount,
+      ownedUpgradeIds: ownedIds,
+    });
+    const bestScore = historyList.reduce((m, g) => Math.max(m, Number(g.review?.score ?? 0)), 0);
+    const hasZeroBugShip = historyList.some((g) => Number(g.bugs ?? g.bugsLeft ?? 0) === 0);
+    const seasonal = evaluateSeasonalChallenges({
+      season,
+      shippedCount: historyList.length,
+      hasZeroBugShip,
+      discoveredCombos: (tycoon.fits ?? []).filter((f: any) => f.discovered).length,
+      bestScore,
+      townDayTaken: Boolean(tycoon.townDay?.taken),
+      expoBooked: Boolean(tycoon.expo?.booked),
+      officeLevel: this.app.getTier(),
+      engineOwned: Boolean(tycoon.engine?.owned),
+      heartKeepsakes: keepsakeCount,
+      placedDecorCount: decorEval.placed.length,
+    });
+
+    const latest = historyList[historyList.length - 1];
+    const data = buildMorningGazetteData({
+      studioName: this.studioName,
+      day,
+      season,
+      seasonLabel: tycoon?.calendar?.label ?? `Spring ${day} · Year 1`,
+      weather,
+      trendingTopics: (tycoon?.calendar?.favoredTopics ?? []).map((t: any) => topicName(t.id ?? t, t.name)),
+      rivalTopicName: tycoon?.rival?.topicId ? topicName(tycoon.rival.topicId) : null,
+      nextEvent: tycoon?.calendar?.nextEvent
+        ? { name: String(tycoon.calendar.nextEvent.name || "Kamakura Festival"), daysUntil: Number(tycoon.calendar.nextEvent.daysUntil ?? 9) }
+        : null,
+      latestLaunch: latest ? { title: displayProductName(latest), score: Number(latest.review?.score ?? 0) } : null,
+      seasonalDone: seasonal.completedCount,
+      seasonalTotal: seasonal.totalCount,
+      seasonalSealEarned: seasonal.sealEarned,
+      mail: this.currentMail
+        ? { from: this.currentMail.from, subject: this.currentMail.subject, body: this.currentMail.body, day: this.currentMail.day }
+        : null,
+    });
+
+    this.toggleDrawer(false);
+    this.modals.showMorningGazette(data, (action) => {
+      if (action === "matcha") this.openMatchaRitual();
+      else if (action === "gift") this.openGameShop();
+      else if (action === "shrine") {
+        void this.travelToScene("shrine").then(() => this.openShrineModal());
+      } else if (action === "field_notes") this.openWorldMap();
+      else if (action === "seasonal") this.openDrawer("story");
+    });
   }
 
   getStudioName(): string {

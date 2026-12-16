@@ -485,3 +485,30 @@ export function getThemeMonitorPalette(topicId?: string | null): ThemeMonitorPal
   const found = THEME_MONITOR_PALETTES[key] ?? THEME_MONITOR_PALETTES.gaming;
   return { topicId: key, ...found };
 }
+
+// ---------------------------------------------------------------------------
+// Bubble & Emote Anti-Stacking Lane Stagger
+// ---------------------------------------------------------------------------
+export function computeStaggeredBubblePos(
+  x: number,
+  y: number,
+  existing: ReadonlyArray<{ x: number; y: number }>,
+  radius = 32,
+): { x: number; y: number; slot: number } {
+  let nearby = 0;
+  for (const b of existing) {
+    if (Math.hypot(b.x - x, b.y - y) < radius) nearby += 1;
+  }
+  if (nearby === 0) {
+    return { x: Math.round(Math.max(26, Math.min(614, x))), y: Math.round(Math.max(18, Math.min(344, y))), slot: 0 };
+  }
+  const dxPattern = [0, -18, 18, -10, 10, -24, 24];
+  const slot = nearby;
+  const dx = dxPattern[slot % dxPattern.length];
+  const dy = -Math.min(4, slot) * 12;
+  return {
+    x: Math.round(Math.max(26, Math.min(614, x + dx))),
+    y: Math.round(Math.max(18, Math.min(344, y + dy))),
+    slot,
+  };
+}

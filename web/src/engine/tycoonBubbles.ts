@@ -1,4 +1,5 @@
 import { Container, Graphics, Text, TextStyle } from "pixi.js";
+import { computeStaggeredBubblePos } from "./sceneDirector";
 
 export type BubbleKind = "design" | "code" | "art" | "hype" | "bug" | "ship" | "heart";
 
@@ -46,10 +47,12 @@ export class TycoonBubbles {
     txt.y = -h + 1;
 
     node.addChild(pill, txt);
-    node.x = Math.round(x);
-    node.y = Math.round(y);
+    const existingPts = this.active.map((b) => ({ x: b.node.x, y: b.node.y }));
+    const pos = computeStaggeredBubblePos(x, y, existingPts, 32);
+    node.x = pos.x;
+    node.y = pos.y;
     this.layer.addChild(node);
-    this.active.push({ node, age: 0, life: 1.75, startY: y });
+    this.active.push({ node, age: 0, life: 1.75, startY: pos.y });
     if (!silent) this.onSpawn?.(kind);
   }
 

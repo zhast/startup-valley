@@ -933,3 +933,133 @@ export function buildYearAlmanacData(input: {
     featuredPhoto: input.featuredPhoto ?? null,
   };
 }
+
+// ---------------------------------------------------------------------------
+// Morning Kamakura Gazette & Daily Routine Hub Data Builder
+// ---------------------------------------------------------------------------
+export type GazetteActionId = "matcha" | "gift" | "shrine" | "field_notes" | "seasonal";
+
+export interface GazetteChecklistItem {
+  id: GazetteActionId;
+  icon: string;
+  title: string;
+  status: string;
+  done: boolean;
+  ctaLabel: string;
+}
+
+export interface GazetteMailColumn {
+  from: string;
+  subject: string;
+  body: string;
+  day: number;
+}
+
+export interface MorningGazetteData {
+  editionNum: number;
+  day: number;
+  season: SeasonId;
+  seasonLabel: string;
+  weatherLabel: string;
+  headline: string;
+  subhead: string;
+  trendingTopics: string[];
+  checklist: GazetteChecklistItem[];
+  mail: GazetteMailColumn | null;
+}
+
+export function buildMorningGazetteData(input: {
+  studioName: string;
+  day: number;
+  season: SeasonId;
+  seasonLabel: string;
+  weather: "sunny" | "breeze" | "rain";
+  trendingTopics: string[];
+  rivalTopicName?: string | null;
+  nextEvent?: { name: string; daysUntil: number } | null;
+  latestLaunch?: { title: string; score: number } | null;
+  seasonalDone: number;
+  seasonalTotal: number;
+  seasonalSealEarned: boolean;
+  mail: GazetteMailColumn | null;
+}): MorningGazetteData {
+  const st = loadStoryState();
+  const day = Math.max(1, Number(input.day) || 1);
+  const matchaDone = hasMatchaInspiredToday(day);
+  const tokens = st.giftTokenDay === day ? st.giftTokensRemaining : 1;
+  const pouchCount = Object.values(st.giftPouch).reduce((s, n) => s + (Number(n) || 0), 0);
+  const notesFound = st.discoveredFieldNotes.length;
+  const weatherLabel =
+    input.weather === "rain" ? "🌧 Coastal Rain" : input.weather === "sunny" ? "☀ Sunlit Shonan Sky" : "🍃 Crisp Sea Breeze";
+
+  let headline = `SHONAN INDIE WAVE: ${input.studioName.toUpperCase()} OPENS THE SHOJI FOR DAY ${day}`;
+  let subhead = `Locals along Kamakura Coastal Lane are buzzing about handmade pixel games from the cedar veranda.`;
+  if (input.latestLaunch && input.latestLaunch.score >= 8) {
+    headline = `COASTAL HIT! “${input.latestLaunch.title}” EARNS ★${input.latestLaunch.score}/10 RAVES!`;
+    subhead = `Players on the Enoden line are swapping cartridges while Aoi displays ${input.studioName}'s hit in her storefront.`;
+  } else if (input.nextEvent && input.nextEvent.daysUntil <= 2) {
+    headline = `LANTERNS LIT: ${input.nextEvent.name.toUpperCase()} OPENS IN ${input.nextEvent.daysUntil}D!`;
+    subhead = `Kaito is firing up the taiyaki griddle on Enoshima Pier as indie studios prep their playable CRTs.`;
+  } else if (input.rivalTopicName) {
+    headline = `RIVAL WATCH: KITSUNE SOFTWORKS TEASES ${input.rivalTopicName.toUpperCase()} PROJECT`;
+    subhead = `Mei's cozy rival studio is targeting ${input.rivalTopicName} this season—pick a fresh theme for peak demand!`;
+  }
+
+  const checklist: GazetteChecklistItem[] = [
+    {
+      id: "matcha",
+      icon: "🍵",
+      title: "Veranda Matcha Whisk",
+      status: matchaDone ? "Served ✓ (Team ✨ Inspired!)" : "Ready with Haru (Daily Boost)",
+      done: matchaDone,
+      ctaLabel: matchaDone ? "Whisk Again" : "Whisk Now →",
+    },
+    {
+      id: "gift",
+      icon: "🎁",
+      title: "Coastal Gift Token",
+      status: tokens > 0 ? `${tokens} Free Token Today` : pouchCount > 0 ? `${pouchCount} Gift${pouchCount === 1 ? "" : "s"} in Pouch` : "Claimed Today ✓",
+      done: tokens === 0 && pouchCount === 0,
+      ctaLabel: "Gift Stall →",
+    },
+    {
+      id: "shrine",
+      icon: "⛩",
+      title: "Bamboo Shrine Omikuji",
+      status: "Daily fortune slip & koi feeding",
+      done: false,
+      ctaLabel: "Visit Shrine →",
+    },
+    {
+      id: "field_notes",
+      icon: "✦",
+      title: "Kamakura Field Notes",
+      status: `${notesFound} / ${KAMAKURA_FIELD_NOTES.length} Sketched (Combo Rumors)`,
+      done: notesFound >= KAMAKURA_FIELD_NOTES.length,
+      ctaLabel: "Explore Map →",
+    },
+    {
+      id: "seasonal",
+      icon: "🌸",
+      title: "Seasonal Challenges",
+      status: input.seasonalSealEarned
+        ? `${input.seasonalDone}/${input.seasonalTotal} · Postmark Seal Earned! ✓`
+        : `${input.seasonalDone} / ${input.seasonalTotal} Completed`,
+      done: input.seasonalSealEarned,
+      ctaLabel: "Open Board →",
+    },
+  ];
+
+  return {
+    editionNum: day,
+    day,
+    season: input.season,
+    seasonLabel: input.seasonLabel,
+    weatherLabel,
+    headline,
+    subhead,
+    trendingTopics: input.trendingTopics,
+    checklist,
+    mail: input.mail,
+  };
+}

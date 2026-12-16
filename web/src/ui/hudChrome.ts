@@ -61,7 +61,7 @@ export function buildHudDom(root: HTMLElement, studioName: string, muted: boolea
           <button class="hud-btn" id="btn-audio" title="Toggle studio soundscape">${muted ? "🔇" : "🔊"}</button>
           <button class="hud-btn" id="btn-jukebox" title="Ren's Coastal Jukebox (♪)">♪</button>
           <button class="hud-btn" id="btn-guide" title="Studio Guide & Controls (?)">?</button>
-          <button class="hud-btn" id="btn-mail" title="Read Morning Studio Mail" style="display:none">✉ Mail</button>
+          <button class="hud-btn" id="btn-mail" title="Kamakura Morning Gazette & Daily Routine Hub (G)">📰 Gazette</button>
           <button class="hud-btn" id="btn-map" title="Kamakura World Map (M)">🗺 Map</button>
           <button class="hud-btn primary" id="btn-end-day">End Day</button>
           <button class="hud-btn teal" id="btn-studio">Studio</button>
@@ -300,6 +300,7 @@ export function bindHudKeyboardShortcuts(opts: {
   toggleZoom: () => void;
   openWorldMap: () => void;
   openStoryJournal: () => void;
+  openGazette?: () => void;
   openGuide: () => void;
   togglePhotoMode: (on?: boolean) => void;
   startStudioTour?: () => void;
@@ -321,6 +322,7 @@ export function bindHudKeyboardShortcuts(opts: {
     else if (k === "z") opts.toggleZoom();
     else if (k === "m" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openWorldMap();
     else if (k === "j" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openStoryJournal();
+    else if (k === "g" && !opts.isModalOpen() && !opts.isDialogueOpen() && !opts.isCrtOpen()) opts.openGazette?.();
     else if (k === "t" && !opts.isModalOpen() && !opts.isDialogueOpen() && !opts.isCrtOpen()) opts.startStudioTour?.();
     else if (e.key === "?" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.openGuide();
     else if (k === "p" && !opts.isModalOpen() && !opts.isDialogueOpen()) opts.togglePhotoMode(!opts.isPhotoMode());

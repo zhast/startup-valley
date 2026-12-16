@@ -6,11 +6,14 @@ import type {
   AwardTrophyRecord,
   ChapterNum,
   CutsceneBeat,
+  GazetteActionId,
   JamCartridgeRecord,
   MatchaRitualGrade,
+  MorningGazetteData,
   StoryRuntimeContext,
   YearAlmanacData,
 } from "./storyEngine";
+import { renderMorningGazette } from "./modals/gazetteModal";
 import { renderMatchaRitualModal } from "./modals/matchaRitualModal";
 import {
   renderAwardsCeremony,
@@ -270,5 +273,12 @@ export class StudioModals {
 
   showYearAlmanac(data: YearAlmanacData): void {
     renderYearAlmanacModal(this.host, data);
+  }
+
+  showMorningGazette(
+    data: MorningGazetteData,
+    onJumpAction: (action: GazetteActionId) => void,
+  ): void {
+    renderMorningGazette(this.host, data, onJumpAction);
   }
 }

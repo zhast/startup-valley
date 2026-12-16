@@ -1685,3 +1685,127 @@
   color: #785b3f;
   font-weight: 600;
 }
+
+/* Phase 1: Morning Kamakura Gazette Newspaper Modal */
+.gazette-masthead {
+  background: linear-gradient(135deg, #2b211a 0%, #4b3322 100%) !important;
+  border-bottom: 3px double #d9b578;
+}
+
+.gazette-frontpage {
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: #fdf6e4;
+  border: 1.5px solid #cbb189;
+  border-top: 3px solid #3c2618;
+}
+
+.gazette-trend-bar {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: #2c6460;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 4px;
+}
+
+.gazette-headline {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 15px;
+  font-weight: 900;
+  color: #29190e;
+  line-height: 1.25;
+}
+
+.gazette-subhead {
+  font-size: 11.5px;
+  color: #5b4029;
+  margin-top: 4px;
+  line-height: 1.35;
+}
+
+.gazette-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gazette-check-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 9px;
+  border-radius: 8px;
+  border: 1.5px solid #d6bf9b;
+  background: #fffdf7;
+}
+
+.gazette-check-row.done {
+  border-color: #77b387;
+  background: #edf9ef;
+}
+
+.gazette-check-ico {
+  font-size: 16px;
+  width: 24px;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.gazette-check-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.gazette-check-copy strong {
+  font-size: 11.5px;
+  color: #2c1d13;
+}
+
+.gazette-check-copy span {
+  font-size: 10.5px;
+  color: #6b4e36;
+}
+
+.gazette-mail-column {
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: #fbf3e2;
+  border: 1px dashed #c2a47a;
+}
+
+.gazette-col-kicker {
+  font-size: 9.5px;
+  font-weight: 900;
+  letter-spacing: 0.06em;
+  color: #7a522d;
+  margin-bottom: 4px;
+}
+
+.gazette-mail-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.gazette-mail-head strong {
+  font-size: 12px;
+  color: #2b1a10;
+}
+
+.gazette-mail-head span {
+  font-size: 10.5px;
+  font-style: italic;
+  color: #6f5136;
+}
+
+.gazette-mail-body {
+  font-size: 11.5px;
+  color: #3a2417;
+  line-height: 1.45;
+  margin-top: 4px;
+}
