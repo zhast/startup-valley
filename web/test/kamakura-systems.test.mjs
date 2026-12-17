@@ -5513,3 +5513,43 @@ test("buildDevCrtTakeaway reports honest authoritative build state and marks CRT
   assert.match(readyHigh.closeToast, /open Studio to Ship/);
   assert.equal(readyHigh.emote, "✨");
 });
+
+test("formatExpoBoothCopy matches authoritative TycoonExpo cost, +3 fans, fair date, and no-day-spent timing", () => {
+  assert.equal(typeof storyEngine.formatExpoBoothCopy, "function", "formatExpoBoothCopy must be exported");
+
+  const affordable = storyEngine.formatExpoBoothCopy(
+    { costCents: 6000, fans: 3, when: "Spring 14", booked: false },
+    32300,
+  );
+  assert.equal(affordable.canBook, true);
+  assert.match(affordable.headerSubtitle, /\$60/);
+  assert.match(affordable.headerSubtitle, /\+3★ Fans/);
+  assert.match(affordable.headerSubtitle, /Spring 14/);
+  assert.match(affordable.headerSubtitle, /no day spent/i);
+  assert.doesNotMatch(affordable.headerSubtitle, /\+4/);
+  assert.match(affordable.bookBtnLabel, /\$60/);
+  assert.match(affordable.bookBtnLabel, /\+3★/);
+  assert.match(affordable.bookBtnLabel, /Spring 14/);
+  assert.match(affordable.bookBtnTitle, /does not end today/i);
+  assert.match(affordable.bookedToast, /−\$60/);
+  assert.match(affordable.bookedToast, /\+3★ Fans arrive at Spring 14 day-end/);
+  assert.doesNotMatch(affordable.bookedToast, /\+4/);
+
+  const booked = storyEngine.formatExpoBoothCopy(
+    { costCents: 6000, fans: 3, when: "Spring 14", booked: true },
+    26300,
+  );
+  assert.equal(booked.canBook, false);
+  assert.match(booked.headerSubtitle, /Spring 14/);
+  assert.match(booked.headerSubtitle, /\+3★ Fans arrive at Spring 14 day-end/);
+  assert.doesNotMatch(booked.headerSubtitle, /\+4/);
+  assert.match(booked.bookBtnLabel, /Booth Booked \(Spring 14 · \+3★\)/);
+
+  const shortCash = storyEngine.formatExpoBoothCopy(
+    { costCents: 6000, fans: 3, when: "Spring 14", booked: false },
+    0,
+  );
+  assert.equal(shortCash.canBook, false);
+  assert.match(shortCash.bookBtnLabel, /Need \$60/);
+  assert.match(shortCash.bookBtnTitle, /Need \$60 cash \(you have \$0\)/);
+});

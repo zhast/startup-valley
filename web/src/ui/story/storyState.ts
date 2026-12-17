@@ -2722,3 +2722,63 @@ export function buildDevCrtTakeaway(input: {
     emote: "♪",
   };
 }
+
+export interface ExpoBoothCopy {
+  booked: boolean;
+  canBook: boolean;
+  costCents: number;
+  fans: number;
+  when: string;
+  headerSubtitle: string;
+  bookBtnLabel: string;
+  bookBtnTitle: string;
+  bookedToast: string;
+}
+
+/**
+ * Formats authoritative Enoshima Pixel Expo Booth cost, fan reward, fair date, and
+ * no-day-spent timing consistently across the Enoshima Pier booth modal, toast, and Board tab.
+ */
+export function formatExpoBoothCopy(
+  expo: { costCents?: number; fans?: number; when?: string; booked?: boolean } | null | undefined,
+  cashCents: number,
+): ExpoBoothCopy {
+  const booked = Boolean(expo?.booked);
+  const costCents = Number(expo?.costCents ?? 6000);
+  const fans = Math.max(0, Math.floor(Number(expo?.fans ?? 3)));
+  const when = String(expo?.when || "Day 14").trim();
+  const safeCash = Number.isFinite(cashCents) ? cashCents : 0;
+  const canBook = Boolean(expo && !booked && safeCash >= costCents);
+  const costLabel = `$${Math.round(costCents / 100).toLocaleString()}`;
+  const haveLabel = `$${Math.round(Math.max(0, safeCash) / 100).toLocaleString()}`;
+
+  const headerSubtitle = booked
+    ? `Booth booked for ${when} — +${fans}★ Fans arrive at ${when} day-end (no day spent today).`
+    : `Reserve an Expo Booth (${costLabel} → +${fans}★ Fans on ${when}, no day spent) or run a free pier CRT demo.`;
+
+  const bookBtnLabel = booked
+    ? `✓ Booth Booked (${when} · +${fans}★)`
+    : canBook
+    ? `Book Expo Booth (${costLabel} → +${fans}★ on ${when})`
+    : `Book Expo Booth (Need ${costLabel} · +${fans}★)`;
+
+  const bookBtnTitle = booked
+    ? `Reserved for ${when}; +${fans}★ Fans arrive at ${when} day-end.`
+    : canBook
+    ? `Pay ${costLabel} now to earn +${fans}★ Fans at ${when} day-end (does not end today).`
+    : `Need ${costLabel} cash (you have ${haveLabel}) to reserve a booth for ${when} (+${fans}★ Fans).`;
+
+  const bookedToast = `Booked Enoshima Pixel Expo booth for ${when}! (−${costLabel}; +${fans}★ Fans arrive at ${when} day-end)`;
+
+  return {
+    booked,
+    canBook,
+    costCents,
+    fans,
+    when,
+    headerSubtitle,
+    bookBtnLabel,
+    bookBtnTitle,
+    bookedToast,
+  };
+}

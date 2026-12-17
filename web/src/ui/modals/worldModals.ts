@@ -14,6 +14,7 @@ import {
 } from "../japaneseTheme";
 import {
   claimRegionalGift,
+  formatExpoBoothCopy,
   formatGiftStallHint,
   getDevCapsuleProgress,
   loadStoryState,
@@ -501,9 +502,9 @@ export function renderExpoBooth(
 
   const history: any[] = tycoon?.history ?? [];
   const expo = tycoon?.expo;
-  const booked = Boolean(expo?.booked);
-  const costCents = Number(expo?.costCents ?? 25000);
-  const canBook = Boolean(expo && !booked && cashCents >= costCents);
+  const expoCopy = formatExpoBoothCopy(expo, cashCents);
+  const booked = expoCopy.booked;
+  const canBook = expoCopy.canBook;
 
   const demoGrid =
     history.length === 0
@@ -539,7 +540,7 @@ export function renderExpoBooth(
         <div>
           <h3>🎪 Enoshima Pixel Expo — Pier CRT Showcase</h3>
           <div style="font-size:11.5px;opacity:0.86;margin-top:2px">
-            ${booked ? "Your lantern booth is BOOKED for this season (+4 Fans & festival hype!)" : `Reserve an official Expo Booth (${fmtMoney(costCents)}) or run an open pier CRT demo`}
+            ${expoCopy.headerSubtitle}
           </div>
         </div>
         <button class="drawer-close" id="btn-expo-close" aria-label="Close">×</button>
@@ -548,8 +549,8 @@ export function renderExpoBooth(
         <div class="section-label">Choose a Shipped Cartridge to Showcase on the Pier CRT</div>
         ${demoGrid}
         <div class="btn-grid-2">
-          <button class="action-btn ${booked ? "soft" : "amber"}" id="btn-expo-book" ${canBook ? "" : "disabled"}>
-            ${booked ? "✓ Season Expo Booth Booked" : `Book Official Expo Booth (${fmtMoney(costCents)})`}
+          <button class="action-btn ${booked ? "soft" : "amber"}" id="btn-expo-book" title="${escAttr(expoCopy.bookBtnTitle)}" ${canBook ? "" : "disabled"}>
+            ${expoCopy.bookBtnLabel}
           </button>
           ${
             onLaunchPierJam

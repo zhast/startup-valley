@@ -19,6 +19,7 @@ import {
   computeStudioMotto,
   evaluateSeasonalChallenges,
   evaluateStudioDecor,
+  formatExpoBoothCopy,
   getActiveChapterProgress,
   loadStoryState,
   SEASON_ORDER,
@@ -135,21 +136,22 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
       row.appendChild(tdBtn);
     }
     if (tycoon.expo) {
-      const booked = Boolean(tycoon.expo.booked);
-      const cost = Number(tycoon.expo.costCents ?? 6000);
-      const ok = !booked && cashCents >= cost;
+      const expoCopy = formatExpoBoothCopy(tycoon.expo, cashCents);
+      const booked = expoCopy.booked;
+      const cost = expoCopy.costCents;
+      const ok = expoCopy.canBook;
       const exBtn = document.createElement("button");
       exBtn.type = "button";
       exBtn.className = "action-btn soft";
       exBtn.id = "btn-expo-booth";
       exBtn.textContent = booked
-        ? `Expo Booked ✓ (${tycoon.expo.when})`
+        ? `Expo Booked ✓ (${expoCopy.when})`
         : ok
-        ? `Expo Booth (${fmtMoney(cost)}, +${tycoon.expo.fans ?? 3}★)`
+        ? `Expo Booth (${fmtMoney(cost)}, +${expoCopy.fans}★)`
         : `Expo Booth (Need ${fmtMoney(cost)})`;
       exBtn.disabled = !ok;
-      exBtn.title = booked ? `Booth reserved for ${tycoon.expo.when}.` : ok ? `Reserve a booth at Enoshima Pixel Expo (${tycoon.expo.when}) for +3 Fans.` : `Need ${fmtMoney(cost)} cash.`;
-      exBtn.addEventListener("click", () => void ctx.runAction(() => ctx.worker.bookBooth(), "Booked booth at Enoshima Pixel Expo!"));
+      exBtn.title = expoCopy.bookBtnTitle;
+      exBtn.addEventListener("click", () => void ctx.runAction(() => ctx.worker.bookBooth(), expoCopy.bookedToast));
       row.appendChild(exBtn);
     }
     if (row.children.length > 0) calCard.appendChild(row);

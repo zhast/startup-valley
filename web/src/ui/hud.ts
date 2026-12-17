@@ -62,6 +62,7 @@ import {
   evaluatePendingChapter,
   evaluateSeasonalChallenges,
   evaluateStudioDecor,
+  formatExpoBoothCopy,
   getActiveLaunchProduct,
   getDiscoveredFieldNotes,
   getFounderOutfit,
@@ -1577,10 +1578,11 @@ export class StudioHud {
   openExpoBooth(): void {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const cashCents = Number(this.state?.journey?.company?.cashCents ?? 0);
+    const expoCopy = formatExpoBoothCopy(tycoon?.expo, cashCents);
     this.modals.showExpoBooth(
       tycoon,
       cashCents,
-      () => void this.runAction(() => this.worker.bookBooth(), "Booked your Enoshima Pixel Expo lantern booth! (+4 Fans)"),
+      () => void this.runAction(() => this.worker.bookBooth(), expoCopy.bookedToast),
       (prod) => {
         const title = displayProductName(prod);
         this.app.burstExpoDemo(title);
