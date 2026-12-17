@@ -2649,6 +2649,16 @@ export function buildActiveBuildDirection(input: {
     tags.push({ id: "focus", label: `Start +1 ${fLbl}`, tone: "great" });
   }
 
+  const isSequel = Boolean(dev.sequel?.isSequel);
+  if (isSequel) {
+    const hasCarry = Number(dev.sequel?.scoreBonus ?? 0) > 0;
+    tags.push({
+      id: "sequel",
+      label: hasCarry ? "Sequel (−1d, +1 score)" : "Sequel (−1d, +0 carry)",
+      tone: hasCarry ? "great" : "amber",
+    });
+  }
+
   const engId = typeof dev.engine === "object" && dev.engine ? String(dev.engine.id ?? "") : typeof dev.engine === "string" ? dev.engine : "";
   if (engId && engId !== "none") {
     tags.push({ id: "engine", label: "Kuma2D (+1 score)", tone: "great" });
@@ -2668,6 +2678,45 @@ export function buildActiveBuildDirection(input: {
     unitPriceDollars,
     tags,
   };
+}
+
+export interface SequelOfferCopy {
+  sequelDays: number;
+  effectiveScore: number;
+  hasScoreCarry: boolean;
+  buttonLabel: string;
+  title: string;
+  toastSuffix: string;
+}
+
+/**
+ * Formats authoritative Sequel button copy matching harness `tycoon.sequel()`:
+ * - −1 build day (min 1d) vs catalog base days
+ * - +1 base score carry when original patched score >= 6 (capped at 10)
+ * - Starts immediately on original Theme × Genre & crew, skipping Pitch levers & Kuma2D Engine
+ */
+export function formatSequelOfferCopy(input: {
+  baseDevDays: number;
+  savedDays?: number;
+  reviewScore: number;
+  patched?: boolean;
+  engineOwned?: boolean;
+}): SequelOfferCopy {
+  const base = Math.max(1, Math.floor(Number(input.baseDevDays) || 3));
+  const saved = Math.max(1, Math.floor(Number(input.savedDays) || 1));
+  const sequelDays = Math.max(1, base - saved);
+  const effectiveScore = Math.min(10, Math.max(0, Math.floor(Number(input.reviewScore) || 0)) + (input.patched ? 1 : 0));
+  const hasScoreCarry = effectiveScore >= 6;
+  const buttonLabel = hasScoreCarry
+    ? `Sequel (${sequelDays}d · +1 score)`
+    : `Sequel (${sequelDays}d · fast)`;
+  const carryDesc = hasScoreCarry
+    ? `+1 base score from ★${effectiveScore}/10 original`
+    : `+0 score carry (original ★${effectiveScore}/10 < 6)`;
+  const skipDesc = input.engineOwned ? "skips Pitch levers & Kuma2D" : "skips Pitch levers";
+  const title = `Start sequel immediately (${sequelDays}d vs ${base}d fresh · ${carryDesc}; ${skipDesc}).`;
+  const toastSuffix = hasScoreCarry ? `(${sequelDays}d · +1 score carry)` : `(${sequelDays}d · fast build)`;
+  return { sequelDays, effectiveScore, hasScoreCarry, buttonLabel, title, toastSuffix };
 }
 
 /**

@@ -5990,3 +5990,91 @@ test("kuma2d engine: active build direction, pitch score label, and launch post-
   assert.match(pmEngPill.value, /Kuma2D.*\+1/i);
   assert.doesNotMatch(pmWithEngine.minaTip, /Add Kuma2D Engine|or Kuma2D Engine/i, "Mina must not advise adding Kuma2D when release already used it");
 });
+
+test("sequel tradeoff: offer copy, active build direction, and launch post-mortem reflect authoritative carry rules and never advise sequel-on-sequel", () => {
+  assert.equal(typeof storyEngine.formatSequelOfferCopy, "function", "formatSequelOfferCopy must be exported");
+
+  // High-scoring original (8/10, 3d Cozy RPG) with Kuma2D owned
+  const highOffer = storyEngine.formatSequelOfferCopy({
+    baseDevDays: 3,
+    savedDays: 1,
+    reviewScore: 8,
+    patched: false,
+    engineOwned: true,
+  });
+  assert.equal(highOffer.sequelDays, 2);
+  assert.equal(highOffer.hasScoreCarry, true);
+  assert.match(highOffer.buttonLabel, /Sequel.*2d.*\+1 score/i);
+  assert.match(highOffer.title, /2d vs 3d.*Kuma2D/i);
+
+  // Low-scoring original (5/10 unpatched -> +0 carry; 5/10 patched -> 6/10 -> +1 carry!)
+  const lowUnpatched = storyEngine.formatSequelOfferCopy({
+    baseDevDays: 2,
+    savedDays: 1,
+    reviewScore: 5,
+    patched: false,
+    engineOwned: false,
+  });
+  assert.equal(lowUnpatched.sequelDays, 1);
+  assert.equal(lowUnpatched.hasScoreCarry, false);
+  assert.match(lowUnpatched.buttonLabel, /Sequel.*1d/i);
+  assert.doesNotMatch(lowUnpatched.buttonLabel, /\+1 score/i);
+
+  const lowPatched = storyEngine.formatSequelOfferCopy({
+    baseDevDays: 2,
+    savedDays: 1,
+    reviewScore: 5,
+    patched: true,
+    engineOwned: false,
+  });
+  assert.equal(lowPatched.hasScoreCarry, true);
+
+  // Active build direction surfaces Sequel carry tag
+  const seqDir = storyEngine.buildActiveBuildDirection({
+    dev: {
+      topicId: "gaming",
+      typeId: "course",
+      pricePercent: 100,
+      priceCents: 4900,
+      sequel: { isSequel: true, scoreBonus: 1, savedDays: 1 },
+    },
+    typeWeights: { design: 3, tech: 2, hype: 1, priceCents: 4900 },
+  });
+  const seqTag = seqDir.tags.find((t) => t.id === "sequel");
+  assert.ok(seqTag, "Active build direction must show Sequel tag");
+  assert.match(seqTag.label, /Sequel.*−1d.*\+1 score/i);
+
+  const seqNoCarryDir = storyEngine.buildActiveBuildDirection({
+    dev: {
+      topicId: "gaming",
+      typeId: "course",
+      pricePercent: 100,
+      priceCents: 4900,
+      sequel: { isSequel: true, scoreBonus: 0, savedDays: 1 },
+    },
+    typeWeights: { design: 3, tech: 2, hype: 1, priceCents: 4900 },
+  });
+  const seqZeroTag = seqNoCarryDir.tags.find((t) => t.id === "sequel");
+  assert.ok(seqZeroTag);
+  assert.match(seqZeroTag.label, /Sequel.*−1d.*\+0 carry/i);
+
+  // Launch post-mortem for a 9/10 sequel surfaces Sequel pill and NEVER says "Spin up a Sequel"
+  const seqPm = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "gaming",
+      typeId: "course",
+      design: 10,
+      tech: 8,
+      hype: 6,
+      fit: "okay",
+      bugs: 0,
+      review: { score: 9 },
+      sequel: { isSequel: true, scoreBonus: 1, savedDays: 1 },
+    },
+    { typeWeights: { design: 3, tech: 2, hype: 1, devDays: 3 }, currentDay: 11 },
+  );
+  const seqPill = seqPm.pills.find((p) => p.id === "sequel");
+  assert.ok(seqPill, "Post-mortem must show Sequel pill when sequel carried +1 score");
+  assert.match(seqPill.value, /\+1 score/i);
+  assert.doesNotMatch(seqPm.minaTip, /Spin up a Sequel/i, "Mina must never advise spinning up a sequel from an already-sequel release");
+});

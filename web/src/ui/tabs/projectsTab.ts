@@ -32,6 +32,7 @@ import {
   computeTeamMemberMood,
   evaluateSeasonalLaunchWindow,
   formatMarketingOptionLabel,
+  formatSequelOfferCopy,
   getRumoredCombos,
   hasMatchaInspiredToday,
   loadStoryState,
@@ -1307,10 +1308,17 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
         actionsRow.appendChild(awBtn);
       }
       if (prod.sequel && prod.sequel.enabled && !tycoon.developing) {
+        const seqCopy = formatSequelOfferCopy({
+          baseDevDays: Number(prodTypeDef?.devDays ?? prod.devDaysRequired ?? 3),
+          savedDays: Number(prod.sequel.savedDays ?? 1),
+          reviewScore: baseScore,
+          patched,
+          engineOwned: Boolean(tycoon.engine?.owned),
+        });
         const seqBtn = document.createElement("button");
         seqBtn.className = "action-btn soft compact";
-        seqBtn.textContent = "Start Sequel";
-        seqBtn.title = "Start a sequel (-1 build day, +1 score if original scored 6+).";
+        seqBtn.textContent = seqCopy.buttonLabel;
+        seqBtn.title = seqCopy.title;
         seqBtn.addEventListener("click", async () => {
           ctx.app.audio.playUiClick();
           const seqTitle = origName.endsWith(" II") ? `${origName.slice(0, -3)} III` : `${origName} II`;
@@ -1320,8 +1328,9 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
             const newId = boot?.journey?.tycoon?.developing?.id;
             if (newId) saveCustomGameTitle(newId, seqTitle);
             await ctx.syncFromBootstrap(boot);
+            body.scrollTop = 0;
             ctx.app.spawnWorkBubblesNow();
-            ctx.toast(`Started sequel "${seqTitle}"! (Click ✏️ to rename anytime)`);
+            ctx.toast(`Started sequel "${seqTitle}" ${seqCopy.toastSuffix}! (Click ✏️ to rename anytime)`);
           } catch (e: any) {
             ctx.toast(sanitizeText(e.message || "Could not start sequel"));
           }

@@ -1307,7 +1307,7 @@ export function drawDailyOmikuji(
 // Actionable Launch Review Post-Mortem Breakdown (Pure Authoritative Read)
 // ---------------------------------------------------------------------------
 export interface PostMortemPill {
-  id: "fit" | "craft" | "polish" | "market" | "engine";
+  id: "fit" | "craft" | "polish" | "market" | "engine" | "sequel";
   label: string;
   value: string;
   tone: "great" | "good" | "amber" | "danger";
@@ -1540,12 +1540,18 @@ export function computeLaunchPostMortem(
       (typeof product?.engine === "string" && product.engine !== "" && product.engine !== "none"),
   );
 
+  const isSequel = Boolean(product?.sequel?.isSequel);
+  const sequelBonus = Number(product?.sequel?.scoreBonus ?? 0);
+
   const pills: PostMortemPill[] = [
     { id: "fit", label: "Combo Fit", value: fitPillInfo.value, tone: fitPillInfo.tone },
     { id: "craft", label: "Craft Balance", value: craftVal, tone: craftTone },
     polishPill,
     marketPill,
   ];
+  if (isSequel && sequelBonus > 0) {
+    pills.push({ id: "sequel", label: "Sequel", value: "+1 score carry", tone: "great" });
+  }
   if (usedEngine) {
     pills.push({ id: "engine", label: "Engine", value: "Kuma2D (+1 score)", tone: "great" });
   }
@@ -1555,7 +1561,9 @@ export function computeLaunchPostMortem(
   const focusStat = typeof product?.focus === "object" && product.focus ? String(product.focus.stat ?? "") : "";
   let minaTip: string;
   if (score >= 9) {
-    if (market?.typeWeights && diag.leadStat && focusStat === diag.leadStat && bugCount === 0) {
+    if (isSequel) {
+      minaTip = "Gold Foil sequel hit! Enter the Golden Cartridge Awards or list it in your Back-Catalog while Kamakura fans are buzzing!";
+    } else if (market?.typeWeights && diag.leadStat && focusStat === diag.leadStat && bugCount === 0) {
       minaTip = `Gold Foil hit! ${diag.leadLabel} focus matched ${genreLabel}'s lead cleanly with 0 bugs — spin up a Sequel or enter the Golden Cartridge Awards!`;
     } else {
       minaTip = "Gold Foil hit! Spin up a Sequel or enter the Golden Cartridge Awards while Kamakura fans are buzzing!";
