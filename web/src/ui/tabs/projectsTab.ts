@@ -231,7 +231,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       devCrtBtn.className = "action-btn soft";
       devCrtBtn.id = "btn-playtest-dev-crt";
       devCrtBtn.textContent = "🕹 Playtest on CRT";
-      devCrtBtn.title = "Playtest your in-progress build live on the Shonan Trinitron CRT!";
+      devCrtBtn.title = "Optional 16-bit arcade preview of your in-progress build (saves CRT medal only; does not change build stats).";
       devCrtBtn.addEventListener("click", () => {
         ctx.app.audio.playUiClick();
         ctx.openCrtPlaytest({ ...active, isDevBuild: true });

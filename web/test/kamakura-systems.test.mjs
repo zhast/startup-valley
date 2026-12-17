@@ -5429,3 +5429,75 @@ test("worldMap: getNpcSceneLocations tracks Founder exclusively in currentScene 
   assert.equal(defaultLocs.studio[0], "founder");
   assert.equal(defaultLocs.expo.includes("founder"), false);
 });
+
+test("buildDevCrtTakeaway reports honest authoritative build state and marks CRT preview as arcade-only", () => {
+  // High CRT score on a Low-forecast build must NOT falsely praise the build
+  const lowHighScore = storyEngine.buildDevCrtTakeaway({
+    reactorName: "Mina",
+    title: "Pixel Dungeon Life Sim",
+    crtScore: 60,
+    playtestBand: "low",
+    bugsCount: 0,
+    leadStatLabel: "Hype",
+    ready: false,
+    devDays: 1,
+    devDaysRequired: 3,
+  });
+  assert.match(lowHighScore.inModalNote, /Optional arcade preview.*build stats unchanged/i);
+  assert.match(lowHighScore.inModalNote, /Low \(1–4\)/);
+  assert.match(lowHighScore.inModalNote, /Favors Hype/);
+  assert.match(lowHighScore.closeToast, /60 pts CRT preview \(arcade only\)/);
+  assert.match(lowHighScore.closeToast, /Low \(1–4\)/);
+  assert.match(lowHighScore.closeToast, /try Hype Focus in Studio/);
+  assert.doesNotMatch(lowHighScore.closeToast, /super snappy/i);
+  assert.equal(lowHighScore.emote, "♪");
+
+  // Early 0-score dismiss gives the same honest build readout without scolding or hiding arcade-only nature
+  const zeroDismiss = storyEngine.buildDevCrtTakeaway({
+    reactorName: "Mina",
+    title: "Pixel Dungeon Life Sim",
+    crtScore: 0,
+    playtestBand: "low",
+    bugsCount: 0,
+    leadStatLabel: "Hype",
+    ready: false,
+    devDays: 1,
+    devDaysRequired: 3,
+  });
+  assert.match(zeroDismiss.closeToast, /Quick CRT preview \(arcade only\)/);
+  assert.match(zeroDismiss.closeToast, /Low \(1–4\)/);
+
+  // Bugged build prioritizes actionable bug cleanup
+  const bugged = storyEngine.buildDevCrtTakeaway({
+    reactorName: "Mina",
+    title: "Wavebound DX",
+    crtScore: 40,
+    playtestBand: "mid",
+    bugsCount: 2,
+    leadStatLabel: "Design",
+    ready: false,
+    devDays: 2,
+    devDaysRequired: 3,
+  });
+  assert.match(bugged.inModalNote, /2 Bugs/);
+  assert.match(bugged.closeToast, /has 2 bugs \(Mid \(5–7\)\)/);
+  assert.match(bugged.closeToast, /Squash Bugs in Studio/);
+  assert.equal(bugged.emote, "🐞");
+
+  // Clean ready High build points directly to Ship
+  const readyHigh = storyEngine.buildDevCrtTakeaway({
+    reactorName: "Mina",
+    title: "Wavebound DX",
+    crtScore: 30,
+    playtestBand: "high",
+    bugsCount: 0,
+    leadStatLabel: "Design",
+    ready: true,
+    devDays: 3,
+    devDaysRequired: 3,
+  });
+  assert.match(readyHigh.inModalNote, /Ready to ship/);
+  assert.match(readyHigh.closeToast, /clean & ready \(High \(8–10\)\)/);
+  assert.match(readyHigh.closeToast, /open Studio to Ship/);
+  assert.equal(readyHigh.emote, "✨");
+});

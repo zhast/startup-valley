@@ -2650,3 +2650,75 @@ export function buildActiveBuildDirection(input: {
     tags,
   };
 }
+
+export interface DevCrtTakeaway {
+  inModalNote: string;
+  closeToast: string;
+  emote: "✨" | "♪" | "🐞";
+}
+
+/**
+ * Formats an honest, authoritative readout for the optional Dev Build CRT preview so CRT mini-game
+ * points never masquerade as build-quality praise or hidden stat buffs.
+ */
+export function buildDevCrtTakeaway(input: {
+  reactorName: string;
+  title: string;
+  crtScore: number;
+  playtestBand?: "low" | "mid" | "high" | null;
+  bugsCount: number;
+  leadStatLabel?: string | null;
+  ready: boolean;
+  devDays: number;
+  devDaysRequired: number;
+}): DevCrtTakeaway {
+  const bugs = Math.max(0, Math.floor(Number(input.bugsCount) || 0));
+  const score = Math.max(0, Math.floor(Number(input.crtScore) || 0));
+  const bandLabel =
+    input.playtestBand === "high"
+      ? "High (8–10)"
+      : input.playtestBand === "mid"
+      ? "Mid (5–7)"
+      : input.playtestBand === "low"
+      ? "Low (1–4)"
+      : "Early Build";
+  const bugChip = bugs > 0 ? `🐞 ${bugs} Bug${bugs === 1 ? "" : "s"}` : "✓ 0 Bugs";
+  const statusChip = input.ready
+    ? bugs > 0
+      ? `Ready · ${bugChip}`
+      : "Ready to ship · ✓ 0 Bugs"
+    : `${bugChip}${input.leadStatLabel ? ` · Favors ${input.leadStatLabel}` : ""}`;
+  const inModalNote = `Optional arcade preview (saves CRT medal only — build stats unchanged) · Build: ${bandLabel} · ${statusChip}`;
+
+  const scorePart = score > 0 ? `🕹 ${score} pts CRT preview (arcade only)` : "🕹 Quick CRT preview (arcade only)";
+  const bandSuffix = input.playtestBand ? ` (${bandLabel})` : "";
+  const dayProgress = `${Math.max(0, Math.floor(input.devDays))}/${Math.max(1, Math.floor(input.devDaysRequired))}d`;
+
+  if (bugs > 0) {
+    return {
+      inModalNote,
+      closeToast: `${scorePart} — ${input.reactorName}: "${input.title}" has ${bugs} bug${bugs === 1 ? "" : "s"}${bandSuffix}. Swat desk bugs or Squash Bugs in Studio!`,
+      emote: "🐞",
+    };
+  }
+  if (input.ready) {
+    return {
+      inModalNote,
+      closeToast: `${scorePart} — ${input.reactorName}: "${input.title}" is clean & ready${bandSuffix} — open Studio to Ship!`,
+      emote: input.playtestBand === "high" ? "✨" : "♪",
+    };
+  }
+  if (input.playtestBand === "high") {
+    return {
+      inModalNote,
+      closeToast: `${scorePart} — ${input.reactorName}: "${input.title}" is tracking ${bandLabel} (${dayProgress}) — keep rolling or Work & End Day!`,
+      emote: "✨",
+    };
+  }
+  const focusHint = input.leadStatLabel ? ` — try ${input.leadStatLabel} Focus in Studio!` : " — keep building in Studio!";
+  return {
+    inModalNote,
+    closeToast: `${scorePart} — ${input.reactorName}: "${input.title}" is tracking ${bandLabel} (${dayProgress})${focusHint}`,
+    emote: "♪",
+  };
+}

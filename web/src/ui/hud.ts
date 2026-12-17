@@ -52,6 +52,7 @@ import {
 import { StudioModals } from "./modals";
 import {
   buildActiveBuildDirection,
+  buildDevCrtTakeaway,
   buildMorningGazetteData,
   buildYearAlmanacData,
   CAREER_MILESTONES,
@@ -1323,6 +1324,42 @@ export class StudioHud {
         target.name && (String(target.id || "").startsWith("jam_") || String(target.id || "").startsWith("crt_"))
           ? target.name
           : displayProductName(target);
+      const hiredIds: string[] = (this.state?.employees ?? []).map((e: any) => String(e.id));
+      const reactor = hiredIds.includes("mira")
+        ? { id: "mira", name: "Mina" }
+        : hiredIds.includes("theo")
+        ? { id: "theo", name: "Theo" }
+        : { id: "haru", name: "Haru" };
+      let devBuildNote: string | null = null;
+      let devTakeawayBase: {
+        reactorName: string;
+        title: string;
+        playtestBand: "low" | "mid" | "high" | null;
+        bugsCount: number;
+        leadStatLabel: string | null;
+        ready: boolean;
+        devDays: number;
+        devDaysRequired: number;
+      } | null = null;
+      if (isDevBuild) {
+        const bugsObj = typeof target.bugs === "object" && target.bugs ? target.bugs : null;
+        const bugsCount = bugsObj ? Number(bugsObj.count ?? 0) : Number(target.bugs ?? 0);
+        const typeObj = (tycoon.types ?? []).find((t: any) => t.id === target.typeId) ?? null;
+        const dir = buildActiveBuildDirection({ dev: target, typeWeights: typeObj });
+        const rawBand = target.playtest?.enabled ? target.playtest.band : null;
+        const playtestBand = rawBand === "high" || rawBand === "mid" || rawBand === "low" ? rawBand : null;
+        devTakeawayBase = {
+          reactorName: reactor.name,
+          title: crtTitle,
+          playtestBand,
+          bugsCount,
+          leadStatLabel: dir.leadStat === "tech" ? "Code" : dir.leadStat === "design" ? "Design" : dir.leadStat === "hype" ? "Hype" : null,
+          ready: Boolean(target.ready),
+          devDays: Number(target.devDays ?? 0),
+          devDaysRequired: Number(target.devDaysRequired ?? 3),
+        };
+        devBuildNote = buildDevCrtTakeaway({ ...devTakeawayBase, crtScore: 0 }).inModalNote;
+      }
       this.crt.open({
         id: String(target.id || `${target.topicId}:${target.typeId}`),
         title: crtTitle,
@@ -1332,24 +1369,17 @@ export class StudioHud {
         isSequel: Boolean(target.sequel?.isSequel),
         isPrototype,
         isDevBuild,
+        buildNote: devBuildNote,
         shellId: target.shellId ?? null,
         stickerId: target.stickerId ?? null,
-        onClose: isDevBuild
-          ? (finalScore) => {
-              const hiredIds: string[] = (this.state?.employees ?? []).map((e: any) => String(e.id));
-              const reactor = hiredIds.includes("mira")
-                ? { id: "mira", name: "Mina" }
-                : hiredIds.includes("theo")
-                ? { id: "theo", name: "Theo" }
-                : { id: "haru", name: "Haru" };
-              this.app.spawnEmoteAt(reactor.id, finalScore >= 20 ? "✨" : "♪");
-              this.toast(
-                finalScore >= 20
-                  ? `${reactor.name}: "Whoa—${crtTitle}'s dev build already feels super snappy! (${finalScore} pts on CRT!)"`
-                  : `${reactor.name}: "Good early CRT check on ${crtTitle}! Let's polish the game feel!"`,
-              );
-            }
-          : undefined,
+        onClose:
+          isDevBuild && devTakeawayBase
+            ? (finalScore) => {
+                const takeaway = buildDevCrtTakeaway({ ...devTakeawayBase!, crtScore: finalScore });
+                this.app.spawnEmoteAt(reactor.id, takeaway.emote);
+                this.toast(takeaway.closeToast);
+              }
+            : undefined,
       });
     } else {
       const title = this.pitch.customTitle || generateCozyGameTitle(this.pitch.selectedTopic, this.pitch.selectedType);

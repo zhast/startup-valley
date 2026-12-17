@@ -19,6 +19,7 @@ export interface CrtCartridgeSpec {
   isSequel?: boolean;
   isPrototype?: boolean;
   isDevBuild?: boolean;
+  buildNote?: string | null;
   shellId?: string | null;
   stickerId?: string | null;
   onClose?: (finalScore: number) => void;
@@ -395,7 +396,10 @@ export class RetroCrtModal {
           </div>
         </div>
 
-        <div class="crt-tagline">${modeSpec.hint}</div>
+        <div class="crt-tagline">
+          <div>${modeSpec.hint}</div>
+          ${spec.buildNote ? `<div id="crt-build-note" style="margin-top:5px;padding-top:5px;border-top:1px solid rgba(255,228,120,0.22);color:#f3e2bc;font-size:11px;line-height:1.35">${spec.buildNote}</div>` : ""}
+        </div>
 
         <div class="crt-controls-row">
           <button type="button" class="action-btn amber" id="btn-crt-action">🕹 ${modeSpec.id === "action" ? pal.actionVerb : modeSpec.actionLabel} (Space / Tap)</button>
