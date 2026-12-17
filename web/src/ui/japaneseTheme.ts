@@ -572,22 +572,45 @@ function readSeenHeartEvents(): Record<string, boolean> {
   }
 }
 
+export function normalizeLastTalkDay(rawDay: number): number {
+  const d = Math.max(0, Math.floor(Number(rawDay) || 0));
+  if (d >= 10000) return Math.floor(d / 10000);
+  if (d >= 5000) return d - 5000;
+  if (d >= 1000) return d - 1000;
+  return d;
+}
+
+export function getCompletedHeartLevel(charId: string): 0 | 2 | 4 {
+  const seen = readSeenHeartEvents();
+  if (seen[`${charId}:4`]) return 4;
+  if (seen[`${charId}:2`]) return 2;
+  return 0;
+}
+
 export function getFriendship(charId: string): FriendshipRecord {
   const map = readHeartMap();
   return map[charId] ?? { hearts: charId === "mira" ? 1 : 0, lastTalkDay: 0, talkCount: 0 };
 }
 
-export function recordFriendlyChat(charId: string, currentDay: number, bonus = 1): { record: FriendshipRecord; heartGained: boolean } {
+export function recordFriendlyChat(
+  charId: string,
+  currentDay: number,
+  bonus = 1,
+  opts?: { forceBonus?: boolean },
+): { record: FriendshipRecord; heartGained: boolean } {
   const map = readHeartMap();
   const prev = map[charId] ?? { hearts: charId === "mira" ? 1 : 0, lastTalkDay: 0, talkCount: 0 };
-  const isNewDay = prev.lastTalkDay !== currentDay;
-  const nextCount = prev.talkCount + (isNewDay ? bonus : 0);
+  const normDay = normalizeLastTalkDay(currentDay);
+  const prevNormDay = normalizeLastTalkDay(prev.lastTalkDay);
+  const isBonus = Boolean(opts?.forceBonus);
+  const shouldGrant = isBonus || prevNormDay !== normDay;
+  const nextCount = prev.talkCount + (shouldGrant ? bonus : 0);
   const nextHearts = Math.min(5, Math.floor((nextCount + (charId === "mira" ? 2 : 0)) / 2));
   const heartGained = nextHearts > prev.hearts;
   const record: FriendshipRecord = {
     hearts: Math.max(prev.hearts, nextHearts),
-    lastTalkDay: currentDay,
-    talkCount: isNewDay ? nextCount : prev.talkCount,
+    lastTalkDay: isBonus ? prevNormDay : normDay,
+    talkCount: nextCount,
   };
   map[charId] = record;
   try {
@@ -796,7 +819,54 @@ export interface DialogueContext {
   mood: string;
   isLunch: boolean;
   hearts: number;
+  hasLovedGift?: boolean;
+  completedHeartLevel?: 0 | 2 | 4;
 }
+
+const CHAR_BOND_RECOGNITION: Record<string, { friend: string; lovedGift?: string; close: string }> = {
+  aoi: {
+    friend: "Always glad to see a friend from down Kamakura Lane—stop by my counter whenever you need a breather!",
+    lovedGift: "That vintage cartridge you brought still sits right in my personal case—always glad to see you back at the shop!",
+    close: "Our little Kamakura Lane corner wouldn't be the same without you stopping by—barley tea's always warm behind the counter!",
+  },
+  mei: {
+    friend: "Well look who strolled down the boardwalk—truce is still on for five minutes if you want to talk craft.",
+    lovedGift: "Heh—still owe you for bringing over my favorite Kamakura treat. Ready to trade friendly dev notes?",
+    close: "Rivals on the release board, neighbors by the bay—honestly, bumping into you always brightens my week.",
+  },
+  haru: {
+    friend: "Welcome back, friend—your usual spot beside the kettle is always waiting.",
+    lovedGift: "Still savoring that Kamakura treat you shared with me—pull up a stool whenever the sea breeze calls!",
+    close: "This old cedar deck feels warmer every time you drop by—first pour of the day is always yours.",
+  },
+  kenji: {
+    friend: "Good to run into you again—always enjoy catching up on how your Kamakura studio is shaping up.",
+    lovedGift: "Still keeping that coastal gift you gave me beside my notebook—always a pleasure talking shop with you.",
+    close: "Of all the studios I cover, stopping to chat with you by the bay is still the highlight of my beat.",
+  },
+  ren: {
+    friend: "Hey, good to see a familiar face—I've been humming a new coastal melody since our last chat!",
+    lovedGift: "Still putting that cassette you gifted me to good use—every walk down the pier sparks a new riff.",
+    close: "Whenever you stop by, the whole boardwalk feels like a cozy save-room track—glad we're neighbors.",
+  },
+  kaito: {
+    friend: "Hey, favorite studio captain! Always good spotting you along my coastal delivery route.",
+    lovedGift: "Still thinking about that hot taiyaki you shared—powered me right up the Kamakura hills!",
+    close: "Half the town waves when they see my bike pass your studio now—always glad to catch up!",
+  },
+  mira: {
+    friend: "Always glad we get to build games side by side on this cedar deck—what's sparking your imagination today?",
+    close: "Still feels surreal how far our little seaside studio has come together—ready for whatever we craft next!",
+  },
+  theo: {
+    friend: "Good to catch up between builds—this quiet cove beats any crowded Tokyo commute.",
+    close: "Clean builds, calm waves, and a captain who respects craft—couldn't ask for a better studio.",
+  },
+  creative: {
+    friend: "Hey! Always love trading color ideas with you between tea breaks.",
+    close: "Painting pixel worlds beside the sea with you is still my favorite routine in Kamakura!",
+  },
+};
 
 const CHAR_SEASON_LINES: Record<string, Record<string, string[]>> = {
   mira: {
@@ -919,6 +989,20 @@ export function buildCharacterDialogue(charId: string, ctx: DialogueContext): st
 
   const seasonBank = CHAR_SEASON_LINES[charId]?.[ctx.season] ?? CHAR_SEASON_LINES[charId]?.spring ?? [];
   for (const s of seasonBank) lines.push(s);
+
+  // Contextual bond recognition for returning befriended neighbors (without replacing seasonal lines)
+  const completedLevel = ctx.completedHeartLevel ?? getCompletedHeartLevel(charId);
+  const hasLovedGift = ctx.hasLovedGift ?? loadStoryState().lovedGiftChars.includes(charId);
+  const bond = CHAR_BOND_RECOGNITION[charId];
+  if (bond && (ctx.hearts >= 2 || completedLevel >= 2 || hasLovedGift)) {
+    const recognitionLine =
+      ctx.hearts >= 4 || completedLevel >= 4
+        ? bond.close
+        : hasLovedGift && bond.lovedGift
+        ? bond.lovedGift
+        : bond.friend;
+    lines.unshift(recognitionLine);
+  }
 
   // Persistent story-flag callbacks so NPCs actively remember your decisions!
   const flags = getStoryFlags();

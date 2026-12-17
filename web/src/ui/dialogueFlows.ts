@@ -6,6 +6,7 @@ import {
   buildVisitorDilemma,
   consumeHeartMilestone,
   displayProductName,
+  getCompletedHeartLevel,
   getFriendship,
   recordFriendlyChat,
   sanitizeText,
@@ -232,6 +233,7 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
   if (heartGained) host.app.spawnHeartAt(charId);
   const milestone = consumeHeartMilestone(charId, record.hearts);
 
+  const storySnap = loadStoryState();
   const text = milestone
     ? milestone.text
     : buildCharacterDialogue(charId, {
@@ -245,6 +247,8 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
         mood: host.app.getMood(),
         isLunch: host.app.getDayPhase() === "lunch",
         hearts: record.hearts,
+        hasLovedGift: storySnap.lovedGiftChars.includes(charId),
+        completedHeartLevel: getCompletedHeartLevel(charId),
       });
 
   if (milestone) {
@@ -267,7 +271,7 @@ export function openCharacterDialogueFlow(host: DialogueFlowHost, charId: string
     label: "Share Matcha ♥",
     variant: "soft",
     onClick: () => {
-      const res = recordFriendlyChat(charId, day + 1000, 1);
+      const res = recordFriendlyChat(charId, day, 1, { forceBonus: true });
       host.app.audio.playTeaPour();
       host.app.spawnHeartAt(charId);
       host.toast(`Shared warm Uji matcha with ${staffName(charId)}! (${"♥".repeat(Math.max(1, res.record.hearts))})`);
@@ -426,8 +430,7 @@ export function giveGiftFlow(
   if (!res.ok || !res.gift) {
     return { ok: false, loved: false, hearts: getFriendship(charId).hearts };
   }
-  const uniqueKey = day * 10000 + Math.floor(Math.random() * 9000) + 77;
-  const chatRes = recordFriendlyChat(charId, uniqueKey, res.heartDelta);
+  const chatRes = recordFriendlyChat(charId, day, res.heartDelta, { forceBonus: true });
   const milestone = consumeHeartMilestone(charId, chatRes.record.hearts);
 
   host.app.spawnHeartAt(charId);
@@ -503,7 +506,7 @@ export function openVisitorDilemmaFlow(host: DialogueFlowHost, visitorId: "aoi" 
     }
     recordStoryFlag(dilemma.flagKey, choice.flagValue, choice.label, choice.summary, day);
     host.app.clearVisitorMiniCue?.(visitorId);
-    const gained = recordFriendlyChat(visitorId, day + 5000, 1);
+    const gained = recordFriendlyChat(visitorId, day, 1, { forceBonus: true });
     host.app.spawnHeartAt(visitorId);
     host.app.audio.playCoin();
     host.dialogue.open({

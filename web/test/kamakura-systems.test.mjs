@@ -6344,3 +6344,95 @@ test("sprint recovery: resting today distinguishes recovery from Fix & End Day, 
   assert.equal(sceneDirector.computeWorldNextActionCue({ ...cueBase, isReady: true, bugsCount: 1 })?.label, "Ship Game!");
   assert.equal(sceneDirector.computeWorldNextActionCue({ ...cueBase, crunchResting: false })?.label, "2 Bugs");
 });
+
+test("neighbor recognition & chat-day guard: befriended neighbor recognizes bond/loved gift without losing seasonal lines, and gift/matcha bonus never bypasses same-day chat guard", () => {
+  const mem = new Map();
+  const prevLS = globalThis.window?.localStorage;
+  const mockLS = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+    removeItem: (k) => mem.delete(k),
+    clear: () => mem.clear(),
+  };
+  globalThis.window = { ...(globalThis.window || {}), localStorage: mockLS };
+
+  try {
+    // 1. Same-day chat guard: Day 1 chat -> gift bonus -> same-day re-chat must NOT award duplicate friendly chat; Day 2 chat MUST work
+    const d1Chat = japaneseTheme.recordFriendlyChat("aoi", 1, 1);
+    assert.equal(d1Chat.record.talkCount, 1);
+    assert.equal(d1Chat.record.lastTalkDay, 1);
+
+    // Giving a loved gift (+2) via forceBonus must grant +2 without corrupting lastTalkDay
+    const d1Gift = japaneseTheme.recordFriendlyChat("aoi", 1, 2, { forceBonus: true });
+    assert.equal(d1Gift.record.talkCount, 3);
+    assert.equal(d1Gift.record.hearts, 1);
+    assert.equal(d1Gift.record.lastTalkDay, 1, "Gift bonus must preserve clean lastTalkDay=1 (never synthetic day*10000)");
+
+    // Clicking Aoi again on the SAME Day 1 must NOT award a duplicate friendly chat
+    const d1SecondChat = japaneseTheme.recordFriendlyChat("aoi", 1, 1);
+    assert.equal(d1SecondChat.record.talkCount, 3, "Same-day chat after gift must not award duplicate talkCount");
+    assert.equal(d1SecondChat.record.hearts, 1);
+
+    // Next-day chat (Day 2) MUST still award +1 cleanly
+    const d2Chat = japaneseTheme.recordFriendlyChat("aoi", 2, 1);
+    assert.equal(d2Chat.record.talkCount, 4);
+    assert.equal(d2Chat.record.hearts, 2);
+    assert.equal(d2Chat.record.lastTalkDay, 2);
+
+    // 2. Backward compatibility with pre-fix old saves containing synthetic lastTalkDay (14056 / 1002 / 5003)
+    mockLS.setItem("sv_kamakura_hearts_v1", JSON.stringify({
+      aoi: { hearts: 1, lastTalkDay: 14056, talkCount: 3 },
+      mei: { hearts: 1, lastTalkDay: 1002, talkCount: 2 },
+    }));
+    const legacySameDay = japaneseTheme.recordFriendlyChat("aoi", 1, 1);
+    assert.equal(legacySameDay.record.talkCount, 3, "Pre-fix lastTalkDay=14056 must not award duplicate Day 1 chat");
+    assert.equal(legacySameDay.record.lastTalkDay, 1);
+    const legacyNextDay = japaneseTheme.recordFriendlyChat("aoi", 2, 1);
+    assert.equal(legacyNextDay.record.talkCount, 4, "Pre-fix save must still allow Day 2 chat");
+    const legacyMatchaSameDay = japaneseTheme.recordFriendlyChat("mei", 2, 1);
+    assert.equal(legacyMatchaSameDay.record.talkCount, 2, "Pre-fix lastTalkDay=1002 must not award duplicate Day 2 chat");
+    const legacyMatchaNextDay = japaneseTheme.recordFriendlyChat("mei", 3, 1);
+    assert.equal(legacyMatchaNextDay.record.talkCount, 3, "Pre-fix save must still allow Day 3 chat");
+
+    // 3. Contextual recognition vs untouched stranger & seasonal variety preservation
+    mem.clear();
+    const baseCtx = {
+      activeGameName: null,
+      bugsRemaining: 0,
+      lastScore: null,
+      lastGameName: null,
+      season: "spring",
+      weather: "breeze",
+      mood: "morning",
+      isLunch: false,
+      hearts: 0,
+      hasLovedGift: false,
+      completedHeartLevel: 0,
+    };
+    const strangerLines = new Set([
+      japaneseTheme.buildCharacterDialogue("aoi", baseCtx),
+      japaneseTheme.buildCharacterDialogue("aoi", baseCtx),
+    ]);
+    assert.ok(
+      [...strangerLines].every((l) => !/personal case|Kamakura Lane—stop by/i.test(l)),
+      "Untouched 0-heart stranger must not hear befriended recognition lines",
+    );
+
+    const friendCtx = { ...baseCtx, hearts: 2, hasLovedGift: true, completedHeartLevel: 2 };
+    const friendLines = [
+      japaneseTheme.buildCharacterDialogue("aoi", friendCtx),
+      japaneseTheme.buildCharacterDialogue("aoi", friendCtx),
+      japaneseTheme.buildCharacterDialogue("aoi", friendCtx),
+    ];
+    assert.ok(
+      friendLines.some((l) => /vintage cartridge|personal case|back at the shop/i.test(l)),
+      `Befriended Aoi with loved gift must surface recognition line; got: ${JSON.stringify(friendLines)}`,
+    );
+    assert.ok(
+      friendLines.some((l) => /storefront glass|cozy RPGs/i.test(l)),
+      `Seasonal lines must remain in rotation for variety; got: ${JSON.stringify(friendLines)}`,
+    );
+  } finally {
+    if (prevLS) globalThis.window.localStorage = prevLS;
+  }
+});
