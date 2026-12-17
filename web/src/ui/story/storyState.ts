@@ -2719,6 +2719,88 @@ export function formatSequelOfferCopy(input: {
   return { sequelDays, effectiveScore, hasScoreCarry, buttonLabel, title, toastSuffix };
 }
 
+export interface BackCatalogCopy {
+  checkCents: number;
+  checkDollars: number;
+  buttonLabel: string;
+  title: string;
+  listToast: string;
+}
+
+/**
+ * Formats authoritative Back-Catalog shelf copy matching harness `tycoon.listCatalog()` / `payCatalog()`:
+ * - Free ($0), 0 days, 1 slot at a time, reversible anytime via Delist
+ * - Pays $2 × stored review score on every later season payday (Day 28) until delisted; listing ON payday waits until next season
+ */
+export function formatBackCatalogCopy(input: {
+  reviewScore: number;
+  isListed: boolean;
+  slotOccupiedByOther: boolean;
+  paydayLabel?: string | null;
+  isPaydayToday?: boolean;
+  productTitle?: string;
+}): BackCatalogCopy {
+  const score = Math.max(0, Math.floor(Number(input.reviewScore) || 0));
+  const checkCents = score * 200;
+  const checkDollars = Math.round(checkCents / 100);
+  const payday = String(input.paydayLabel || "season payday").trim();
+  const gameName = String(input.productTitle || "this release").trim();
+
+  if (input.isListed) {
+    return {
+      checkCents,
+      checkDollars,
+      buttonLabel: `Back-Catalog (+$${checkDollars} · ${payday}) ×`,
+      title: `Free to delist anytime — pays +$${checkDollars} every season payday (next: ${payday}) until removed, or delist to swap in another release.`,
+      listToast: "",
+    };
+  }
+  if (input.slotOccupiedByOther) {
+    return {
+      checkCents,
+      checkDollars,
+      buttonLabel: `Back-Catalog (+$${checkDollars} · 1 slot full)`,
+      title: `Only 1 release can be listed in Back-Catalog at a time — click × on the currently listed game to delist and swap freely ($0).`,
+      listToast: "",
+    };
+  }
+  const title = input.isPaydayToday
+    ? `Free ($0) · 1 slot · listing on payday starts paying +$${checkDollars} on ${payday} & every later season payday until delisted.`
+    : `Free ($0) · 1 slot · pays +$${checkDollars} on ${payday} & every later season payday until delisted.`;
+  const listToast = `Listed "${gameName}" in Back-Catalog (free · +$${checkDollars} on ${payday} & every season until delisted)!`;
+  return {
+    checkCents,
+    checkDollars,
+    buttonLabel: `Back-Catalog (+$${checkDollars}/season)`,
+    title,
+    listToast,
+  };
+}
+
+/**
+ * Detects an authoritative Back-Catalog payday check from pre- vs post-endDay snapshots.
+ * Matches harness `payCatalog()`: pays on Day 28 (day % 28 === 0) strictly when the game was
+ * already listed on an earlier day (so `prevCatalog.payday` rolled forward to `nextCatalog.payday`).
+ */
+export function formatBackCatalogPaydayNotice(input: {
+  finishedDay: number;
+  prevCatalog?: { productId?: string | null; checkCents?: number; payday?: string | null; name?: string | null } | null;
+  nextCatalog?: { productId?: string | null; checkCents?: number; payday?: string | null } | null;
+  productTitle?: string | null;
+}): string {
+  const day = Math.floor(Number(input.finishedDay) || 0);
+  if (day <= 0 || day % 28 !== 0) return "";
+  const prev = input.prevCatalog;
+  const next = input.nextCatalog;
+  if (!prev?.productId || !next?.productId || prev.productId !== next.productId) return "";
+  if (!prev.payday || !next.payday || prev.payday === next.payday) return "";
+  const cents = Math.max(0, Number(prev.checkCents ?? next.checkCents ?? 0));
+  if (cents <= 0) return "";
+  const dollars = Math.round(cents / 100);
+  const title = String(input.productTitle || prev.name || "Back-Catalog").trim();
+  return `+$${dollars} ("${title}" · next ${next.payday})`;
+}
+
 /**
  * Computes pre-confirmation estimated build days matching harness `start()` (`Short` = -1d, floor 1d; `Long` = +1d).
  */

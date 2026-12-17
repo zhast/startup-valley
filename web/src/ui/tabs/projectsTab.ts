@@ -31,6 +31,7 @@ import {
   computeTeamCraftReadiness,
   computeTeamMemberMood,
   evaluateSeasonalLaunchWindow,
+  formatBackCatalogCopy,
   formatMarketingOptionLabel,
   formatSequelOfferCopy,
   getRumoredCombos,
@@ -1339,21 +1340,39 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       }
       if (tycoon.catalog && prod.status === "complete") {
         const isListed = tycoon.catalog.productId === prod.id;
+        const slotOccupiedByOther = Boolean(tycoon.catalog.productId && tycoon.catalog.productId !== prod.id);
+        const dayOfSeasonNow = Number(tycoon.calendar?.dayOfSeason ?? 0);
+        const catCopy = formatBackCatalogCopy({
+          reviewScore: baseScore,
+          isListed,
+          slotOccupiedByOther,
+          paydayLabel: tycoon.catalog.payday,
+          isPaydayToday: dayOfSeasonNow === 28,
+          productTitle: origName,
+        });
         if (isListed) {
           const b = document.createElement("button");
           b.className = "action-btn soft compact";
-          b.textContent = `Back-Catalog (${fmtMoney(tycoon.catalog.checkCents)}/season) ×`;
-          b.title = "Remove from seasonal back-catalog shelf.";
-          b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.delistCatalog(), "Removed from back-catalog shelf."));
+          b.textContent = catCopy.buttonLabel;
+          b.title = catCopy.title;
+          b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.delistCatalog(), "Removed from back-catalog shelf (slot is now free)."));
           actionsRow.appendChild(b);
         } else if (tycoon.catalog.list?.enabled && !tycoon.catalog.productId) {
           addPostBtn(
-            "List Back-Catalog",
+            catCopy.buttonLabel,
             true,
-            "Earn passive royalties every season payday based on review score.",
+            catCopy.title,
             () => ctx.worker.listCatalog(prod.id),
-            `Listed "${origName}" in your seasonal Back-Catalog!`,
+            catCopy.listToast,
           );
+        } else if (slotOccupiedByOther && baseScore >= 1) {
+          const b = document.createElement("button");
+          b.type = "button";
+          b.className = "action-btn soft compact";
+          b.textContent = catCopy.buttonLabel;
+          b.title = catCopy.title;
+          b.disabled = true;
+          actionsRow.appendChild(b);
         }
       }
 

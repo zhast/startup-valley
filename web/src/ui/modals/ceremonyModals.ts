@@ -215,6 +215,11 @@ export function renderDayLedger(
               ? `<div class="ledger-row"><span>Season Payroll</span><span class="neg-val">${sanitizeText(data.payrollNotice)}</span></div>`
               : ""
           }
+          ${
+            data.catalogNotice
+              ? `<div class="ledger-row" id="ledger-catalog-row"><span>Back-Catalog Royalty</span><span class="pos-val">${sanitizeText(data.catalogNotice)}</span></div>`
+              : ""
+          }
           <div class="ledger-row">
             <span>Fans Gained Today</span>
             <span class="pos-val">+${Math.max(0, fansDelta)} ★ (Total ${data.fansAfter})</span>

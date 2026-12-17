@@ -6078,3 +6078,84 @@ test("sequel tradeoff: offer copy, active build direction, and launch post-morte
   assert.match(seqPill.value, /\+1 score/i);
   assert.doesNotMatch(seqPm.minaTip, /Spin up a Sequel/i, "Mina must never advise spinning up a sequel from an already-sequel release");
 });
+
+test("back-catalog: copy helper surfaces exact score payout, payday timing, 1-slot state, and payday ledger detection", () => {
+  assert.equal(typeof storyEngine.formatBackCatalogCopy, "function", "formatBackCatalogCopy must be exported");
+  assert.equal(typeof storyEngine.formatBackCatalogPaydayNotice, "function", "formatBackCatalogPaydayNotice must be exported");
+
+  // 1. Unlisted comparison between 5/10 ($10) and 6/10 ($12) before Spring 28 payday
+  const offer5 = storyEngine.formatBackCatalogCopy({
+    reviewScore: 5,
+    isListed: false,
+    slotOccupiedByOther: false,
+    paydayLabel: "Spring 28",
+    isPaydayToday: false,
+  });
+  const offer6 = storyEngine.formatBackCatalogCopy({
+    reviewScore: 6,
+    isListed: false,
+    slotOccupiedByOther: false,
+    paydayLabel: "Spring 28",
+    isPaydayToday: false,
+  });
+  assert.equal(offer5.checkCents, 1000);
+  assert.equal(offer6.checkCents, 1200);
+  assert.match(offer5.buttonLabel, /Back-Catalog.*\+\$10\/season/i);
+  assert.match(offer6.buttonLabel, /Back-Catalog.*\+\$12\/season/i);
+  assert.match(offer6.title, /Free \(\$0\).*1 slot.*Spring 28/i);
+
+  // 2. Listing ON payday (Day 28) warns that payout starts next season (Summer 28)
+  const onPayday = storyEngine.formatBackCatalogCopy({
+    reviewScore: 5,
+    isListed: false,
+    slotOccupiedByOther: false,
+    paydayLabel: "Summer 28",
+    isPaydayToday: true,
+  });
+  assert.match(onPayday.title, /Summer 28.*payday/i);
+
+  // 3. Listed game shows exact check + next payday; other game explains 1-slot swap cleanly
+  const listed = storyEngine.formatBackCatalogCopy({
+    reviewScore: 5,
+    isListed: true,
+    slotOccupiedByOther: false,
+    paydayLabel: "Summer 28",
+    isPaydayToday: true,
+  });
+  assert.match(listed.buttonLabel, /Back-Catalog.*\+\$10.*Summer 28.*×/i);
+
+  const otherSlotFull = storyEngine.formatBackCatalogCopy({
+    reviewScore: 6,
+    isListed: false,
+    slotOccupiedByOther: true,
+    paydayLabel: "Spring 28",
+    isPaydayToday: false,
+  });
+  assert.match(otherSlotFull.buttonLabel, /Back-Catalog.*\+\$12.*1 slot full/i);
+  assert.match(otherSlotFull.title, /delist|×/i);
+
+  // 4. Authoritative payday ledger detection: pays when payday rolled over on Day 28, skips when listed ON Day 28
+  const paidNotice = storyEngine.formatBackCatalogPaydayNotice({
+    finishedDay: 28,
+    prevCatalog: { productId: "p2", checkCents: 1000, payday: "Spring 28" },
+    nextCatalog: { productId: "p2", checkCents: 1000, payday: "Summer 28" },
+    productTitle: "Pixel Dungeon Cozy RPG",
+  });
+  assert.match(paidNotice, /\+\$10.*Pixel Dungeon Cozy RPG.*next Summer 28/i);
+
+  const sameDaySkip = storyEngine.formatBackCatalogPaydayNotice({
+    finishedDay: 28,
+    prevCatalog: { productId: "p2", checkCents: 1000, payday: "Summer 28" },
+    nextCatalog: { productId: "p2", checkCents: 1000, payday: "Summer 28" },
+    productTitle: "Pixel Dungeon Cozy RPG",
+  });
+  assert.equal(sameDaySkip, "", "Listing on Day 28 must not claim a Spring 28 payout");
+
+  const nonPayday = storyEngine.formatBackCatalogPaydayNotice({
+    finishedDay: 27,
+    prevCatalog: { productId: "p2", checkCents: 1000, payday: "Spring 28" },
+    nextCatalog: { productId: "p2", checkCents: 1000, payday: "Spring 28" },
+    productTitle: "Pixel Dungeon Cozy RPG",
+  });
+  assert.equal(nonPayday, "");
+});

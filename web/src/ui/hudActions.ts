@@ -5,6 +5,7 @@ import { buildMorningMail, displayProductName, extractFavoredTopicIds, sanitizeT
 import type { StudioModals } from "./modals";
 import {
   buildDayHighlights,
+  formatBackCatalogPaydayNotice,
   getActiveLaunchProduct,
   hasMatchaInspiredToday,
   loadStoryState,
@@ -313,6 +314,7 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
     const cashBefore = Number(host.state.journey?.company?.cashCents ?? 0);
     const fansBefore = Number(host.state.journey?.company?.reputation ?? 0);
     const prevDev = host.state.journey?.tycoon?.developing ?? null;
+    const prevCatalog = host.state.journey?.tycoon?.catalog ?? null;
     const bugsBefore = typeof prevDev?.bugs === "object" && prevDev?.bugs ? Number(prevDev.bugs.count ?? 0) : 0;
     const wasFixingBugs = Boolean(typeof prevDev?.bugs === "object" && prevDev?.bugs?.fixing);
 
@@ -364,6 +366,16 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
       host,
     });
 
+    const listedProd = prevCatalog?.productId
+      ? (tycoon.history ?? []).find((p: any) => p.id === prevCatalog.productId) ?? null
+      : null;
+    const catalogNotice = formatBackCatalogPaydayNotice({
+      finishedDay: prevDay,
+      prevCatalog,
+      nextCatalog: tycoon.catalog ?? null,
+      productTitle: listedProd ? displayProductName(listedProd) : prevCatalog?.name ?? null,
+    });
+
     host.modals.showDayLedger(
       {
         studioName: host.studioName,
@@ -377,6 +389,7 @@ export async function executeEndDay(host: HudLifecycleHost): Promise<void> {
         fansAfter: Number(company.reputation ?? fansBefore),
         devSummary,
         payrollNotice: tycoon.payroll?.notice || "",
+        catalogNotice,
         nextEvent: tycoon.calendar?.nextEvent ?? null,
         morningMailPreview: nextMail ? { from: nextMail.from, subject: nextMail.subject } : null,
         highlights,

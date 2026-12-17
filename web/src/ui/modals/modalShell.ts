@@ -13,6 +13,7 @@ export interface DayLedgerData {
   fansAfter: number;
   devSummary: string;
   payrollNotice?: string;
+  catalogNotice?: string;
   nextEvent: any;
   morningMailPreview?: { from: string; subject: string } | null;
   highlights?: Array<{ icon: string; label: string; tone: "great" | "amber" | "good" }>;
