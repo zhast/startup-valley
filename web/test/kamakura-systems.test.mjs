@@ -928,6 +928,18 @@ test("activeBuild: computeActiveBuildPhase maps Pre-Prod, Build, and Polish stag
   assert.equal(pre.stageIndex, 0);
   assert.equal(pre.stageLabel, "Pre-Prod");
 
+  const pre3 = sceneDirector.computeActiveBuildPhase(0, 3, false);
+  assert.equal(pre3.stageIndex, 0);
+  assert.equal(pre3.stageLabel, "Pre-Prod");
+
+  const day1of3 = sceneDirector.computeActiveBuildPhase(1, 3, false);
+  assert.equal(day1of3.stageIndex, 1);
+  assert.equal(day1of3.stageLabel, "Build");
+
+  const day1of4 = sceneDirector.computeActiveBuildPhase(1, 4, false);
+  assert.equal(day1of4.stageIndex, 1);
+  assert.equal(day1of4.stageLabel, "Build");
+
   const mid = sceneDirector.computeActiveBuildPhase(2, 4, false);
   assert.equal(mid.stageIndex, 1);
   assert.equal(mid.stageLabel, "Build");

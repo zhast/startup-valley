@@ -507,7 +507,7 @@ export function computeActiveBuildPhase(
   const days = Math.max(0, Number(devDays) || 0);
   const ratio = ready ? 1 : Math.min(1, days / req);
   const pct = Math.round(ratio * 100);
-  const stageIndex: 0 | 1 | 2 = ready || ratio >= 0.72 ? 2 : ratio >= 0.34 ? 1 : 0;
+  const stageIndex: 0 | 1 | 2 = ready || ratio >= 0.72 ? 2 : days >= 1 ? 1 : 0;
   const steps: ["Pre-Prod", "Build", "Polish"] = ["Pre-Prod", "Build", "Polish"];
   return { stageIndex, stageLabel: steps[stageIndex], steps, pct };
 }
