@@ -151,12 +151,14 @@ export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCo
     toggleBtn.className = `action-btn compact decor-toggle-btn ${isUnlocked ? (isPlaced ? "amber" : "soft") : "soft"}`;
     toggleBtn.dataset.decorId = item.id;
     toggleBtn.disabled = !isUnlocked;
+    toggleBtn.setAttribute("aria-pressed", String(isUnlocked && isPlaced));
     toggleBtn.textContent = isUnlocked ? (isPlaced ? "Placed ✓" : "Stored") : "Locked";
     toggleBtn.addEventListener("click", () => {
       const nowPlaced = toggleStudioDecor(item.id);
       ctx.app.audio.playUiClick();
       ctx.syncStudioDecor();
       ctx.renderDrawer();
+      body.querySelector<HTMLButtonElement>(`button[data-decor-id="${item.id}"]`)?.focus({ preventScroll: true });
       ctx.toast(nowPlaced ? `${item.icon} Placed ${item.name} in your studio!` : `${item.icon} Tucked ${item.name} into storage.`);
     });
     row.appendChild(toggleBtn);

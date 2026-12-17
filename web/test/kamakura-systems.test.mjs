@@ -6459,3 +6459,28 @@ test("kamakura-shrine: courtyard connects continuously across stone paving to so
     }
   }
 });
+
+test("studioDecor: Tier 1 mikan_lantern body is clear of higher-zIndex occluders like shoji_right_02", () => {
+  const src = readFileSync(resolve(import.meta.dirname, "../src/engine/studioDecor.ts"), "utf8");
+  const match = src.match(/if\s*\(set\.has\("mikan_lantern"\)\)\s*\{[\s\S]*?const\s+\[mx,\s*my\]\s*=\s*isT2\s*\?\s*\[(\d+),\s*(\d+)\]\s*:\s*\[(\d+),\s*(\d+)\]/);
+  assert.ok(match, "Expected mikan_lantern placement coordinates in studioDecor.ts");
+  const mx = Number(match[3]);
+  const my = Number(match[4]);
+  // Lantern body spans [mx..mx+7, my-5..my+7] inside propLayer (zIndex = 235)
+  const lx0 = mx;
+  const lx1 = mx + 7;
+  const ly0 = my - 5;
+  const ly1 = my + 7;
+
+  const manifest = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "../public/dioramas/tier1-seaside-studio/diorama.json"), "utf8"),
+  );
+  const blocking = (manifest.occluders ?? []).filter(
+    (o) => Number(o.zY) > 235 && lx1 > o.x && lx0 < o.x + o.w && ly1 > o.y && ly0 < o.y + o.h,
+  );
+  assert.deepEqual(
+    blocking.map((o) => o.id),
+    [],
+    `Tier 1 mikan_lantern at (${mx},${my}) must not be occluded behind higher-zIndex occluders`,
+  );
+});

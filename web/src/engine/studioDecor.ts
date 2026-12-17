@@ -295,7 +295,8 @@ export class StudioDecorLayer {
 
     // 6. HEARTH TEA LANTERN FOR MIKAN (warm shoji floor lantern beside Mikan's cushion!)
     if (set.has("mikan_lantern")) {
-      const [mx, my] = isT2 ? [524, 198] : [438, 224];
+      // Tier 1: open cedar floor nook right beside Mikan's zabuton cushion (clear of shoji_right_02 & coffee_island_00)
+      const [mx, my] = isT2 ? [524, 198] : [455, 206];
       const node = new Container();
       const glow = new Graphics();
       glow.circle(mx + 3, my + 2, 16).fill({ color: 0xffa838, alpha: 0.16 });
