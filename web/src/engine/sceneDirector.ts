@@ -281,10 +281,10 @@ export function getScenePortals(scene: SceneId, studioTier: 1 | 2): WalkOffPorta
         id: "shrine-to-town",
         targetScene: "town",
         label: "→ Walk to Kamakura Coastal Lane",
-        promptX: 256,
+        promptX: 224,
         promptY: 254,
-        check: (x, y) => x >= 192 && x <= 310 && y >= 266,
-        autoEdge: (x, y) => x >= 196 && x <= 304 && y >= 286,
+        check: (x, y) => x >= 158 && x <= 310 && y >= 252,
+        autoEdge: (x, y) => x >= 162 && x <= 216 && y >= 278,
       },
     ];
   }

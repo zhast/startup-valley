@@ -186,12 +186,12 @@ export class DioramaApp {
     this.cameraRoot.addChild(
       this.worldLayer,
       this.ambient.waterLayer,
+      this.ambient.moodOverlay,
       this.ambient.fxLayer,
       this.bubbles.layer,
       this.stationUiLayer,
       this.widgets.layer,
       this.barkLayer,
-      this.ambient.moodOverlay,
     );
     this.cameraRoot.sortableChildren = false;
     this.app.stage.addChild(this.cameraRoot);

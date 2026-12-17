@@ -5553,3 +5553,34 @@ test("formatExpoBoothCopy matches authoritative TycoonExpo cost, +3 fans, fair d
   assert.match(shortCash.bookBtnLabel, /Need \$60/);
   assert.match(shortCash.bookBtnTitle, /Need \$60 cash \(you have \$0\)/);
 });
+
+test("shrine-to-town return portal check and autoEdge intersect kamakura-shrine walkable ground without hitting spawn or stations", () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve("public/dioramas/kamakura-shrine/diorama.json"), "utf8"),
+  );
+  const shrinePortal = sceneDirector
+    .getScenePortals("shrine", 1)
+    .find((p) => p.id === "shrine-to-town");
+  assert.ok(shrinePortal, "shrine-to-town portal must exist");
+
+  // Top of stone steps reachable via WASD from koi pond (266, 256) must trigger prompt
+  assert.equal(isoNav.isWalkable(266, 256, manifest.walkablePolygons), true);
+  assert.equal(shrinePortal.check(266, 256), true, "walkable top of shrine steps (266, 256) must activate shrine-to-town prompt");
+
+  // autoEdge must overlap actual walkable pixels at the lower stone stair landing
+  let autoWalkable = 0;
+  for (let x = 140; x <= 320; x += 2) {
+    for (let y = 240; y <= 320; y += 2) {
+      if (isoNav.isWalkable(x, y, manifest.walkablePolygons) && shrinePortal.autoEdge(x, y)) {
+        autoWalkable++;
+      }
+    }
+  }
+  assert.ok(autoWalkable > 20, `shrine-to-town autoEdge must cover walkable pixels (got ${autoWalkable})`);
+
+  // Spawn and shrine stations must remain outside the exit portal
+  assert.equal(shrinePortal.check(manifest.spawn.x, manifest.spawn.y), false);
+  for (const st of manifest.stations) {
+    assert.equal(shrinePortal.check(st.x, st.y), false, `station ${st.id} must not overlap shrine-to-town portal`);
+  }
+});
