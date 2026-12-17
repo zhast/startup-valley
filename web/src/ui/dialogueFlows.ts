@@ -474,7 +474,21 @@ export function giveGiftFlow(
   return { ok: true, loved: res.loved, hearts: chatRes.record.hearts };
 }
 
+export function hasResolvedVisitorDilemma(
+  visitorId: "aoi" | "kenji" | "mei",
+  storyFlags?: Record<string, string>,
+): boolean {
+  const flags = storyFlags ?? loadStoryState().storyFlags;
+  return Boolean(flags[`visitor_${visitorId}`]);
+}
+
 export function openVisitorDilemmaFlow(host: DialogueFlowHost, visitorId: "aoi" | "kenji" | "mei"): void {
+  if (hasResolvedVisitorDilemma(visitorId)) {
+    host.app.clearVisitorMiniCue?.(visitorId);
+    openCharacterDialogueFlow(host, visitorId);
+    return;
+  }
+
   const tycoon = host.state?.journey?.tycoon ?? {};
   const dev = tycoon?.developing ?? null;
   const day = Number(host.state?.clock?.day ?? 1);
@@ -482,7 +496,13 @@ export function openVisitorDilemmaFlow(host: DialogueFlowHost, visitorId: "aoi" 
   const rec = getFriendship(visitorId);
 
   const resolveChoice = (choice: { label: string; flagValue: string; summary: string; reply: string; toast: string }) => {
+    if (hasResolvedVisitorDilemma(visitorId)) {
+      host.app.clearVisitorMiniCue?.(visitorId);
+      host.dialogue.close();
+      return;
+    }
     recordStoryFlag(dilemma.flagKey, choice.flagValue, choice.label, choice.summary, day);
+    host.app.clearVisitorMiniCue?.(visitorId);
     const gained = recordFriendlyChat(visitorId, day + 5000, 1);
     host.app.spawnHeartAt(visitorId);
     host.app.audio.playCoin();

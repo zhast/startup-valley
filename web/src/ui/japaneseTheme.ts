@@ -859,7 +859,6 @@ let talkTurnCounter = 0;
 
 export function buildCharacterDialogue(charId: string, ctx: DialogueContext): string {
   const lines: string[] = [];
-  talkTurnCounter += 1;
 
   if (ctx.liveSellingTitle) {
     if (charId === "kaito") {
@@ -939,20 +938,22 @@ export function buildCharacterDialogue(charId: string, ctx: DialogueContext): st
     if (charId === "aoi") lines.unshift("Players overseas are ordering your boxed cartridges now, and our Kamakura shop still gets signed first prints!");
   }
   if (flags.visitor_kenji === "show_preview" && charId === "kenji") {
-    lines.push("Still grateful you let me snap that early monitor preview—subscribers keep emailing about your pixel lighting!");
+    lines.unshift("Still grateful you let me snap that early monitor preview—subscribers keep emailing about your pixel lighting!");
   }
   if (flags.visitor_aoi === "window_display" && charId === "aoi") {
-    lines.push("Your collector's window display beside my CRT is the most photographed corner on Kamakura Lane!");
+    lines.unshift("Your collector's window display beside my CRT is the most photographed corner on Kamakura Lane!");
   }
   if (flags.visitor_mei === "swap_playtest" && charId === "mei") {
-    lines.push("That 10-minute veranda playtest swap shaved half a second off our jump latency—owe you one!");
+    lines.unshift("That 10-minute veranda playtest swap shaved half a second off our jump latency—owe you one!");
   }
 
   if (lines.length === 0) {
     lines.push(`${staffName(charId)} smiles out over the Kamakura surf, energized for today's studio session.`);
   }
 
-  return lines[talkTurnCounter % lines.length];
+  const idx = talkTurnCounter % lines.length;
+  talkTurnCounter += 1;
+  return lines[idx];
 }
 
 // ---------------------------------------------------------------------------

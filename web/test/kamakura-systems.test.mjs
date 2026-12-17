@@ -5625,3 +5625,143 @@ test("second-pitch duration, marketing option labels, and active build promo tag
     "Active build direction must retain committed paid Launch Promo",
   );
 });
+
+test("neighbor continuity: resolved veranda visitor dilemma never re-triggers, preserves cue on decline, and routes repeat visits to normal dialogue", () => {
+  memStorage.clear();
+  const openedPayloads = [];
+  const clearedCues = [];
+  let toastMsg = "";
+  const makeHost = (day) => ({
+    state: {
+      clock: { day },
+      journey: {
+        company: { cashCents: 10000 },
+        tycoon: {
+          developing: { id: "p1", topicId: "gaming", typeId: "course", name: "Tidebound", bugs: { count: 0 } },
+          history: [],
+          calendar: { season: "spring" },
+        },
+      },
+    },
+    studioName: "Kamakura Cove",
+    app: {
+      spawnHeartAt() {},
+      spawnEmoteAt() {},
+      clearVisitorMiniCue(id) {
+        clearedCues.push(id);
+      },
+      audio: { playCoin() {}, playTeaPour() {} },
+      getWeather: () => "breeze",
+      getMood: () => "afternoon",
+      getDayPhase: () => "work",
+      getScene: () => "studio",
+    },
+    worker: {},
+    dialogue: {
+      open(payload) {
+        openedPayloads.push(payload);
+      },
+      close() {},
+      isOpen: () => false,
+    },
+    hudLayerEl: { classList: { add() {}, remove() {} } },
+    toastEl: { classList: { add() {}, remove() {} } },
+    sceneFadeEl: { classList: { add() {}, remove() {} } },
+    sparkCardShownIds: new Set(),
+    isAnyModalOpen: () => false,
+    toggleDrawer() {},
+    openDrawer() {},
+    openGameShop() {},
+    travelToScene: async () => {},
+    refreshChrome() {},
+    refreshMorningMail() {},
+    getStoryRuntimeContext: () => ({}),
+    handleTownDay: async () => {},
+    syncFromBootstrap: async () => {},
+    checkCareerMilestones: () => 0,
+    replayHeartCutscene() {},
+    toast(m) {
+      toastMsg = m;
+    },
+  });
+
+  // 1. Unresolved Day 2 visit: opening dilemma does NOT clear cue or record a decision (decline leaves state untouched)
+  assert.equal(dialogueFlowsMod.hasResolvedVisitorDilemma("mei"), false);
+  dialogueFlowsMod.openVisitorDilemmaFlow(makeHost(2), "mei");
+  assert.equal(openedPayloads.length, 1);
+  assert.deepEqual(
+    openedPayloads[0].actions.map((a) => a.label),
+    ["Swap Playtest Notes 🎮", "Cheer Her On & Polish ✨"],
+  );
+  assert.equal(clearedCues.length, 0, "Declining/opening without choosing must not clear the visitor cue");
+  assert.equal(storyEngine.loadStoryState().storyFlags.visitor_mei, undefined);
+
+  // 2. Commit Choice A ("Swap Playtest Notes") -> records flag, decision, clears cue
+  openedPayloads[0].actions[0].onClick();
+  assert.equal(storyEngine.loadStoryState().storyFlags.visitor_mei, "swap_playtest");
+  assert.equal(storyEngine.loadStoryState().decisions.length, 1);
+  assert.deepEqual(clearedCues, ["mei"], "Resolving dilemma must clear Mei's veranda [!] cue");
+  assert.equal(dialogueFlowsMod.hasResolvedVisitorDilemma("mei"), true);
+  assert.equal(dialogueFlowsMod.hasResolvedVisitorDilemma("kenji"), false);
+  openedPayloads[1].actions[0].onClick(); // "Thanks for stopping by!"
+  assert.match(toastMsg, /Mei/);
+
+  // 3. Repeat veranda click immediately (Day 2) and on Day 5 revisit -> must open normal dialogue, NOT repeat dilemma
+  const beforeRepeatCount = openedPayloads.length;
+  dialogueFlowsMod.openVisitorDilemmaFlow(makeHost(2), "mei");
+  assert.equal(openedPayloads.length, beforeRepeatCount + 1);
+  const repeatPayload = openedPayloads[openedPayloads.length - 1];
+  assert.ok(
+    !repeatPayload.actions.some((a) => /Swap Playtest Notes|Cheer Her On/.test(a.label)),
+    `Repeat click after resolution must not re-open the veranda dilemma (got actions: ${repeatPayload.actions.map((a) => a.label).join(", ")})`,
+  );
+  assert.ok(repeatPayload.actions.some((a) => a.label === "Close"), "Repeat click should delegate to normal neighbor dialogue");
+
+  dialogueFlowsMod.openVisitorDilemmaFlow(makeHost(5), "mei");
+  const day5Payload = openedPayloads[openedPayloads.length - 1];
+  assert.ok(
+    !day5Payload.actions.some((a) => /Swap Playtest Notes|Cheer Her On/.test(a.label)),
+    "Day 5 revisit must never re-trigger an already-resolved veranda dilemma",
+  );
+  assert.equal(storyEngine.loadStoryState().storyFlags.visitor_mei, "swap_playtest");
+  assert.equal(storyEngine.loadStoryState().decisions.length, 1, "No duplicate Chronicle decisions");
+
+  // 4. Continuity callback is included in Mei's dialogue after swap_playtest and absent when declined
+  const heardAfter = new Set();
+  for (let i = 0; i < 4; i++) {
+    heardAfter.add(
+      japaneseTheme.buildCharacterDialogue("mei", {
+        activeGameName: "Tidebound",
+        bugsRemaining: 0,
+        lastScore: null,
+        lastGameName: null,
+        season: "spring",
+        weather: "breeze",
+        mood: "afternoon",
+        isLunch: false,
+        hearts: 1,
+      }),
+    );
+  }
+  assert.ok(
+    [...heardAfter].some((line) => /veranda playtest swap/i.test(line)),
+    "Mei must recall the veranda playtest swap in follow-up dialogue",
+  );
+
+  // Control: fresh save without visitor_mei never mentions the playtest swap
+  memStorage.clear();
+  for (let i = 0; i < 4; i++) {
+    const line = japaneseTheme.buildCharacterDialogue("mei", {
+      activeGameName: "Tidebound",
+      bugsRemaining: 0,
+      lastScore: null,
+      lastGameName: null,
+      season: "spring",
+      weather: "breeze",
+      mood: "afternoon",
+      isLunch: false,
+      hearts: 0,
+    });
+    assert.ok(!/veranda playtest swap/i.test(line), "Control without visitor_mei must not emit playtest swap callback");
+  }
+});

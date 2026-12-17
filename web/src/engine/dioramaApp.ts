@@ -740,6 +740,7 @@ export class DioramaApp {
     this.ambient.setLaunchShowcaseTopic(null);
     this.activeWorldCue = null;
     this.nearbyStationId = null;
+    this.visitorDaySpawned = 0;
     this.setProjectActive(false, 0, "even", null);
     this.setOwnedUpgradeIds([]);
     this.refreshFieldNotes(new Set());
@@ -915,17 +916,23 @@ export class DioramaApp {
     if (anchor) this.widgets.spawnMoment(anchor.x, anchor.y, kind);
   }
 
+  clearVisitorMiniCue(visitorId?: string): void {
+    if (this.visitor && (!visitorId || this.visitor.id === visitorId)) {
+      this.visitor.setMiniCue(null);
+    }
+  }
+
   async spawnAfternoonVisitor(forceVisitorId?: "aoi" | "kenji" | "mei"): Promise<string | null> {
     if (this.currentScene !== "studio" || !this.loaded || this.visitor) return null;
     const plan = selectAfternoonVisitor(this.currentDay, this.studioTier, forceVisitorId);
+    const hasPendingDilemma = !loadStoryState().storyFlags[`visitor_${plan.id}`];
     const actor = await CharacterActor.load(plan.id, plan.name, plan.spritePath, () => {
       this.faceEachOther(actor);
-      actor.setMiniCue(null);
       this.audio.playUiClick();
       this.callbacks.onVisitorClick?.(plan.id);
     });
     actor.setPosition(plan.start[0], plan.start[1]);
-    actor.setMiniCue("visit");
+    actor.setMiniCue(hasPendingDilemma ? "visit" : null);
     actor.setPath([plan.target], "NE", false, false);
     this.visitor = actor;
     this.worldLayer.addChild(actor.root);
