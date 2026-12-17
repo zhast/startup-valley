@@ -137,6 +137,13 @@ export class StudioHud {
   private sparkCardShownIds = new Set<string>();
   private pendingSparkProductId: string | null = null;
   private dismissedMatchaBeaconDay = 0;
+  private lastNewlyEarnedSeal: SeasonId | null = null;
+  private consumeNewlyEarnedSeal(): SeasonId | null {
+    const s = this.lastNewlyEarnedSeal;
+    this.lastNewlyEarnedSeal = null;
+    return s;
+  }
+
   private storyTransitionPending = false;
   private toolsMenuOpen = false;
   private postWakeExecutions: Array<{ day: number; outcome: "awards" | "story" | "spark" | "spark_deferred" | "none" }> = [];
@@ -1438,11 +1445,19 @@ export class StudioHud {
     this.app.audio.playBubble("art");
     this.app.refreshFieldNotes(getDiscoveredFieldNotes());
     if (this.drawerOpen) this.renderDrawer();
+    this.lastNewlyEarnedSeal = null;
     this.checkCareerMilestones(false);
+    const newlyEarnedSeal = this.consumeNewlyEarnedSeal();
     this.syncStudioDecor();
 
     const hintMsg = candidate ? ` — 💡 Combo Rumor: ${topicName(candidate.topicId)} × ${typeName(candidate.typeId)}!` : "";
-    this.toast(`✦ ${spec.title} (${state.discoveredFieldNotes.length}/12): "${spec.caption}"${hintMsg}`);
+    let sealSuffix = "";
+    if (newlyEarnedSeal) {
+      const def = SEASONAL_SEALS[newlyEarnedSeal];
+      this.app.audio.playMilestoneFanfare();
+      sealSuffix = ` · 📮 ${def.icon} ${def.name} (${def.postmarkWord}) earned!`;
+    }
+    this.toast(`✦ ${spec.title} (${state.discoveredFieldNotes.length}/12): "${spec.caption}"${hintMsg}${sealSuffix}`);
     return { noteTitle: spec.title, comboKey, count: state.discoveredFieldNotes.length };
   }
 
@@ -1485,10 +1500,13 @@ export class StudioHud {
       heartKeepsakes: keepsakeCount,
       placedDecorCount: decorEval.placed.length,
     });
-    if (seasonal.newlyEarnedSeal && showToast) {
-      const def = SEASONAL_SEALS[seasonal.newlyEarnedSeal];
-      this.app.audio.playMilestoneFanfare();
-      this.toast(`📮 ${def.icon} ${def.name} Unlocked! Stamped in your Chronicle & Kamakura Postcards!`);
+    if (seasonal.newlyEarnedSeal) {
+      this.lastNewlyEarnedSeal = seasonal.newlyEarnedSeal;
+      if (showToast) {
+        const def = SEASONAL_SEALS[seasonal.newlyEarnedSeal];
+        this.app.audio.playMilestoneFanfare();
+        this.toast(`📮 ${def.icon} ${def.name} Unlocked! Stamped in your Chronicle & Kamakura Postcards!`);
+      }
     }
     return state.unlockedMilestones.length;
   }
@@ -1803,11 +1821,19 @@ export class StudioHud {
   private async runAction(fn: () => Promise<any>, successMsg: string, after?: () => void): Promise<void> {
     this.app.audio.playUiClick();
     try {
+      this.lastNewlyEarnedSeal = null;
       await fn();
       const boot = await this.worker.bootstrap();
       await this.syncFromBootstrap(boot);
+      const earnedSeal = this.consumeNewlyEarnedSeal();
       after?.();
-      this.toast(successMsg);
+      if (earnedSeal) {
+        const def = SEASONAL_SEALS[earnedSeal];
+        this.app.audio.playMilestoneFanfare();
+        this.toast(`${successMsg} · 📮 ${def.icon} ${def.name} (${def.postmarkWord}) earned!`);
+      } else {
+        this.toast(successMsg);
+      }
     } catch (e: any) {
       this.toast(sanitizeText(e.message || "Action unavailable"));
     }

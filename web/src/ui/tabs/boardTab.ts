@@ -20,6 +20,7 @@ import {
   evaluateSeasonalChallenges,
   evaluateStudioDecor,
   formatExpoBoothCopy,
+  formatSeasonalSealPayoffLine,
   getActiveChapterProgress,
   loadStoryState,
   resolveAuthoritativeOfficeLevel,
@@ -193,11 +194,12 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
         <span class="seasonal-check">${c.completed ? "✓" : "○"}</span>
         <div class="seasonal-challenge-copy">
           <strong>${c.icon} ${c.title}</strong>
-          <span>${c.desc}</span>
+          <span>${c.desc}${c.progressLabel ? ` · ${c.progressLabel}` : ""}</span>
         </div>
       </div>`,
     )
     .join("");
+  const payoffLine = formatSeasonalSealPayoffLine(activeSeason, seasonal.sealEarned);
   const ribbonHtml = SEASON_ORDER.map((s) => {
     const def = SEASONAL_SEALS[s];
     const earned = seasonal.earnedSeals.includes(s);
@@ -209,6 +211,7 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
       <span class="badge ${seasonal.sealEarned ? "great" : "amber"}">${seasonal.completedCount} / ${seasonal.totalCount}${seasonal.sealEarned ? " · Seal!" : ""}</span>
     </div>
     <div class="seasonal-checklist">${itemsHtml}</div>
+    <div class="card-sub" id="seasonal-seal-payoff" style="margin-top:6px">${payoffLine}</div>
     <div class="seasonal-seals-ribbon" aria-label="Earned Seasonal Postmark Seals">${ribbonHtml}</div>
     <div class="board-chronicle-strip">
       <div class="board-chronicle-meta">

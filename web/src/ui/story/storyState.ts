@@ -1154,8 +1154,8 @@ export function buildMorningGazetteData(input: {
     },
     {
       id: "seasonal",
-      icon: "🌸",
-      title: "Seasonal Challenges",
+      icon: input.season === "winter" ? "❄" : input.season === "fall" ? "🍁" : input.season === "summer" ? "☀" : "🌸",
+      title: `${input.season.charAt(0).toUpperCase()}${input.season.slice(1)} Challenges`,
       status: input.seasonalSealEarned
         ? `${input.seasonalDone}/${input.seasonalTotal} · Postmark Seal Earned! ✓`
         : `${input.seasonalDone} / ${input.seasonalTotal} Completed`,

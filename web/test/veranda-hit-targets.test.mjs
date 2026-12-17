@@ -42,17 +42,27 @@ async function startDistAppServer() {
 }
 
 async function waitBoot(page) {
-  await page.waitForFunction(
-    () =>
-      Boolean(
-        window.__SV_DIORAMA__?.app?.getScene?.() &&
-          window.__SV_DIORAMA__?.hud?.state &&
-          window.StartupValleyWorker?.diagnostics?.().state === "ready",
-      ),
-    undefined,
-    { timeout: 35_000 },
-  );
-  await page.waitForTimeout(250);
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await page.waitForFunction(
+      () => {
+        const st = window.StartupValleyWorker?.diagnostics?.().state;
+        return st === "failed" || Boolean(st === "ready" && window.__SV_DIORAMA__?.app?.getScene?.() && window.__SV_DIORAMA__?.hud?.state);
+      },
+      undefined,
+      { timeout: 25_000 },
+    );
+    const diag = await page.evaluate(() => window.StartupValleyWorker?.diagnostics?.() ?? null);
+    if (diag?.state === "ready") {
+      await page.waitForTimeout(250);
+      return;
+    }
+    if (attempt < 2) {
+      await page.waitForTimeout(350);
+      await page.reload({ waitUntil: "domcontentloaded" });
+    } else {
+      throw new Error(`Worker failed to boot: ${JSON.stringify(diag)}`);
+    }
+  }
 }
 
 async function dismissAll(page) {

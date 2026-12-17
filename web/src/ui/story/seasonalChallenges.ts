@@ -157,6 +157,15 @@ export interface SeasonalChallengeMetrics {
 
 export interface EvaluatedSeasonalChallenge extends SeasonalChallengeDef {
   completed: boolean;
+  progressLabel?: string;
+}
+
+export function formatSeasonalSealPayoffLine(season: SeasonId, sealEarned: boolean): string {
+  const def = SEASONAL_SEALS[season] ?? SEASONAL_SEALS.spring;
+  if (sealEarned) {
+    return `${def.icon} ${def.name} (${def.postmarkWord}) earned! Stamped onto your Chronicle & Postcards.`;
+  }
+  return `Complete all 3 (optional) → stamps the ${def.icon} ${def.name} (${def.postmarkWord}) onto your Chronicle & Postcards.`;
 }
 
 export interface SeasonalProgressReport {
@@ -192,8 +201,16 @@ export function evaluateSeasonalChallenges(metrics: SeasonalChallengeMetrics): S
     fall_decor_3: metrics.placedDecorCount >= 3,
     fall_hearts_2: metrics.heartKeepsakes >= 2,
     winter_loft_or_engine: metrics.officeLevel >= 2 || metrics.engineOwned,
-    winter_award_or_jam: st.awardTrophies.length >= 1 || st.jamCartridges.length >= 1,
+    winter_award_or_jam: st.awardTrophies.some((t) => t.won) || st.jamCartridges.length >= 1,
     winter_field_notes_6: fieldNotes >= 6,
+  };
+
+  const progressLabels: Record<string, string> = {
+    spring_field_notes_2: `${Math.min(fieldNotes, 2)}/2`,
+    summer_combos_4: `${Math.min(metrics.discoveredCombos, 4)}/4`,
+    fall_decor_3: `${Math.min(metrics.placedDecorCount, 3)}/3`,
+    fall_hearts_2: `${Math.min(metrics.heartKeepsakes, 2)}/2`,
+    winter_field_notes_6: `${Math.min(fieldNotes, 6)}/6`,
   };
 
   let changed = false;
@@ -227,6 +244,7 @@ export function evaluateSeasonalChallenges(metrics: SeasonalChallengeMetrics): S
   const activeChallenges: EvaluatedSeasonalChallenge[] = getChallengesForSeason(metrics.season).map((c) => ({
     ...c,
     completed: doneSet.has(c.id),
+    progressLabel: progressLabels[c.id],
   }));
   const completedCount = activeChallenges.filter((c) => c.completed).length;
 

@@ -5836,3 +5836,93 @@ test("tier 2 expansion copy & authoritative office level: shows +1 Design/+1 Tec
   assert.equal(storyEngine.resolveAuthoritativeOfficeLevel({ office: { level: 2 } }), 2);
   assert.equal(storyEngine.resolveAuthoritativeOfficeLevel(null), 1);
 });
+
+test("winter challenge: lost award (won: false) does not satisfy Year-End Legend, Gazette shows Winter icon, and Board payoff/progress copy is explicit", () => {
+  memStorage.clear();
+  for (const id of ["fn_studio_boat", "fn_studio_pine", "fn_town_enoden", "fn_town_lantern", "fn_shrine_koi", "fn_shrine_torii"]) {
+    storyEngine.recordFieldNoteDiscovery(id);
+  }
+  // Runner-up / lost award (won: false) with 0 Pier Game Jams must NOT complete winter_award_or_jam
+  storyEngine.recordAwardCeremony({
+    id: "award_lost_y1",
+    productId: "p1",
+    gameTitle: "Tidebound",
+    topicId: "gaming",
+    typeId: "template_pack",
+    score: 5,
+    category: "Best Seaside Indie",
+    year: 1,
+    day: 29,
+    won: false,
+  });
+
+  const lostRep = storyEngine.evaluateSeasonalChallenges({
+    season: "winter",
+    shippedCount: 2,
+    hasZeroBugShip: true,
+    discoveredCombos: 2,
+    bestScore: 5,
+    townDayTaken: false,
+    expoBooked: false,
+    officeLevel: 2,
+    engineOwned: false,
+    heartKeepsakes: 0,
+    placedDecorCount: 2,
+  });
+  const legendLost = lostRep.challenges.find((c) => c.id === "winter_award_or_jam");
+  assert.equal(legendLost?.completed, false, "Lost award (won: false) with 0 jams must not complete Year-End Legend");
+  assert.equal(lostRep.sealEarned, false, "Winter Seal must not unlock when Year-End Legend was lost");
+  assert.ok(!lostRep.earnedSeals.includes("winter"));
+
+  // Winning an actual award (won: true) DOES complete Year-End Legend and unlocks Winter Seal
+  storyEngine.recordAwardCeremony({
+    id: "award_won_y2",
+    productId: "p2",
+    gameTitle: "Shonan Tide",
+    topicId: "cooking",
+    typeId: "course",
+    score: 9,
+    category: "Best Seaside Indie",
+    year: 2,
+    day: 57,
+    won: true,
+  });
+  const wonRep = storyEngine.evaluateSeasonalChallenges({
+    season: "winter",
+    shippedCount: 3,
+    hasZeroBugShip: true,
+    discoveredCombos: 3,
+    bestScore: 9,
+    townDayTaken: false,
+    expoBooked: false,
+    officeLevel: 2,
+    engineOwned: false,
+    heartKeepsakes: 0,
+    placedDecorCount: 2,
+  });
+  assert.equal(wonRep.challenges.find((c) => c.id === "winter_award_or_jam")?.completed, true);
+  assert.equal(wonRep.sealEarned, true);
+  assert.equal(wonRep.newlyEarnedSeal, "winter");
+
+  // Gazette Winter row shows snowflake icon & Winter title (not Spring cherry blossom)
+  const gWinter = storyEngine.buildMorningGazetteData({
+    studioName: "Kamakura Cove",
+    day: 85,
+    season: "winter",
+    seasonLabel: "Winter 1 · Year 1",
+    weather: "sunny",
+    trendingTopics: ["Ramen & Café"],
+    seasonalDone: 2,
+    seasonalTotal: 3,
+    seasonalSealEarned: false,
+    mail: null,
+  });
+  const seasonalRow = gWinter.checklist.find((c) => c.id === "seasonal");
+  assert.equal(seasonalRow?.icon, "❄", "Winter Gazette row must show ❄ instead of Spring 🌸");
+  assert.match(seasonalRow?.title || "", /Winter Challenges/i);
+
+  // Explicit Board payoff copy helper
+  assert.equal(typeof storyEngine.formatSeasonalSealPayoffLine, "function");
+  assert.match(storyEngine.formatSeasonalSealPayoffLine("winter", false), /optional.*Winter Seal.*YUKI.*Chronicle & Postcards/i);
+  assert.match(storyEngine.formatSeasonalSealPayoffLine("winter", true), /Winter Seal.*YUKI.*earned/i);
+});
