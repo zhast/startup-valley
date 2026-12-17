@@ -6264,3 +6264,83 @@ test("enoshima-expo: Taiyaki & Matcha counter approach is not occluded by backwa
   assert.ok(manifest.occluders.some((o) => o.id.startsWith("expo_rail_se_")), "South pier railing occluders must stay intact");
   assert.ok(manifest.occluders.some((o) => o.id.startsWith("expo_synth_stage_")), "Center synth stage occluders must stay intact");
 });
+
+test("sprint recovery: resting today distinguishes recovery from Fix & End Day, handles already-armed old saves, and avoids claiming work resumes on ready builds", () => {
+  // 1. Mid-build resting with 2 bugs (unarmed)
+  const midRest = storyEngine.computeBuildCardGuidance({
+    ready: false,
+    devDays: 2,
+    devDaysRequired: 3,
+    bugsCount: 2,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    armedTactics: ["Resting Today ☕"],
+    pivotOpen: false,
+    crunchState: "resting",
+  });
+  assert.equal(midRest.primaryAction, "work_end_day");
+  assert.match(midRest.recommendationBanner || "", /resting from Focus Sprint today.*0 personal craft.*Rest & End Day/i);
+  assert.doesNotMatch(midRest.recommendationBanner || "", /arm Squash Bugs/i);
+
+  // 2. Already-armed old save: resting + bugsFixing true (mid-build)
+  const oldArmed = storyEngine.computeBuildCardGuidance({
+    ready: false,
+    devDays: 2,
+    devDaysRequired: 3,
+    bugsCount: 2,
+    bugsFixing: true,
+    hasPendingSpark: false,
+    armedTactics: ["Resting Today ☕"],
+    pivotOpen: false,
+    crunchState: "resting",
+  });
+  assert.match(oldArmed.recommendationBanner || "", /already-armed bug pass clears 0 bugs/i);
+
+  // 3. Ready build + resting + bugs: primaryAction stays "ship", never claims work resumes tomorrow
+  const readyRest = storyEngine.computeBuildCardGuidance({
+    ready: true,
+    devDays: 3,
+    devDaysRequired: 3,
+    bugsCount: 1,
+    bugsFixing: true,
+    hasPendingSpark: false,
+    armedTactics: ["Resting Today ☕"],
+    pivotOpen: false,
+    crunchState: "resting",
+  });
+  assert.equal(readyRest.primaryAction, "ship");
+  assert.match(readyRest.recommendationBanner || "", /resting from Focus Sprint today.*Ship now/i);
+  assert.doesNotMatch(readyRest.recommendationBanner || "", /work.*resumes tomorrow/i);
+
+  // 4. Active build direction surfaces Resting Today (0 craft) tag
+  const dirRest = storyEngine.buildActiveBuildDirection({
+    dev: { topicId: "gaming", typeId: "course", pricePercent: 100, priceCents: 4900, crunch: { state: "resting" } },
+    typeWeights: { design: 3, tech: 1, hype: 2, priceCents: 4900 },
+  });
+  const restTag = dirRest.tags.find((t) => t.id === "crunch-resting");
+  assert.ok(restTag, "buildActiveBuildDirection must expose crunch-resting tag when resting");
+  assert.match(restTag.label, /Resting Today \(0 craft\)/i);
+
+  // 5. World cue shows calm Rest Day instead of red 2 Bugs on a mid-build resting day
+  const cueBase = {
+    scene: "studio",
+    tier: 1,
+    day: 3,
+    hiredCount: 1,
+    shippedCount: 0,
+    isDeveloping: true,
+    isReady: false,
+    bugsCount: 2,
+    bugsFixing: false,
+    hasPendingSpark: false,
+    ownedUpgrades: 0,
+    hasAffordableUpgrade: false,
+    matchaDoneToday: true,
+    giftTokensRemaining: 0,
+    devCapsulePulledToday: true,
+    crunchResting: true,
+  };
+  assert.equal(sceneDirector.computeWorldNextActionCue(cueBase)?.label, "Rest Day");
+  assert.equal(sceneDirector.computeWorldNextActionCue({ ...cueBase, isReady: true, bugsCount: 1 })?.label, "Ship Game!");
+  assert.equal(sceneDirector.computeWorldNextActionCue({ ...cueBase, crunchResting: false })?.label, "2 Bugs");
+});

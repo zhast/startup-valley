@@ -2053,6 +2053,8 @@ export interface BuildCardGuidanceInput {
   armedTactics: string[];
   pivotOpen: boolean;
   userToggledTactics?: boolean | null;
+  crunchState?: "idle" | "armed" | "resting" | null;
+  researchSpikePending?: boolean;
 }
 
 export interface BuildCardGuidance {
@@ -2065,12 +2067,31 @@ export interface BuildCardGuidance {
 }
 
 export function computeBuildCardGuidance(input: BuildCardGuidanceInput): BuildCardGuidance {
-  const fixingReadyBugs = Boolean(input.ready && input.bugsCount > 0 && input.bugsFixing);
+  const crunchResting = input.crunchState === "resting";
+  const fixingReadyBugs = Boolean(input.ready && input.bugsCount > 0 && input.bugsFixing && !crunchResting);
   const primaryAction: "ship" | "work_end_day" = input.ready && !fixingReadyBugs ? "ship" : "work_end_day";
   let recommendationBanner: string | null = null;
   let recommendationTone: "great" | "amber" | "danger" | null = null;
 
-  if (fixingReadyBugs) {
+  if (crunchResting && input.ready && input.bugsCount > 0 && input.bugsFixing) {
+    recommendationBanner = `Team is resting from Focus Sprint today (0 personal craft) — the already-armed bug pass clears 0 bugs today. Ship now, or Rest & End Day before squashing.`;
+    recommendationTone = "amber";
+  } else if (crunchResting && input.ready && input.bugsCount > 0) {
+    recommendationBanner = `Ready to ship, with ${input.bugsCount} bug${input.bugsCount === 1 ? "" : "s"} left. Team is resting from Focus Sprint today (0 personal craft) — Ship now, or Rest & End Day before squashing.`;
+    recommendationTone = "amber";
+  } else if (crunchResting && !input.ready && input.bugsCount > 0 && input.bugsFixing) {
+    recommendationBanner = `Team is resting from Focus Sprint today (0 personal craft) — the already-armed bug pass clears 0 bugs and disarms on End Day. Rest & End Day first, then squash bugs.`;
+    recommendationTone = "amber";
+  } else if (crunchResting && !input.ready && input.researchSpikePending) {
+    recommendationBanner = `Team is resting from Focus Sprint today (0 personal craft) — the already-armed Research Spike yields 0 RP on End Day.`;
+    recommendationTone = "amber";
+  } else if (crunchResting && !input.ready && input.bugsCount > 0) {
+    recommendationBanner = `Team is resting from Focus Sprint today (0 personal craft) — Rest & End Day first, then squash ${input.bugsCount === 1 ? "that bug" : `those ${input.bugsCount} bugs`}.`;
+    recommendationTone = "amber";
+  } else if (crunchResting && !input.ready) {
+    recommendationBanner = `Team is resting from Focus Sprint today (0 personal craft) — Rest & End Day to finish recovery.`;
+    recommendationTone = "amber";
+  } else if (fixingReadyBugs) {
     recommendationBanner = `Bug-squash pass armed — click Run Bug-Squash Pass & End Day to clear ${input.bugsCount === 1 ? "that bug" : `those ${input.bugsCount} bugs`} before shipping (or Ship Now Anyway).`;
     recommendationTone = "great";
   } else if (input.ready && input.bugsCount > 0) {
@@ -2696,6 +2717,13 @@ export function buildActiveBuildDirection(input: {
   const engId = typeof dev.engine === "object" && dev.engine ? String(dev.engine.id ?? "") : typeof dev.engine === "string" ? dev.engine : "";
   if (engId && engId !== "none") {
     tags.push({ id: "engine", label: "Kuma2D (+1 score)", tone: "great" });
+  }
+
+  const crunchState = typeof dev.crunch === "object" && dev.crunch ? String(dev.crunch.state ?? "") : "";
+  if (crunchState === "resting") {
+    tags.push({ id: "crunch-resting", label: "☕ Resting Today (0 craft)", tone: "amber" });
+  } else if (crunchState === "armed") {
+    tags.push({ id: "crunch-armed", label: "⚡ Sprint Armed (2× craft, +1 bug)", tone: "amber" });
   }
 
   const mktId = String(dev.marketing ?? "none");

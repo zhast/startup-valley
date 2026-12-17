@@ -617,6 +617,7 @@ export interface WorldNextActionInput {
   isReady: boolean;
   bugsCount: number;
   bugsFixing: boolean;
+  crunchResting?: boolean;
   hasPendingSpark: boolean;
   hasAcceptedContract?: boolean;
   ownedUpgrades: number;
@@ -644,6 +645,12 @@ export function computeWorldNextActionCue(input: WorldNextActionInput): WorldNex
       if (!input.isReady && input.hasPendingSpark) {
         // Desk's own "Idea!" spark widget is already on screen — never double-beacon on dev-desks.
         return null;
+      }
+      if (input.crunchResting) {
+        if (input.isReady) {
+          return { stationId: "dev-desks", label: "Ship Game!", intent: "ship", tone: "great" };
+        }
+        return { stationId: "dev-desks", label: "Rest Day", intent: "bugs", tone: "amber" };
       }
       if (input.bugsCount > 0 && !input.bugsFixing) {
         return {

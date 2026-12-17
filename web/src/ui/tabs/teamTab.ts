@@ -77,7 +77,7 @@ export function renderTeamTab(body: HTMLElement, journey: any, tycoon: any, ctx:
       charId: String(s.id),
       isDeveloping: Boolean(dev && !dev.ready),
       bugsCount,
-      crunchActive: s.pace?.value === "crunch" || dev?.focus === "crunch",
+      crunchActive: dev?.crunch?.state === "armed" || dev?.crunch?.state === "resting",
       townDayTaken,
       recentHitScore,
       lovedGiftReceived: storyState.lovedGiftChars.includes(String(s.id)),

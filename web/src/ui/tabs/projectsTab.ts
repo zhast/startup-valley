@@ -63,9 +63,12 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     const prodTitle = displayProductName(active);
     const isRenaming = ctx.getRenamingProductId() === active.id;
     const hasPendingSpark = ctx.hasPendingSparkForActiveBuild();
+    const crunchState = (active.crunch?.state ?? null) as "idle" | "armed" | "resting" | null;
+    const crunchResting = crunchState === "resting";
     const armedTactics: string[] = [];
     if (active.feature?.added) armedTactics.push("Side-Quest ✓");
-    if (active.crunch?.state === "armed") armedTactics.push("Sprint Armed ✓");
+    if (crunchState === "armed") armedTactics.push("Sprint Armed ✓");
+    if (crunchResting) armedTactics.push("Resting Today ☕");
     if (active.publisher?.signed) armedTactics.push("Published ✓");
     if (active.researchSpike?.pending) armedTactics.push("Spike Armed ✓");
     if (active.slip?.pending) armedTactics.push("Day Held ✓");
@@ -79,6 +82,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       armedTactics,
       pivotOpen: ctx.getPivotOpen(),
       userToggledTactics: ctx.getBuildTacticsOpen(),
+      crunchState,
+      researchSpikePending: Boolean(active.researchSpike?.pending),
     });
     const activeArtUrl = renderBoxArtDataUrl({
       productId: String(active.id || ""),
@@ -208,15 +213,25 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     if (bugs && (bugsRem > 0 || bugs.fixing)) {
       const bugBtn = document.createElement("button");
       bugBtn.type = "button";
-      bugBtn.className = "action-btn danger";
+      bugBtn.className = crunchResting ? "action-btn soft" : "action-btn danger";
       bugBtn.id = "btn-squash-bugs";
-      bugBtn.textContent = bugs.fixing
+      bugBtn.textContent = crunchResting
+        ? bugs.fixing
+          ? "🐞 Bug Pass Armed (0 Today)"
+          : "🐞 Squash Bugs (Resting)"
+        : bugs.fixing
         ? "🐞 Bug Pass Armed ✓"
         : active.ready
         ? `🐞 Squash Bugs (${bugsRem} · +1d)`
         : `🐞 Squash Bugs (${bugsRem})`;
-      bugBtn.disabled = Boolean(bugs.fixing);
-      bugBtn.title = bugs.fixing
+      bugBtn.disabled = Boolean(bugs.fixing || crunchResting);
+      bugBtn.title = crunchResting
+        ? bugs.fixing
+          ? "Bug-squash pass was already armed, but team is resting from Focus Sprint today (0 personal craft) so it clears 0 bugs and disarms on End Day."
+          : active.ready
+          ? "Team is resting from Focus Sprint today (0 personal craft, so bug-squash clears 0 bugs). End the rest day first before squashing, or Ship Now."
+          : "Team is resting from Focus Sprint today (0 personal craft, so bug-squash clears 0 bugs). End the rest day first, then squash bugs."
+        : bugs.fixing
         ? "Bug-squash pass armed — click End Day to run it before shipping."
         : "Spend 1 office day clearing remaining bugs for a cleaner review.";
       bugBtn.addEventListener("click", () =>
@@ -275,7 +290,18 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       btn.textContent = "🚀 Ship Release & View Critic Reviews!";
       btn.addEventListener("click", () => void ctx.handleRelease(active.id));
       card.appendChild(btn);
-    } else if (active.ready && bugs?.fixing && bugsRem > 0) {
+
+      if (active.ready && crunchResting && bugsRem > 0) {
+        const restBtn = document.createElement("button");
+        restBtn.type = "button";
+        restBtn.className = "action-btn soft";
+        restBtn.id = "btn-work-end-day";
+        restBtn.textContent = "☕ Rest & End Day (0 bugs cleared today)";
+        restBtn.title = "Finish today's Sprint Recovery day first so you can squash bugs tomorrow instead of shipping with bugs.";
+        restBtn.addEventListener("click", () => void ctx.handleEndDay());
+        card.appendChild(restBtn);
+      }
+    } else if (active.ready && bugs?.fixing && bugsRem > 0 && !crunchResting) {
       const fixDayBtn = document.createElement("button");
       fixDayBtn.type = "button";
       fixDayBtn.className = "action-btn amber";
@@ -294,12 +320,18 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       card.appendChild(shipAnywayBtn);
     } else {
       const slipArmed = Boolean(active.slip === true || (typeof active.slip === "object" && active.slip?.pending));
-      const fixArmed = Boolean(bugs?.fixing && bugsRem > 0);
+      const fixArmed = Boolean(bugs?.fixing && bugsRem > 0 && !crunchResting);
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = fixArmed ? "action-btn amber" : "action-btn";
       btn.id = "btn-work-end-day";
-      btn.textContent = fixArmed ? "🐞 Fix & End Day" : slipArmed ? "⏳ Hold & End Day" : "Work & End Day";
+      btn.textContent = slipArmed
+        ? "⏳ Hold & End Day"
+        : crunchResting
+        ? "☕ Rest & End Day"
+        : fixArmed
+        ? "🐞 Fix & End Day"
+        : "Work & End Day";
       btn.addEventListener("click", () => void ctx.handleEndDay());
       card.appendChild(btn);
     }
@@ -339,9 +371,16 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       const crBtn = document.createElement("button");
       crBtn.type = "button";
       crBtn.className = "action-btn soft";
-      crBtn.textContent = st === "armed" ? "Sprint Armed ✓" : st === "resting" ? "Resting Tomorrow" : "Focus Sprint";
+      crBtn.textContent = st === "armed" ? "Sprint Armed ✓" : st === "resting" ? "Resting Today (0 craft)" : "Focus Sprint";
       crBtn.disabled = st !== "idle";
-      crBtn.title = st === "idle" ? "Push an extra craft burst on the next dev day (+1 bug risk, then 1 rest day)." : st === "armed" ? "Focus sprint armed for next dev day." : "Team is recovering from a sprint.";
+      crBtn.title =
+        st === "idle"
+          ? "Push 2× personal craft on today's End Day (+1 bug, followed by 1 recovery day with 0 personal craft)."
+          : st === "armed"
+          ? "Focus Sprint armed for today's End Day (2× personal craft, +1 bug, then 1 recovery day tomorrow)."
+          : active.ready
+          ? "Team is recovering from a Focus Sprint today (0 personal craft on End Day). Ship now, or rest today before squashing bugs."
+          : "Team is recovering from a Focus Sprint today (0 personal craft on End Day).";
       crBtn.addEventListener("click", () => void ctx.runAction(() => ctx.worker.crunch(), "Evening sprint armed—extra craft points today!"));
       tactGrid.appendChild(crBtn);
     }
@@ -374,11 +413,19 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
       rsBtn.id = "btn-research-spike";
       rsBtn.textContent = rs.used
         ? `Spike (+${rs.points} RP ✓)`
+        : rs.pending && crunchResting
+        ? "Spike Armed (0 RP Today)"
         : rs.pending
         ? "Research Spike Armed ✓"
+        : crunchResting
+        ? "Research Spike (Resting)"
         : "Research Spike (+RP)";
-      rsBtn.disabled = !rs.enabled || rs.pending || rs.used;
-      rsBtn.title = sanitizeText(rs.reason || "Convert next dev day's personal craft into Research Points.");
+      rsBtn.disabled = !rs.enabled || rs.pending || rs.used || crunchResting;
+      rsBtn.title = crunchResting
+        ? rs.pending
+          ? "Research Spike was already armed, but team is resting from Focus Sprint today (0 personal craft) so it will yield 0 RP on End Day."
+          : "Team is resting from Focus Sprint today (0 personal craft, so a Research Spike would yield 0 RP). Wait until after today's rest day."
+        : sanitizeText(rs.reason || "Convert next dev day's personal craft into Research Points.");
       rsBtn.addEventListener("click", () =>
         void ctx.runAction(() => ctx.worker.researchSpike(), "Research Spike armed! Tomorrow's craft converts to RP."),
       );

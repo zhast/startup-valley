@@ -226,6 +226,7 @@ export function renderHudTopBar(opts: {
   const dev = tycoon?.developing;
   const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
   const bugsFixing = Boolean(typeof dev?.bugs === "object" && dev?.bugs?.fixing);
+  const crunchResting = Boolean(dev && dev.crunch?.state === "resting");
   const slipPending = Boolean(dev && !dev.ready && (dev.slip === true || (typeof dev.slip === "object" && dev.slip?.pending)));
   const acceptedContract = !dev && tycoon?.contract?.status === "accepted" ? tycoon.contract : null;
   const ownedUpgrades = (tycoon?.upgrades ?? []).filter((u: any) => u.owned).length;
@@ -246,10 +247,12 @@ export function renderHudTopBar(opts: {
 
   if (opts.endDayBtn) {
     opts.endDayBtn.textContent =
-      dev && bugsRem > 0 && bugsFixing
-        ? "Fix & End Day"
-        : slipPending
+      slipPending
         ? "Hold & End Day"
+        : dev && crunchResting
+        ? "Rest & End Day"
+        : dev && bugsRem > 0 && bugsFixing
+        ? "Fix & End Day"
         : dev && !dev.ready
         ? "Work & End Day"
         : "End Day";
@@ -267,17 +270,31 @@ export function renderHudTopBar(opts: {
     goal = "Click Pitch Game #1 at the desk (or Studio → Projects)!";
     goalAction = "projects";
   } else if (dev?.ready) {
-    goal = bugsRem > 0 && bugsFixing
-      ? `"${displayProductName(dev)}" bug-squash pass armed — Fix & End Day to clear ${bugsRem} bug${bugsRem === 1 ? "" : "s"}!`
-      : bugsRem > 0
-      ? `"${displayProductName(dev)}" is ready (${bugsRem} bug${bugsRem === 1 ? "" : "s"} left) — squash bugs or Ship!`
-      : `"${displayProductName(dev)}" is ready to ship — click to launch!`;
+    goal =
+      crunchResting && bugsRem > 0 && bugsFixing
+        ? `"${displayProductName(dev)}" is ready, but team is resting today (0 craft) — Ship now (${bugsRem} bug${bugsRem === 1 ? "" : "s"}) or Rest & End Day before squashing!`
+        : crunchResting && bugsRem > 0
+        ? `"${displayProductName(dev)}" is ready (${bugsRem} bug${bugsRem === 1 ? "" : "s"}, resting today) — Ship now, or Rest & End Day before squashing!`
+        : bugsRem > 0 && bugsFixing
+        ? `"${displayProductName(dev)}" bug-squash pass armed — Fix & End Day to clear ${bugsRem} bug${bugsRem === 1 ? "" : "s"}!`
+        : bugsRem > 0
+        ? `"${displayProductName(dev)}" is ready (${bugsRem} bug${bugsRem === 1 ? "" : "s"} left) — squash bugs or Ship!`
+        : `"${displayProductName(dev)}" is ready to ship — click to launch!`;
     goalAction = "projects";
   } else if (dev && opts.hasPendingSpark) {
     goal = `💡 Team has a creative idea for "${displayProductName(dev)}" — click 💡 or Projects!`;
     goalAction = "spark";
   } else if (dev && slipPending) {
     goal = `Building "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d · Hold +1d armed) — tomorrow holds dev 1d!`;
+    goalAction = "projects";
+  } else if (dev && crunchResting && bugsRem > 0 && bugsFixing) {
+    goal = `Sprint recovery today (0 craft) on "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — armed bug pass clears 0 bugs while resting; Rest & End Day.`;
+    goalAction = "projects";
+  } else if (dev && crunchResting && bugsRem > 0) {
+    goal = `Sprint recovery today (0 craft) on "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — Rest & End Day, then squash ${bugsRem} bug${bugsRem === 1 ? "" : "s"}!`;
+    goalAction = "projects";
+  } else if (dev && crunchResting) {
+    goal = `Sprint recovery today (0 craft) on "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — explore or Rest & End Day!`;
     goalAction = "projects";
   } else if (dev && bugsRem > 0 && bugsFixing) {
     goal = `Fix armed (${bugsRem} bug${bugsRem === 1 ? "" : "s"}) on "${displayProductName(dev)}" (${dev.devDays}/${dev.devDaysRequired}d) — explore or Fix & End Day!`;
@@ -496,6 +513,7 @@ export function renderHudActiveBuildPill(
   const ready = Boolean(dev.ready);
   const bugs = typeof dev.bugs === "object" && dev.bugs ? Number(dev.bugs.count ?? 0) : Number(dev.bugs ?? 0);
   const bugsFixing = Boolean(typeof dev.bugs === "object" && dev.bugs?.fixing);
+  const crunchResting = Boolean(dev.crunch?.state === "resting");
   const slipPending = Boolean(!ready && (dev.slip === true || (typeof dev.slip === "object" && dev.slip?.pending)));
   const phase = computeActiveBuildPhase(devDays, devReq, ready);
   const artUrl = renderBoxArtDataUrl({
@@ -528,21 +546,24 @@ export function renderHudActiveBuildPill(
         <span>C ${Number(dev.tech ?? 0)}</span>
         <span>H ${Number(dev.hype ?? 0)}</span>
         ${bugs > 0 ? `<span class="build-pill-bugs">🐞 ${bugs}</span>` : `<span class="build-pill-clean">✓ 0 Bugs</span>`}
-        ${!ready && bugs > 0 && bugsFixing && hasPendingSpark ? `<span class="build-pill-slip" id="pill-bug-fix-armed">🐞 Fix</span>` : ""}
+        ${!ready && bugs > 0 && bugsFixing && !crunchResting && hasPendingSpark ? `<span class="build-pill-slip" id="pill-bug-fix-armed">🐞 Fix</span>` : ""}
+        ${!ready && crunchResting && hasPendingSpark ? `<span class="build-pill-slip" id="pill-crunch-resting">☕ Rest</span>` : ""}
         ${slipPending && hasPendingSpark ? `<span class="build-pill-slip" id="pill-slip-armed">⏳ Hold</span>` : ""}
       </div>
     </div>
     ${
-      ready && bugs > 0 && bugsFixing
+      ready && bugs > 0 && bugsFixing && !crunchResting
         ? `<span class="badge amber" id="pill-bug-fix-armed">🐞 Fix Armed</span>`
         : ready
         ? `<button type="button" class="action-btn compact amber build-pill-ship" id="btn-pill-ship">▶ Ship!</button>`
         : hasPendingSpark
         ? `<button type="button" class="action-btn compact amber build-pill-spark" id="btn-pill-spark" title="Your team has a creative direction idea!">💡 Idea!</button>`
-        : bugs > 0 && bugsFixing
-        ? `<span class="badge amber" id="pill-bug-fix-armed">🐞 Fix Armed</span>`
         : slipPending
         ? `<span class="badge amber" id="pill-slip-armed">⏳ Hold +1d</span>`
+        : crunchResting
+        ? `<span class="badge amber" id="pill-crunch-resting">☕ Resting</span>`
+        : bugs > 0 && bugsFixing
+        ? `<span class="badge amber" id="pill-bug-fix-armed">🐞 Fix Armed</span>`
         : ""
     }
   `;

@@ -685,6 +685,7 @@ export class StudioHud {
       isReady: Boolean(dev?.ready),
       bugsCount,
       bugsFixing,
+      crunchResting: dev?.crunch?.state === "resting",
       hasPendingSpark: this.hasPendingSparkForActiveBuild(),
       hasAcceptedContract: tycoon?.contract?.status === "accepted",
       ownedUpgrades,
@@ -1652,6 +1653,11 @@ export class StudioHud {
     const dev = this.state?.journey?.tycoon?.developing;
     const bugsRem = typeof dev?.bugs === "object" && dev?.bugs ? Number(dev.bugs.count ?? 0) : 0;
     if (dev && bugsRem > 0 && !dev.bugs?.fixing) {
+      if (dev.crunch?.state === "resting") {
+        this.toast("☕ Team is resting from Focus Sprint today (0 personal craft) — end this rest day before squashing bugs.");
+        this.openDrawer("projects");
+        return;
+      }
       void this.runAction(() => this.worker.fixBugs(), "🐞 Swatted! Team armed Squash Bugs for today's sprint!");
     } else {
       this.toast("🐞 Bug spotted! Open Projects to check build polish before shipping.");
@@ -1979,7 +1985,7 @@ export class StudioHud {
         charId: id,
         isDeveloping: Boolean(dev && !dev.ready),
         bugsCount,
-        crunchActive: dev?.focus === "crunch",
+        crunchActive: dev?.crunch?.state === "armed" || dev?.crunch?.state === "resting",
         townDayTaken,
         recentHitScore,
         lovedGiftReceived: storyState.lovedGiftChars.includes(id),
