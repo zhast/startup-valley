@@ -5357,3 +5357,52 @@ test("StudioAudio scene transitions, rapid bounce, muted/music-off reload, and s
     memStorage.clear();
   }
 });
+
+test("formatGiftStallHint explains free $0 cost, Gift Pouch storage, Give Gift use, and claimRegionalGift blocks repeat grants at 0 tokens", () => {
+  memStorage.clear();
+
+  // Initial voluntary visit before pickup: explains $0 free token, Gift Pouch, and Give Gift payoff
+  const initialHint = storyEngine.formatGiftStallHint({ tokens: 1, pouchCount: 0 });
+  assert.match(initialHint, /Free \(\$0\)/);
+  assert.match(initialHint, /Gift Pouch/);
+  assert.match(initialHint, /Give Gift/);
+
+  // Immediately after picking up a gift with 0 tokens left: confirms exact item + where to use it + tomorrow refresh
+  const postClaim0 = storyEngine.formatGiftStallHint({
+    tokens: 0,
+    pouchCount: 1,
+    lastClaimedName: "🍵 First-Flush Uji Matcha",
+  });
+  assert.match(postClaim0, /Added 🍵 First-Flush Uji Matcha/);
+  assert.match(postClaim0, /1 in Gift Pouch/);
+  assert.match(postClaim0, /Give Gift/);
+  assert.match(postClaim0, /tomorrow morning/i);
+
+  // Returning after reload with carried pouch items & 0 tokens left
+  const revisitCarried = storyEngine.formatGiftStallHint({ tokens: 0, pouchCount: 2 });
+  assert.match(revisitCarried, /2 in your Gift Pouch/);
+  assert.match(revisitCarried, /Give Gift/);
+
+  // Empty pouch with 0 tokens left
+  const empty0 = storyEngine.formatGiftStallHint({ tokens: 0, pouchCount: 0 });
+  assert.match(empty0, /empty for today/i);
+  assert.match(empty0, /\$0/);
+
+  // Repeat-grant guard on Day 1: 1 token -> claim succeeds -> 2nd claim refused -> same-day sync does not refill
+  const sync1 = storyEngine.syncDailyGiftToken(1);
+  assert.equal(sync1.tokens, 1);
+  const firstClaim = storyEngine.claimRegionalGift("uji_matcha", 1);
+  assert.equal(firstClaim.ok, true);
+  assert.equal(firstClaim.tokensLeft, 0);
+  assert.equal(firstClaim.pouch.uji_matcha, 1);
+
+  const repeatClaim = storyEngine.claimRegionalGift("famicom_cart", 1);
+  assert.equal(repeatClaim.ok, false);
+  assert.equal(repeatClaim.tokensLeft, 0);
+  assert.equal(repeatClaim.pouch.famicom_cart ?? 0, 0);
+
+  const reloadSameDay = storyEngine.syncDailyGiftToken(1);
+  assert.equal(reloadSameDay.tokens, 0);
+  assert.equal(reloadSameDay.pouch.uji_matcha, 1);
+  memStorage.clear();
+});

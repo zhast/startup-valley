@@ -14,6 +14,7 @@ import {
 } from "../japaneseTheme";
 import {
   claimRegionalGift,
+  formatGiftStallHint,
   getDevCapsuleProgress,
   loadStoryState,
   pullDailyDevCapsule,
@@ -175,6 +176,12 @@ export function renderGameShop(
   onBuyNiboshi?: () => void,
   onPlayCrt?: (product: any) => void,
   onClaimGift?: (giftName: string) => void,
+  uiState?: {
+    lastClaimedId?: string;
+    lastClaimedName?: string;
+    scrollTop?: number;
+    focusSelector?: string;
+  },
 ): void {
   host.beginOpen();
 
@@ -182,6 +189,12 @@ export function renderGameShop(
   const rival = tycoon?.rival;
   const niboshiOwned = loadStoryState().niboshiTreatsOwned;
   const { tokens: giftTokens, pouch } = syncDailyGiftToken(day);
+  const pouchTotal = Object.values(pouch).reduce((sum, n) => sum + Math.max(0, Number(n) || 0), 0);
+  const stallHintText = formatGiftStallHint({
+    tokens: giftTokens,
+    pouchCount: pouchTotal,
+    lastClaimedName: uiState?.lastClaimedName ?? null,
+  });
   const capsuleProg = getDevCapsuleProgress();
   const pulledToday = capsuleProg.lastCapsuleDay === day;
   const shelfHtml =
@@ -241,16 +254,19 @@ export function renderGameShop(
             : ""
         }
         <div class="section-label">🎁 Kamakura Regional Gift Stall (<span id="gift-tokens-left">${giftTokens}</span> Daily Gift Token${giftTokens === 1 ? "" : "s"} Available · Free Coastal Perk)</div>
+        <div class="card-sub" id="gift-stall-hint" role="status" aria-live="polite" style="margin:2px 0 8px;${uiState?.lastClaimedName ? "color:#2f6e3f;font-weight:700" : ""}">${stallHintText}</div>
         <div class="gift-stall-grid" id="gift-stall-grid">
           ${REGIONAL_GIFTS.map((g) => {
             const qty = Number(pouch[g.id] ?? 0);
+            const justClaimed = uiState?.lastClaimedId === g.id;
             return `
-              <div class="gift-stall-card">
+              <div class="gift-stall-card"${justClaimed ? ` style="border-color:#4c915d;background:#f4fbf2"` : ""}>
                 <div class="gift-stall-top">
                   <span class="gift-stall-ico">${g.icon}</span>
                   <div>
-                    <div class="gift-stall-name">${g.name} ${qty > 0 ? `<span class="badge great">×${qty}</span>` : ""}</div>
+                    <div class="gift-stall-name">${g.name} ${qty > 0 ? `<span class="badge great">×${qty} in pouch</span>` : ""}</div>
                     <div class="gift-stall-desc">${g.desc}</div>
+                    ${justClaimed ? `<div class="gift-stall-desc gift-stall-picked" style="color:#2f6e3f;font-weight:700;margin-top:3px">✓ In your Gift Pouch — talk to any neighbor → 🎁 Give Gift!</div>` : ""}
                   </div>
                 </div>
                 <button type="button" class="action-btn compact ${giftTokens > 0 ? "amber" : "soft"} btn-claim-gift" data-gift-id="${g.id}" ${giftTokens > 0 ? "" : "disabled"}>
@@ -299,7 +315,19 @@ export function renderGameShop(
   `;
 
   host.present();
-  host.audio.playUiClick();
+  if (typeof uiState?.scrollTop === "number") {
+    const bodyEl = host.overlay.querySelector<HTMLElement>("#game-shop-modal .modal-body");
+    if (bodyEl) bodyEl.scrollTop = uiState.scrollTop;
+  }
+  if (uiState?.focusSelector) {
+    const nextFocus = host.overlay.querySelector<HTMLElement>(uiState.focusSelector);
+    if (nextFocus && !(nextFocus instanceof HTMLButtonElement && nextFocus.disabled)) {
+      nextFocus.focus({ preventScroll: true });
+    } else {
+      host.overlay.querySelector<HTMLElement>("#btn-shop-done")?.focus({ preventScroll: true });
+    }
+  }
+  if (!uiState) host.audio.playUiClick();
   host.overlay.querySelector("#btn-shop-close")!.addEventListener("click", () => {
     host.audio.playUiClick();
     host.close();
@@ -311,8 +339,14 @@ export function renderGameShop(
   host.overlay.querySelector("#btn-pull-dev-capsule")?.addEventListener("click", () => {
     const res = pullDailyDevCapsule(day);
     if (!res.ok || !res.capsule) return;
+    const prevScroll = host.overlay.querySelector<HTMLElement>("#game-shop-modal .modal-body")?.scrollTop ?? 0;
     host.audio.playCoin();
-    renderGameShop(host, studioName, tycoon, day, onOpenResearch, onBuyNiboshi, onPlayCrt, onClaimGift);
+    renderGameShop(host, studioName, tycoon, day, onOpenResearch, onBuyNiboshi, onPlayCrt, onClaimGift, {
+      lastClaimedId: uiState?.lastClaimedId,
+      lastClaimedName: uiState?.lastClaimedName,
+      scrollTop: prevScroll,
+      focusSelector: "#btn-shop-done",
+    });
   });
   host.overlay.querySelector("#btn-get-niboshi")!.addEventListener("click", () => {
     setNiboshiTreatsOwned(true);
@@ -341,9 +375,16 @@ export function renderGameShop(
       const gid = btn.dataset.giftId || "";
       const res = claimRegionalGift(gid, day);
       if (!res.ok || !res.gift) return;
+      const prevScroll = host.overlay.querySelector<HTMLElement>("#game-shop-modal .modal-body")?.scrollTop ?? 0;
+      const giftLabel = `${res.gift.icon} ${res.gift.name}`;
       host.audio.playCoin();
-      onClaimGift?.(`${res.gift.icon} ${res.gift.name}`);
-      renderGameShop(host, studioName, tycoon, day, onOpenResearch, onBuyNiboshi, onPlayCrt, onClaimGift);
+      onClaimGift?.(giftLabel);
+      renderGameShop(host, studioName, tycoon, day, onOpenResearch, onBuyNiboshi, onPlayCrt, onClaimGift, {
+        lastClaimedId: gid,
+        lastClaimedName: giftLabel,
+        scrollTop: prevScroll,
+        focusSelector: res.tokensLeft > 0 ? `.btn-claim-gift[data-gift-id="${gid}"]` : "#btn-shop-done",
+      });
     });
   });
 }

@@ -407,6 +407,32 @@ export function getTotalGiftsInPouch(): number {
   return Object.values(pouch).reduce((sum, n) => sum + Math.max(0, Number(n) || 0), 0);
 }
 
+/** Concise inline guidance & confirmation copy for Aoi's Kamakura Regional Gift Stall (costs $0, optional). */
+export function formatGiftStallHint(opts: {
+  tokens: number;
+  pouchCount: number;
+  lastClaimedName?: string | null;
+}): string {
+  const tokens = Math.max(0, Math.floor(Number(opts.tokens) || 0));
+  const pouch = Math.max(0, Math.floor(Number(opts.pouchCount) || 0));
+  const claimed = opts.lastClaimedName?.trim();
+  if (claimed) {
+    const pouchNote = pouch > 0 ? ` (${pouch} in Gift Pouch)` : "";
+    const nextNote = tokens > 0 ? ` ${tokens} free token${tokens === 1 ? "" : "s"} left today.` : " Fresh token arrives tomorrow morning.";
+    return `✓ Added ${claimed}${pouchNote} — talk to any neighbor or teammate and choose 🎁 Give Gift for ♥ (♥♥ if loved).${nextNote}`;
+  }
+  if (pouch > 0 && tokens > 0) {
+    return `Free ($0) · ${pouch} in your Gift Pouch — talk to any neighbor or teammate and choose 🎁 Give Gift to earn ♥ (♥♥ if loved).`;
+  }
+  if (pouch > 0) {
+    return `${pouch} in your Gift Pouch — talk to any neighbor or teammate and choose 🎁 Give Gift for ♥ (♥♥ if loved). Fresh free ($0) token arrives tomorrow morning.`;
+  }
+  if (tokens > 0) {
+    return "Free ($0) — 1 token/day (up to 3). Pick one for your Gift Pouch, then talk to any neighbor or teammate → 🎁 Give Gift for ♥ (♥♥ if loved).";
+  }
+  return "Your Gift Pouch is empty for today — a fresh free ($0) token arrives tomorrow morning.";
+}
+
 export function claimRegionalGift(
   giftId: string,
   day: number,
