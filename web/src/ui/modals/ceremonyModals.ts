@@ -437,12 +437,26 @@ export function renderAwardsCeremony(
     : opts.hiredIds.includes("mira")
     ? "mira"
     : "haru";
-  const quotes: Record<string, string> = {
+  const winQuotes: Record<string, string> = {
     mira: `We built '${gameTitle}' on a sunlit cedar deck with zero crunch and pure heart—this Golden Cartridge belongs to all of Kamakura!`,
     theo: `Every frame locked at 60fps, every pixel hand-placed by the sea! Thank you to every player who picked up '${gameTitle}'!`,
     creative: `Seeing our box art shine on the Kamakura Town Hall stage feels like a dream—let's keep painting pixel worlds together!`,
     haru: `From a quiet coastal workshop and warm Uji matcha to the Golden Cartridge spotlight—grandfather would be beaming tonight!`,
   };
+  const finalistQuotes: Record<string, string> = {
+    mira: `Hat's off to Mei—and seeing '${gameTitle}' up on the Town Hall stage as a Year ${opts.year} Finalist already feels huge. Next season we come back even sharper!`,
+    theo: `Good match, Kitsune Softworks! Being named a Year ${opts.year} Finalist taught us plenty—give me one more polish pass and we'll take the cartridge next year!`,
+    creative: `Our cartridge art made the Town Hall spotlight! Let's toast Mei tonight and paint an unforgettable Year ${opts.year + 1} comeback!`,
+    haru: `Standing on the Kamakura Town Hall stage as a Year ${opts.year} Finalist is a milestone of its own—let's pour warm Uji matcha and aim even higher next year!`,
+  };
+  const quoteText = playerWins ? (winQuotes[speakerId] ?? winQuotes.haru) : (finalistQuotes[speakerId] ?? finalistQuotes.haru);
+  const speakerLine = playerWins
+    ? `${staffName(speakerId)} accepts the Golden Cartridge:`
+    : `${staffName(speakerId)} cheers from the Town Hall stage:`;
+  const honorNote = playerWins
+    ? "✨ Permanent Golden Cartridge Trophy mounted in your Hall of Fame & Studio Chronicle!"
+    : "🎖 Kamakura Indie Finalist honorable mention recorded in your Hall of Fame & Studio Chronicle!";
+  const doneBtnLabel = playerWins ? "Accept Trophy & Return 🏆" : "Take a Bow & Return 🎖";
 
   const record: AwardTrophyRecord = {
     id: `award_${p?.id ?? gameTitle}_y${opts.year}`,
@@ -519,22 +533,22 @@ export function renderAwardsCeremony(
           <div class="shop-keeper-note" style="margin-top:8px">
             <img src="${staffPortrait(speakerId)}" alt="${staffName(speakerId)}" />
             <div>
-              <strong>${staffName(speakerId)} accepts the Golden Cartridge:</strong>
-              <div style="margin-top:3px">"${quotes[speakerId] ?? quotes.haru}"</div>
+              <strong>${speakerLine}</strong>
+              <div style="margin-top:3px">"${quoteText}"</div>
             </div>
           </div>
-          <div class="awards-trophy-note">✨ Permanent Golden Cartridge Trophy mounted in your Hall of Fame & Studio Chronicle!</div>
+          <div class="awards-trophy-note">${honorNote}</div>
         </div>
 
         <div class="btn-grid-2">
           <button class="action-btn amber" id="btn-awards-reveal">✉ Open Golden Envelope</button>
-          <button class="action-btn" id="btn-awards-done">Accept Trophy & Return 🏆</button>
+          <button class="action-btn" id="btn-awards-done">${doneBtnLabel}</button>
         </div>
       </div>
     </div>
   `;
 
-  host.present();
+  host.present("Golden Cartridge Awards Ceremony");
   host.audio.playAwardDrumroll();
 
   let revealed = false;
@@ -546,23 +560,34 @@ export function renderAwardsCeremony(
     const confettiEl = host.overlay.querySelector<HTMLElement>("#awards-confetti");
     const winnerCard = host.overlay.querySelector<HTMLElement>(playerWins ? "#nominee-player" : "#nominee-mei");
     const revBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-awards-reveal");
+    const doneBtn = host.overlay.querySelector<HTMLButtonElement>("#btn-awards-done");
     if (drumEl) drumEl.style.display = "none";
     if (revEl) revEl.classList.add("revealed");
-    if (confettiEl) confettiEl.classList.add("active");
+    if (confettiEl && playerWins) confettiEl.classList.add("active");
     if (winnerCard) winnerCard.classList.add("winner");
     if (revBtn) {
       revBtn.disabled = true;
       revBtn.textContent = "🏆 Golden Envelope Opened!";
     }
-    host.audio.playMilestoneFanfare();
+    doneBtn?.focus({ preventScroll: true });
+    if (playerWins) host.audio.playMilestoneFanfare();
+    else host.audio.playUiClick();
   };
 
   host.addTimer(window.setTimeout(revealWinner, 900));
 
+  let completed = false;
+  const completeOnce = () => {
+    if (completed) return;
+    completed = true;
+    onComplete?.(record);
+  };
+  host.registerOnDismiss(completeOnce);
+
   const closeFn = () => {
     host.audio.playUiClick();
     host.close();
-    onComplete?.(record);
+    completeOnce();
   };
   host.overlay.querySelector("#btn-awards-reveal")!.addEventListener("click", revealWinner);
   host.overlay.querySelector("#btn-awards-close")!.addEventListener("click", closeFn);

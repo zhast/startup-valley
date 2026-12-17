@@ -10,6 +10,8 @@ import {
 } from "../japaneseTheme";
 import {
   CAREER_MILESTONES,
+  formatAwardHonorChip,
+  formatAwardsSectionHeading,
   getArcadeLeaderboard,
   getCrtMedalTier,
   getRumoredCombos,
@@ -283,11 +285,11 @@ export function renderTrophyHall(
 
   const trophiesHtml =
     trophies.length > 0
-      ? `<div class="section-label">🏆 Golden Cartridge Awards Trophies (${trophies.length})</div>
+      ? `<div class="section-label">${formatAwardsSectionHeading(trophies)}</div>
          <div class="btn-row-wrap">${trophies
            .map(
              (t) =>
-               `<span class="trophy-ribbon-chip ${t.won ? "won" : ""}">🏆 ${t.category}: "${t.gameTitle}" (Yr ${t.year})</span>`,
+               `<span class="trophy-ribbon-chip ${t.won ? "won" : ""}">${formatAwardHonorChip(t, true)}</span>`,
            )
            .join("")}</div>`
       : "";

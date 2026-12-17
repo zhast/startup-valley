@@ -6159,3 +6159,42 @@ test("back-catalog: copy helper surfaces exact score payout, payday timing, 1-sl
   });
   assert.equal(nonPayday, "");
 });
+
+test("year-end awards: Chronicle and Hall of Fame distinguish Golden Cartridge wins from Finalist honorable mentions", () => {
+  assert.equal(typeof storyEngine.formatAwardHonorChip, "function", "formatAwardHonorChip must be exported");
+  assert.equal(typeof storyEngine.formatAwardsSectionHeading, "function", "formatAwardsSectionHeading must be exported");
+
+  const win = {
+    id: "award_p1_y1",
+    productId: "p1",
+    gameTitle: "Pixel Dungeon Cozy RPG",
+    topicId: "gaming",
+    typeId: "course",
+    score: 8,
+    category: "Best Cozy Pixel Craft",
+    year: 1,
+    day: 29,
+    won: true,
+  };
+  const finalist = {
+    id: "award_p2_y1",
+    productId: "p2",
+    gameTitle: "Ramen & Café Cozy RPG",
+    topicId: "cooking",
+    typeId: "course",
+    score: 2,
+    category: "Kamakura Indie Finalist",
+    year: 1,
+    day: 29,
+    won: false,
+  };
+
+  assert.match(storyEngine.formatAwardHonorChip(win, true), /^🏆 Best Cozy Pixel Craft: "Pixel Dungeon Cozy RPG" \(Yr 1\)$/);
+  const finChip = storyEngine.formatAwardHonorChip(finalist, true);
+  assert.match(finChip, /^🎖 Finalist: "Ramen & Café Cozy RPG"/);
+  assert.doesNotMatch(finChip, /🏆/);
+
+  assert.match(storyEngine.formatAwardsSectionHeading([win]), /🏆 Golden Cartridge Trophies \(1\)/);
+  assert.match(storyEngine.formatAwardsSectionHeading([finalist]), /🎖 Golden Cartridge Honors \(1 Finalist\)/);
+  assert.match(storyEngine.formatAwardsSectionHeading([win, finalist]), /1 Won · 1 Finalist/);
+});

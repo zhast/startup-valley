@@ -623,6 +623,28 @@ export function computeAwardBracket(rawScore: number): AwardBracket {
   };
 }
 
+/** Formats a single Golden Cartridge trophy or Finalist honorable mention chip for Chronicle & Hall of Fame. */
+export function formatAwardHonorChip(record: AwardTrophyRecord, includeYear = false): string {
+  const yr = includeYear ? ` (Yr ${record.year})` : "";
+  if (record.won) {
+    return `🏆 ${record.category}: "${record.gameTitle}"${yr}`;
+  }
+  return `🎖 Finalist: "${record.gameTitle}" (★ ${record.score}/10)${yr}`;
+}
+
+/** Formats an honest section heading matching actual wins vs Finalist honorable mentions. */
+export function formatAwardsSectionHeading(records: AwardTrophyRecord[]): string {
+  const wins = records.filter((r) => r.won).length;
+  const finalists = records.length - wins;
+  if (wins > 0 && finalists === 0) {
+    return `🏆 Golden Cartridge Trophies (${wins})`;
+  }
+  if (wins === 0 && finalists > 0) {
+    return `🎖 Golden Cartridge Honors (${finalists} Finalist${finalists === 1 ? "" : "s"})`;
+  }
+  return `🏆 Golden Cartridge Trophies & Honors (${wins} Won · ${finalists} Finalist${finalists === 1 ? "" : "s"})`;
+}
+
 export interface StudioDecorContext {
   shippedCount: number;
   keepsakeCount: number;

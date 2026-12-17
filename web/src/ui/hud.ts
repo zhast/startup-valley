@@ -1581,9 +1581,26 @@ export class StudioHud {
     this.modals.showAwardsCeremony(
       { studioName: this.studioName, product: best, hiredIds: (this.state?.employees ?? []).map((e: any) => String(e.id)), year, day, markYearSeen },
       (rec) => {
-        this.checkCareerMilestones(true);
+        const prevMs = new Set(loadStoryState().unlockedMilestones);
+        this.lastNewlyEarnedSeal = null;
+        this.checkCareerMilestones(false);
+        const newlyEarnedSeal = this.consumeNewlyEarnedSeal();
+        const afterMs = loadStoryState().unlockedMilestones;
+        const unlockedAwardMs = !prevMs.has("golden_cartridge") && afterMs.includes("golden_cartridge");
         this.syncStudioDecor();
-        this.toast(`🏆 "${rec.gameTitle}" trophy mounted in ${this.studioName}'s Hall of Fame!`);
+        this.refreshChrome();
+        const extras: string[] = [];
+        if (unlockedAwardMs) extras.push("🏅 Milestone: Golden Cartridge Winner");
+        if (newlyEarnedSeal) {
+          const def = SEASONAL_SEALS[newlyEarnedSeal];
+          extras.push(`📮 ${def.icon} ${def.name} (${def.postmarkWord}) earned`);
+        }
+        const extraSuffix = extras.length > 0 ? ` · ${extras.join(" · ")}!` : "";
+        if (rec.won) {
+          this.toast(`🏆 "${rec.gameTitle}" trophy mounted in ${this.studioName}'s Hall of Fame!${extraSuffix}`);
+        } else {
+          this.toast(`🎖 "${rec.gameTitle}" Finalist honorable mention recorded in ${this.studioName}'s Chronicle & Hall of Fame!${extraSuffix}`);
+        }
       },
     );
     return true;

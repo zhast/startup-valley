@@ -19,6 +19,8 @@ import {
   CAREER_MILESTONES,
   CHAPTER_CATALOG,
   computeStudioMotto,
+  formatAwardHonorChip,
+  formatAwardsSectionHeading,
   getActiveChapterProgress,
   getDevCapsuleProgress,
   isPierGameJamUnlocked,
@@ -197,9 +199,9 @@ export function renderStoryJournal(
 
         ${
           storyState.awardTrophies.length > 0
-            ? `<div class="section-label">🏆 Golden Cartridge Trophies (${storyState.awardTrophies.length})</div>
+            ? `<div class="section-label">${formatAwardsSectionHeading(storyState.awardTrophies)}</div>
                <div class="btn-row-wrap" style="margin-bottom:4px">${storyState.awardTrophies
-                 .map((t) => `<span class="trophy-ribbon-chip ${t.won ? "won" : ""}">🏆 ${t.category}: "${t.gameTitle}"</span>`)
+                 .map((t) => `<span class="trophy-ribbon-chip ${t.won ? "won" : ""}">${formatAwardHonorChip(t, false)}</span>`)
                  .join("")}</div>`
             : ""
         }
