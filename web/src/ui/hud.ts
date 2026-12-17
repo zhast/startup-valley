@@ -1280,9 +1280,10 @@ export class StudioHud {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const hiredIds = (this.state?.employees ?? []).map((e: any) => e.id);
     const minuteOfDay = this.app.getMinuteOfDay();
-    const locations = getNpcSceneLocations(minuteOfDay, hiredIds, Boolean(tycoon?.expo?.booked));
+    const currentScene = this.app.getScene();
+    const locations = getNpcSceneLocations(minuteOfDay, hiredIds, Boolean(tycoon?.expo?.booked), currentScene);
     this.modals.showWorldMap(
-      this.app.getScene(),
+      currentScene,
       this.app.getTier(),
       this.studioName,
       locations,

@@ -72,12 +72,14 @@ export function renderWorldMap(
     },
   ];
 
+  const defaultFocusScene: SceneId = currentScene === "studio" ? "town" : "studio";
+
   host.overlay.innerHTML = `
     <div class="modal-card wide" id="world-map-modal">
       <div class="modal-header">
         <div>
           <h3>🗺 Kamakura Coastal Map</h3>
-          <div style="font-size:11.5px;opacity:0.86;margin-top:2px">Walk or fast-travel across the Shonan coast · Live neighbor tracker</div>
+          <div style="font-size:11.5px;opacity:0.86;margin-top:2px">Walk Studio ↔ Coastal Lane ↔ Shrine / Pier, or fast-travel · Live neighbor tracker</div>
         </div>
         <button class="drawer-close" id="btn-map-close" aria-label="Close">×</button>
       </div>
@@ -114,7 +116,7 @@ export function renderWorldMap(
                   </div>
                   <div class="map-card-desc">${loc.desc}</div>
                   <div class="map-npc-row">${chips || `<span class="card-sub">Quiet sea breeze…</span>`}</div>
-                  <button class="action-btn ${isHere ? "soft" : "amber"} btn-travel-scene" data-scene="${loc.id}" ${isHere ? "disabled" : ""}>
+                  <button class="action-btn ${isHere ? "soft" : "amber"} btn-travel-scene" data-scene="${loc.id}" ${isHere ? "disabled" : ""} ${!isHere && loc.id === defaultFocusScene ? "data-initial-focus" : ""}>
                     ${isHere ? "Currently Visiting" : `Travel to ${loc.name.split(" (")[0]} →`}
                   </button>
                 </div>

@@ -1234,24 +1234,25 @@ export function getNpcSceneLocations(
   minuteOfDay: number,
   hiredIds: string[],
   expoBooked: boolean,
+  currentScene: "studio" | "town" | "shrine" | "expo" = "studio",
 ): Record<"studio" | "town" | "shrine" | "expo", string[]> {
   const isAfternoon = minuteOfDay >= 810; // 13:30+
   const isEvening = minuteOfDay >= 1050;  // 17:30+
-  const studioStaff = ["founder", ...hiredIds];
-  if (expoBooked) {
-    return {
-      studio: studioStaff,
-      town: ["aoi", "haru"],
-      shrine: ["ren"],
-      expo: ["kenji", "mei", "kaito"],
-    };
-  }
-  return {
-    studio: isEvening ? ["founder", ...hiredIds.slice(0, 1)] : studioStaff,
-    town: isAfternoon ? ["aoi", "mei", "haru"] : ["aoi", "mei"],
-    shrine: isEvening ? ["kenji", "ren", ...hiredIds.slice(1)] : ["kenji", "ren"],
-    expo: ["kaito"],
-  };
+  const base: Record<"studio" | "town" | "shrine" | "expo", string[]> = expoBooked
+    ? {
+        studio: [...hiredIds],
+        town: ["aoi", "haru"],
+        shrine: ["ren"],
+        expo: ["kenji", "mei", "kaito"],
+      }
+    : {
+        studio: isEvening ? [...hiredIds.slice(0, 1)] : [...hiredIds],
+        town: isAfternoon ? ["aoi", "mei", "haru"] : ["aoi", "mei"],
+        shrine: isEvening ? ["kenji", "ren", ...hiredIds.slice(1)] : ["kenji", "ren"],
+        expo: ["kaito"],
+      };
+  base[currentScene] = ["founder", ...base[currentScene].filter((id) => id !== "founder")];
+  return base;
 }
 
 const EMA_WISH_KEY = "sv_kamakura_ema_wish_v1";

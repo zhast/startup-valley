@@ -5406,3 +5406,26 @@ test("formatGiftStallHint explains free $0 cost, Gift Pouch storage, Give Gift u
   assert.equal(reloadSameDay.pouch.uji_matcha, 1);
   memStorage.clear();
 });
+
+test("worldMap: getNpcSceneLocations tracks Founder exclusively in currentScene across Studio, Coastal Lane, Shrine, and Lantern Pier", () => {
+  const scenes = ["studio", "town", "shrine", "expo"];
+  for (const activeScene of scenes) {
+    const locs = japaneseTheme.getNpcSceneLocations(540, ["mira"], false, activeScene);
+    for (const sc of scenes) {
+      const hasFounder = locs[sc].includes("founder");
+      assert.equal(
+        hasFounder,
+        sc === activeScene,
+        `Expected founder in ${sc} to be ${sc === activeScene} while visiting ${activeScene}`,
+      );
+    }
+    assert.equal(locs[activeScene][0], "founder", `Founder should lead the active ${activeScene} card`);
+    assert.ok(locs.studio.includes("mira"), "Hired teammate Mina remains tracked in Studio");
+  }
+  assert.equal(japaneseTheme.getNpcLiveActivity("founder", "studio", 540, true), "Directing Studio");
+  assert.equal(japaneseTheme.getNpcLiveActivity("founder", "expo", 540, true), "Exploring Kamakura");
+  // Backwards-compatible default without 4th arg still places Founder in studio
+  const defaultLocs = japaneseTheme.getNpcSceneLocations(540, ["mira"], false);
+  assert.equal(defaultLocs.studio[0], "founder");
+  assert.equal(defaultLocs.expo.includes("founder"), false);
+});
