@@ -6436,3 +6436,26 @@ test("neighbor recognition & chat-day guard: befriended neighbor recognizes bond
     if (prevLS) globalThis.window.localStorage = prevLS;
   }
 });
+
+test("kamakura-shrine: courtyard connects continuously across stone paving to southwest exit stairs and Bay View Bench without a walkable seam gap", () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "../public/dioramas/kamakura-shrine/diorama.json"), "utf8"),
+  );
+  const polys = manifest.walkablePolygons;
+  for (const [label, tx, ty] of [
+    ["shrine-to-town stairs check (220,260)", 220, 260],
+    ["shrine-to-town autoEdge (196,280)", 196, 280],
+    ["Bay View Bench (146,236)", 146, 236],
+  ]) {
+    for (let i = 0; i <= 40; i++) {
+      const t = i / 40;
+      const x = 250 + (tx - 250) * t;
+      const y = 230 + (ty - 230) * t;
+      assert.equal(
+        isoNav.isWalkable(x, y, polys),
+        true,
+        `Walkable gap along courtyard -> ${label} at (${x.toFixed(1)}, ${y.toFixed(1)})`,
+      );
+    }
+  }
+});
