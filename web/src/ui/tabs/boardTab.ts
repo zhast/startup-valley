@@ -22,6 +22,7 @@ import {
   formatExpoBoothCopy,
   getActiveChapterProgress,
   loadStoryState,
+  resolveAuthoritativeOfficeLevel,
   SEASON_ORDER,
   SEASONAL_SEALS,
 } from "../storyEngine";
@@ -176,7 +177,7 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
     bestScore,
     townDayTaken: Boolean(tycoon.townDay?.taken),
     expoBooked: Boolean(tycoon.expo?.booked),
-    officeLevel: ctx.app.getTier(),
+    officeLevel: resolveAuthoritativeOfficeLevel(tycoon),
     engineOwned: Boolean(tycoon.engine?.owned),
     heartKeepsakes: keepsakeCount,
     placedDecorCount: decorEval.placed.length,

@@ -194,6 +194,7 @@ export function renderHudTopBar(opts: {
   const wIcon = app.getWeather() === "rain" ? "🌧" : app.getWeather() === "sunny" ? "☀" : "🍃";
   const calShort = cal ? `${cal.seasonName} ${cal.dayOfSeason} · Y${cal.year}` : `Spring ${clock.day ?? 1}`;
   const sceneId = app.getScene();
+  const ownedOfficeLevel = Number(tycoon?.office?.level ?? 1) >= 2 ? 2 : 1;
   const tierTxt =
     sceneId === "town"
       ? "Coastal Lane"
@@ -202,7 +203,9 @@ export function renderHudTopBar(opts: {
       : sceneId === "expo"
       ? "Expo Pier"
       : app.getTier() === 2
-      ? "Ocean Loft"
+      ? ownedOfficeLevel >= 2
+        ? "Ocean Loft"
+        : "Ocean Loft (Preview)"
       : "Seaside Studio";
 
   opts.topStatsEl.innerHTML = `

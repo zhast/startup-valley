@@ -43,11 +43,16 @@ async function startDistAppServer() {
 
 async function waitBoot(page) {
   await page.waitForFunction(
-    () => Boolean(window.__SV_DIORAMA__?.app?.getScene?.() && window.__SV_DIORAMA__?.hud),
+    () =>
+      Boolean(
+        window.__SV_DIORAMA__?.app?.getScene?.() &&
+          window.__SV_DIORAMA__?.hud?.state &&
+          window.StartupValleyWorker?.diagnostics?.().state === "ready",
+      ),
     undefined,
-    { timeout: 20_000 },
+    { timeout: 35_000 },
   );
-  await page.waitForTimeout(300);
+  await page.waitForTimeout(250);
 }
 
 async function dismissAll(page) {

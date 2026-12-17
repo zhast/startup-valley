@@ -5795,3 +5795,44 @@ test("veranda hit targets: Tier 1 afternoon visitor stands on walkable deck vert
     `Visitor (${vx},${vy}) must maintain comfortable separation from seaside-deck (${deck.x},${deck.y})`,
   );
 });
+
+test("tier 2 expansion copy & authoritative office level: shows +1 Design/+1 Tech craft bonus, eligibility status, and never treats cosmetic preview as owned", () => {
+  assert.equal(typeof storyEngine.formatOfficeExpansionCopy, "function", "formatOfficeExpansionCopy must be exported");
+
+  const lockedHires = storyEngine.formatOfficeExpansionCopy({
+    office: { level: 1, next: { costCents: 60000, requiredHires: 2, enabled: false, reason: "Hire 2 people first." } },
+    hiredCount: 1,
+    cashCents: 75000,
+  });
+  assert.match(lockedHires.effectLine, /\+1 Design & \+1 Tech\/day/);
+  assert.match(lockedHires.reqLine, /1\/2 hired/);
+  assert.match(lockedHires.reqLine, /\$600/);
+
+  const lockedCash = storyEngine.formatOfficeExpansionCopy({
+    office: { level: 1, next: { costCents: 60000, requiredHires: 2, enabled: false, reason: "Need $600 game cash." } },
+    hiredCount: 2,
+    cashCents: 46000,
+  });
+  assert.match(lockedCash.reqLine, /2 hires ✓/);
+  assert.match(lockedCash.reqLine, /\$460 on hand/);
+
+  const ready = storyEngine.formatOfficeExpansionCopy({
+    office: { level: 1, next: { costCents: 60000, requiredHires: 2, enabled: true, reason: "" } },
+    hiredCount: 2,
+    cashCents: 95400,
+  });
+  assert.match(ready.reqLine, /Ready:/);
+
+  const owned = storyEngine.formatOfficeExpansionCopy({
+    office: { level: 2, next: null },
+    hiredCount: 2,
+    cashCents: 35400,
+  });
+  assert.match(owned.effectLine, /Active: \+1 Design & \+1 Tech\/day/);
+  assert.equal(owned.reqLine, "");
+
+  // Authoritative office level helper never promotes Tier 1 preview to Tier 2
+  assert.equal(storyEngine.resolveAuthoritativeOfficeLevel({ office: { level: 1 } }), 1);
+  assert.equal(storyEngine.resolveAuthoritativeOfficeLevel({ office: { level: 2 } }), 2);
+  assert.equal(storyEngine.resolveAuthoritativeOfficeLevel(null), 1);
+});

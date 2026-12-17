@@ -2815,3 +2815,54 @@ export function formatExpoBoothCopy(
     bookedToast,
   };
 }
+
+/**
+ * Returns the authoritative owned studio office tier from worker tycoon state (1 or 2),
+ * never promoting a cosmetic Loft preview into earned progression, milestones, or backups.
+ */
+export function resolveAuthoritativeOfficeLevel(tycoon: any): 1 | 2 {
+  return Number(tycoon?.office?.level ?? 1) >= 2 ? 2 : 1;
+}
+
+export interface OfficeExpansionCopy {
+  effectLine: string;
+  reqLine: string;
+}
+
+/**
+ * Summarizes the authoritative Tier 2 Ocean Loft craft bonus (+1 Design & +1 Tech/day),
+ * room/affordance additions, and hire/cash eligibility before and after expansion.
+ */
+export function formatOfficeExpansionCopy(input: {
+  office: {
+    level?: number;
+    next?: { costCents?: number; requiredHires?: number; enabled?: boolean; reason?: string } | null;
+  } | null | undefined;
+  hiredCount: number;
+  cashCents: number;
+}): OfficeExpansionCopy {
+  const level = Number(input.office?.level ?? 1);
+  const next = input.office?.next ?? null;
+  if (level >= 2 || !next) {
+    return {
+      effectLine: "Active: +1 Design & +1 Tech/day team craft · CRT Playtest Nook & pier unlocked",
+      reqLine: "",
+    };
+  }
+  const costCents = Math.max(0, Number(next.costCents ?? 60000));
+  const reqHires = Math.max(1, Number(next.requiredHires ?? 2));
+  const hires = Math.max(0, Math.floor(Number(input.hiredCount ?? 0)));
+  const cash = Number.isFinite(input.cashCents) ? input.cashCents : 0;
+  const costStr = `$${Math.round(costCents / 100).toLocaleString()}`;
+  const cashStr = `$${Math.round(Math.max(0, cash) / 100).toLocaleString()}`;
+  const effectLine = "Bonus: +1 Design & +1 Tech/day team craft · 4-desk bay, CRT Playtest Nook & pier";
+  let reqLine = "";
+  if (next.enabled) {
+    reqLine = `Ready: ${reqHires} hires ✓ · ${costStr} cash ✓`;
+  } else if (hires < reqHires) {
+    reqLine = `Requires: ${reqHires} hires (${hires}/${reqHires} hired) & ${costStr}`;
+  } else {
+    reqLine = `Requires: ${reqHires} hires ✓ · ${costStr} (${cashStr} on hand)`;
+  }
+  return { effectLine, reqLine };
+}

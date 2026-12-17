@@ -73,6 +73,7 @@ import {
   loadStoryState,
   markSparkCardResolved,
   recordFieldNoteDiscovery,
+  resolveAuthoritativeOfficeLevel,
   resolveEscapeDismissTarget,
   resolveLaunchTickerTargetId,
   SEASONAL_SEALS,
@@ -852,6 +853,10 @@ export class StudioHud {
     }
   }
 
+  private getAuthoritativeOfficeLevel(): 1 | 2 {
+    return resolveAuthoritativeOfficeLevel(this.state?.journey?.tycoon);
+  }
+
   getStoryRuntimeContext(): StoryRuntimeContext {
     const tycoon = this.state?.journey?.tycoon ?? {};
     const clock = this.state?.clock ?? { day: 1 };
@@ -860,7 +865,7 @@ export class StudioHud {
       day: Number(clock.day ?? 1),
       hiredIds: (this.state?.employees ?? []).map((e: any) => e.id),
       history: tycoon?.history ?? [],
-      officeLevel: this.app.getTier(),
+      officeLevel: this.getAuthoritativeOfficeLevel(),
       weather: this.app.getWeather(),
       mood: this.app.getMood(),
       season: tycoon?.calendar?.season ?? "spring",
@@ -919,7 +924,7 @@ export class StudioHud {
       bestScore,
       townDayTaken: Boolean(tycoon.townDay?.taken),
       expoBooked: Boolean(tycoon.expo?.booked),
-      officeLevel: this.app.getTier(),
+      officeLevel: this.getAuthoritativeOfficeLevel(),
       engineOwned: Boolean(tycoon.engine?.owned),
       heartKeepsakes: keepsakeCount,
       placedDecorCount: decorEval.placed.length,
@@ -1447,7 +1452,7 @@ export class StudioHud {
     const { state, newlyUnlocked } = evaluateCareerMilestones({
       history: tycoon.history ?? [],
       hiredIds: (this.state?.employees ?? []).map((e: any) => String(e.id)),
-      officeLevel: this.app.getTier(),
+      officeLevel: this.getAuthoritativeOfficeLevel(),
       keepsakesCount: getUnlockedKeepsakes().length,
     });
     if (newlyUnlocked.length > 0 && showToast) {
@@ -1475,7 +1480,7 @@ export class StudioHud {
       bestScore,
       townDayTaken: Boolean(tycoon.townDay?.taken),
       expoBooked: Boolean(tycoon.expo?.booked),
-      officeLevel: this.app.getTier(),
+      officeLevel: this.getAuthoritativeOfficeLevel(),
       engineOwned: Boolean(tycoon.engine?.owned),
       heartKeepsakes: keepsakeCount,
       placedDecorCount: decorEval.placed.length,
@@ -1688,7 +1693,7 @@ export class StudioHud {
   }
 
   exportStudioBackupJson(): string {
-    return serializeStudioBackup({ studioName: this.studioName, state: this.state, officeLevel: this.app.getTier() });
+    return serializeStudioBackup({ studioName: this.studioName, state: this.state, officeLevel: this.getAuthoritativeOfficeLevel() });
   }
 
   private async syncIdentityVisuals(): Promise<void> {

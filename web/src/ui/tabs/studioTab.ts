@@ -7,6 +7,7 @@ import {
 } from "../japaneseTheme";
 import {
   evaluateStudioDecor,
+  formatOfficeExpansionCopy,
   getFounderOutfit,
   getStudioCrest,
   STUDIO_DECOR_CATALOG,
@@ -24,12 +25,16 @@ import { fmtMoney, type DrawerTabContext } from "./tabContext";
 export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabContext): void {
   // 1. Studio Tier Expansion Card
   const office = tycoon.office ?? { level: 1, next: null };
+  const hiredCount = (ctx.state?.employees ?? []).length;
+  const officeCashCents = Number(ctx.state?.journey?.company?.cashCents ?? 0);
+  const expCopy = formatOfficeExpansionCopy({ office, hiredCount, cashCents: officeCashCents });
   const expCard = document.createElement("div");
   expCard.className = "card";
   expCard.innerHTML = `
     <div class="card-title"><span>${officeName(office.level)}</span><span class="badge">Tier ${office.level}</span></div>
     <div class="card-sub">${officeBlurb(office.level)}</div>
-    ${office.next ? `<div class="card-sub"><strong>Next Tier:</strong> ${officeName(2)} (${fmtMoney(office.next.costCents)})</div>` : ""}
+    <div class="card-sub"><strong>${expCopy.effectLine}</strong></div>
+    ${office.next ? `<div class="card-sub"><strong>Next Tier:</strong> ${officeName(2)} (${fmtMoney(office.next.costCents)}) · ${expCopy.reqLine}</div>` : ""}
   `;
   if (office.next) {
     const btn = document.createElement("button");
@@ -37,22 +42,30 @@ export function renderStudioTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCo
     btn.textContent = office.next.enabled ? `Expand to ${officeName(2)} (${fmtMoney(office.next.costCents)})` : sanitizeText(office.next.reason);
     btn.disabled = !office.next.enabled;
     btn.addEventListener("click", () =>
-      void ctx.runAction(() => ctx.worker.expandOffice(), `Expanded to the ${officeName(2)}!`),
+      void ctx.runAction(
+        () => ctx.worker.expandOffice(),
+        `Expanded to the ${officeName(2)}! (+1 Design & +1 Tech/day · CRT Playtest Nook unlocked)`,
+        () => {
+          ctx.toggleDrawer(false);
+          ctx.app.audio.playMilestoneFanfare();
+        },
+      ),
     );
     expCard.appendChild(btn);
+
+    const previewBtn = document.createElement("button");
+    previewBtn.className = "action-btn soft";
+    previewBtn.textContent = ctx.app.getTier() === 1 ? "Preview Loft (Cosmetic)" : "Exit Loft Preview";
+    previewBtn.addEventListener("click", async () => {
+      ctx.app.audio.playUiClick();
+      const nextTier: 1 | 2 = ctx.app.getTier() === 1 ? 2 : 1;
+      await ctx.app.loadTier(nextTier);
+      ctx.refreshChrome();
+      ctx.renderDrawer();
+      ctx.toast(nextTier === 2 ? `Cosmetic preview of ${officeName(2)} (not yet owned)` : `Returned to ${officeName(1)}`);
+    });
+    expCard.appendChild(previewBtn);
   }
-  const previewBtn = document.createElement("button");
-  previewBtn.className = "action-btn soft";
-  previewBtn.textContent = ctx.app.getTier() === 1 ? "Preview Two-Tier Ocean Loft" : "Return to Seaside Studio";
-  previewBtn.addEventListener("click", async () => {
-    ctx.app.audio.playUiClick();
-    const nextTier: 1 | 2 = ctx.app.getTier() === 1 ? 2 : 1;
-    await ctx.app.loadTier(nextTier);
-    ctx.refreshChrome();
-    ctx.renderDrawer();
-    ctx.toast(`Viewing ${officeName(nextTier)}`);
-  });
-  expCard.appendChild(previewBtn);
   body.appendChild(expCard);
 
   // 1a. Studio Identity: Founder Wardrobe Palette & 16x16 Pixel Studio Crest
