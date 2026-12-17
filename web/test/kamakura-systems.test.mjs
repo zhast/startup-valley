@@ -5765,3 +5765,33 @@ test("neighbor continuity: resolved veranda visitor dilemma never re-triggers, p
     assert.ok(!/veranda playtest swap/i.test(line), "Control without visitor_mei must not emit playtest swap callback");
   }
 });
+
+test("veranda hit targets: Tier 1 afternoon visitor stands on walkable deck vertically clear of seaside-deck Tea Break beacon", () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "../public/dioramas/tier1-seaside-studio/diorama.json"), "utf8"),
+  );
+  const deck = manifest.stations.find((s) => s.id === "seaside-deck");
+  assert.ok(deck, "Expected seaside-deck station in Tier 1 manifest");
+
+  const plan = sceneDirector.selectAfternoonVisitor(2, 1);
+  assert.equal(plan.id, "mei");
+  const [vx, vy] = plan.target;
+  assert.equal(
+    isoNav.isWalkable(vx, vy, manifest.walkablePolygons),
+    true,
+    `Tier 1 visitor target (${vx},${vy}) must lie inside walkable veranda deck`,
+  );
+
+  // seaside-deck beacon pill occupies [deck.y - 26, deck.y - 14] with 2px hitArea padding -> bottom = deck.y - 12 (216)
+  // CharacterActor sprite top = vy - 45 and hitArea = Rectangle(-14, -44, 28, 46) -> top = vy - 44
+  const beaconHitBottom = deck.y - 12;
+  const visitorHitTop = vy - 44;
+  assert.ok(
+    visitorHitTop > beaconHitBottom,
+    `Visitor hitArea top (${visitorHitTop}) must sit below seaside-deck Tea Break beacon hitArea bottom (${beaconHitBottom}) so narrow-viewport horizontal clamping can never cover the visitor`,
+  );
+  assert.ok(
+    Math.hypot(vx - deck.x, vy - deck.y) >= 72,
+    `Visitor (${vx},${vy}) must maintain comfortable separation from seaside-deck (${deck.x},${deck.y})`,
+  );
+});

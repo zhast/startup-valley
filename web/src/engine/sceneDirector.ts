@@ -174,7 +174,7 @@ export function selectAfternoonVisitor(
     name: names[id],
     spritePath: `./sprites/characters/${id}.png`,
     start: studioTier === 2 ? [178, 280] : [206, 214],
-    target: studioTier === 2 ? [250, 210] : [312, 226],
+    target: studioTier === 2 ? [250, 210] : [350, 264],
   };
 }
 
