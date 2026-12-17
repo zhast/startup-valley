@@ -2187,6 +2187,7 @@ export interface BoardResearchSummary {
   canAffordTrending: boolean;
   canAffordGenre: boolean;
   guidanceLine: string;
+  benefitLine: string;
   topicButtons: BoardResearchButtonSpec[];
   typeButtons: BoardResearchButtonSpec[];
 }
@@ -2259,13 +2260,18 @@ export function buildBoardResearchSummary(input: BoardResearchSummaryInput): Boa
     guidanceLine = `${rp} RP on hand — need ${shortBy} more RP from shipping games for ${targetKind} (${minAnyCost} RP).${engineClause} Pitching needs no research.`;
   }
 
+  const benefitLine =
+    minAnyCost !== null
+      ? "Permanent Pitch unlocks · each researched Theme or Genre adds +6% review fit (+12% paired); Genres also open new build lengths & prices."
+      : "All researched Themes & Genres stay permanently in Projects → Pitch (+6% review fit each, +12% paired).";
+
   const topicButtons: BoardResearchButtonSpec[] = sortedTopics.map((t) => {
     const cost = Math.max(1, Math.floor(Number(t.cost) || 4));
     const affordable = rp >= cost;
     const shortBy = Math.max(0, cost - rp);
     const label = `Theme: ${t.name}${t.trending ? " 🔥" : ""} (${cost} RP)`;
     const title = affordable
-      ? `Unlock ${t.name} (${cost} RP)${t.trending ? " — 🔥 +20% seasonal sales this season" : " — new Pitch theme"}`
+      ? `Unlock ${t.name} (${cost} RP) — permanent Pitch theme (+6% review fit${t.trending ? "; 🔥 +20% seasonal sales this season" : ""})`
       : `Need ${shortBy} more RP (${rp}/${cost} RP) to unlock ${t.trending ? "trending " : ""}${t.name}. Earn RP by shipping games.`;
     return {
       kind: "topic",
@@ -2294,7 +2300,7 @@ export function buildBoardResearchSummary(input: BoardResearchSummaryInput): Boa
     const specTag = specParts.join("/");
     const label = `Genre: ${g.name} (${cost} RP${specTag ? ` · ${specTag}` : ""})`;
     const title = affordable
-      ? `Unlock ${g.name}${specTag ? ` (${specTag})` : ""} (${cost} RP) — new Pitch genre`
+      ? `Unlock ${g.name}${specTag ? ` (${specTag})` : ""} (${cost} RP) — permanent Pitch genre (+6% review fit)`
       : `Need ${shortBy} more RP (${rp}/${cost} RP) to unlock ${g.name}${specTag ? ` (${specTag})` : ""}. Earn RP by shipping games.`;
     return {
       kind: "type",
@@ -2317,6 +2323,7 @@ export function buildBoardResearchSummary(input: BoardResearchSummaryInput): Boa
     canAffordTrending,
     canAffordGenre,
     guidanceLine,
+    benefitLine,
     topicButtons,
     typeButtons,
   };
@@ -2679,6 +2686,11 @@ export function buildActiveBuildDirection(input: {
       label: hasCarry ? "Sequel (−1d, +1 score)" : "Sequel (−1d, +0 carry)",
       tone: hasCarry ? "great" : "amber",
     });
+  }
+
+  const researchBonus = Math.max(0, Math.round(Number(dev.researchBonus ?? 0)));
+  if (researchBonus > 0) {
+    tags.push({ id: "research", label: `Researched (+${researchBonus}% fit)`, tone: "great" });
   }
 
   const engId = typeof dev.engine === "object" && dev.engine ? String(dev.engine.id ?? "") : typeof dev.engine === "string" ? dev.engine : "";

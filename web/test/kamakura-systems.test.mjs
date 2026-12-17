@@ -6198,3 +6198,38 @@ test("year-end awards: Chronicle and Hall of Fame distinguish Golden Cartridge w
   assert.match(storyEngine.formatAwardsSectionHeading([finalist]), /🎖 Golden Cartridge Honors \(1 Finalist\)/);
   assert.match(storyEngine.formatAwardsSectionHeading([win, finalist]), /1 Won · 1 Finalist/);
 });
+
+test("research lab: surfaces permanent Pitch unlock +6%/+12% fit benefit and active build direction shows dev.researchBonus", () => {
+  const sum = storyEngine.buildBoardResearchSummary({
+    rp: 4,
+    lockedTopics: [{ id: "dating", name: "Shrine Romance", cost: 4, trending: true }],
+    lockedTypes: [{ id: "coaching", name: "Tactics RPG", cost: 6, devDays: 3, priceCents: 7900 }],
+    engineOwned: false,
+    engineCanBuy: false,
+  });
+  assert.equal(typeof sum.benefitLine, "string", "buildBoardResearchSummary must expose benefitLine");
+  assert.match(sum.benefitLine, /Permanent Pitch unlocks.*\+6%.*\+12%.*Genres/i);
+
+  // Active build with 1 researched part (+6) and 2 researched parts (+12) vs starter (0)
+  const oneRes = storyEngine.buildActiveBuildDirection({
+    dev: { topicId: "dating", typeId: "course", pricePercent: 100, priceCents: 4900, researchBonus: 6 },
+    typeWeights: { design: 3, tech: 1, hype: 2, priceCents: 4900 },
+  });
+  const tag6 = oneRes.tags.find((t) => t.id === "research");
+  assert.ok(tag6, "Active build must show Researched (+6% fit) tag when researchBonus is 6");
+  assert.match(tag6.label, /Researched \(\+6% fit\)/i);
+
+  const twoRes = storyEngine.buildActiveBuildDirection({
+    dev: { topicId: "dating", typeId: "coaching", pricePercent: 100, priceCents: 7900, researchBonus: 12 },
+    typeWeights: { design: 2, tech: 1, hype: 2, priceCents: 7900 },
+  });
+  const tag12 = twoRes.tags.find((t) => t.id === "research");
+  assert.ok(tag12, "Active build must show Researched (+12% fit) tag when researchBonus is 12");
+  assert.match(tag12.label, /Researched \(\+12% fit\)/i);
+
+  const starter = storyEngine.buildActiveBuildDirection({
+    dev: { topicId: "gaming", typeId: "course", pricePercent: 100, priceCents: 4900, researchBonus: 0 },
+    typeWeights: { design: 3, tech: 1, hype: 2, priceCents: 4900 },
+  });
+  assert.equal(starter.tags.some((t) => t.id === "research"), false, "Starter combo must not show Researched tag");
+});

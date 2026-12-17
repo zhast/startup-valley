@@ -304,6 +304,11 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
       sub.id = "board-rd-guidance";
       sub.textContent = rdSummary.guidanceLine;
       rdBody.appendChild(sub);
+      const benefit = document.createElement("div");
+      benefit.className = "card-sub";
+      benefit.id = "board-rd-benefit";
+      benefit.textContent = rdSummary.benefitLine;
+      rdBody.appendChild(benefit);
       const rRow = document.createElement("div");
       rRow.className = "btn-row-wrap";
       for (const spec of rdSummary.topicButtons.slice(0, 4)) {
@@ -316,7 +321,12 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
         b.dataset.researchId = spec.id;
         b.dataset.trending = spec.trending ? "true" : "false";
         b.disabled = !spec.affordable;
-        b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.research("topic", spec.id), `Unlocked theme: ${spec.name}!`));
+        b.addEventListener("click", () =>
+          void ctx.runAction(
+            () => ctx.worker.research("topic", spec.id),
+            `Unlocked theme "${spec.name}" (−${spec.cost} RP)! Ready in Projects → Pitch (+6% review fit${spec.trending ? " · 🔥 +20% this season" : ""}).`,
+          ),
+        );
         rRow.appendChild(b);
       }
       for (const spec of rdSummary.typeButtons.slice(0, 3)) {
@@ -329,10 +339,21 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
         b.dataset.researchId = spec.id;
         b.dataset.trending = "false";
         b.disabled = !spec.affordable;
-        b.addEventListener("click", () => void ctx.runAction(() => ctx.worker.research("type", spec.id), `Unlocked genre: ${spec.name}!`));
+        b.addEventListener("click", () =>
+          void ctx.runAction(
+            () => ctx.worker.research("type", spec.id),
+            `Unlocked genre "${spec.name}" (−${spec.cost} RP)! Ready in Projects → Pitch (+6% review fit).`,
+          ),
+        );
         rRow.appendChild(b);
       }
       rdBody.appendChild(rRow);
+    } else {
+      const benefit = document.createElement("div");
+      benefit.className = "card-sub";
+      benefit.id = "board-rd-benefit";
+      benefit.textContent = rdSummary.benefitLine;
+      rdBody.appendChild(benefit);
     }
 
     if (eng) {
