@@ -2642,6 +2642,13 @@ export function buildActiveBuildDirection(input: {
     tags.push({ id: "focus", label: `Start +1 ${fLbl}`, tone: "great" });
   }
 
+  const mktId = String(dev.marketing ?? "none");
+  if (mktId === "small") {
+    tags.push({ id: "marketing", label: "Small ad (+20% copies)", tone: "amber" });
+  } else if (mktId === "big") {
+    tags.push({ id: "marketing", label: "Big ad (+50% copies)", tone: "amber" });
+  }
+
   return {
     leadStat,
     leadLabel,
@@ -2649,6 +2656,32 @@ export function buildActiveBuildDirection(input: {
     unitPriceDollars,
     tags,
   };
+}
+
+/**
+ * Computes pre-confirmation estimated build days matching harness `start()` (`Short` = -1d, floor 1d; `Long` = +1d).
+ */
+export function computeEstimatedPitchDays(baseDays: number, sizeId: string): number {
+  const safeBase = Math.max(1, Math.floor(Number.isFinite(baseDays) ? baseDays : 3));
+  const delta = sizeId === "short" ? -1 : sizeId === "long" ? 1 : 0;
+  return Math.max(1, safeBase + delta);
+}
+
+/**
+ * Formats Launch Promo select option text with both upfront cash cost and authoritative launch copy boost.
+ */
+export function formatMarketingOptionLabel(opt: {
+  id?: string;
+  label?: string;
+  costCents?: number;
+  unitPercent?: number;
+}): string {
+  const label = String(opt.label || "None");
+  const costCents = Math.max(0, Number(opt.costCents ?? 0));
+  if (costCents <= 0) return label;
+  const costLabel = `$${Math.round(costCents / 100).toLocaleString()}`;
+  const boostPct = Math.round(Number(opt.unitPercent ?? 100) - 100);
+  return boostPct > 0 ? `${label} (${costLabel} · +${boostPct}% copies)` : `${label} (${costLabel})`;
 }
 
 export interface DevCrtTakeaway {

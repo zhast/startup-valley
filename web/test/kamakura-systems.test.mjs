@@ -5584,3 +5584,44 @@ test("shrine-to-town return portal check and autoEdge intersect kamakura-shrine 
     assert.equal(shrinePortal.check(st.x, st.y), false, `station ${st.id} must not overlap shrine-to-town portal`);
   }
 });
+
+test("second-pitch duration, marketing option labels, and active build promo tag match authoritative harness rules", () => {
+  assert.equal(typeof storyEngine.computeEstimatedPitchDays, "function", "computeEstimatedPitchDays must be exported");
+  assert.equal(storyEngine.computeEstimatedPitchDays(2, "short"), 1, "Short on 2d genre must match authoritative 1d");
+  assert.equal(storyEngine.computeEstimatedPitchDays(1, "short"), 1, "Short never drops below 1d");
+  assert.equal(storyEngine.computeEstimatedPitchDays(3, "short"), 2);
+  assert.equal(storyEngine.computeEstimatedPitchDays(3, "catalog"), 3);
+  assert.equal(storyEngine.computeEstimatedPitchDays(3, "long"), 4);
+
+  assert.equal(typeof storyEngine.formatMarketingOptionLabel, "function", "formatMarketingOptionLabel must be exported");
+  assert.equal(storyEngine.formatMarketingOptionLabel({ id: "none", label: "None", costCents: 0, unitPercent: 100 }), "None");
+  assert.equal(
+    storyEngine.formatMarketingOptionLabel({ id: "small", label: "Small ad", costCents: 5000, unitPercent: 120 }),
+    "Small ad ($50 · +20% copies)",
+  );
+  assert.equal(
+    storyEngine.formatMarketingOptionLabel({ id: "big", label: "Big ad", costCents: 15000, unitPercent: 150 }),
+    "Big ad ($150 · +50% copies)",
+  );
+
+  const dirWithPromo = storyEngine.buildActiveBuildDirection({
+    dev: {
+      topicId: "gaming",
+      typeId: "template_pack",
+      devDays: 0,
+      devDaysRequired: 1,
+      pricePercent: 100,
+      priceCents: 1900,
+      size: { id: "short" },
+      audience: { id: "regulars" },
+      focus: { stat: "tech" },
+      marketing: "small",
+    },
+    typeWeights: { design: 2, tech: 3, hype: 1, priceCents: 1900 },
+    shippedHistory: [{ topicId: "gaming" }],
+  });
+  assert.ok(
+    dirWithPromo.tags.some((t) => t.id === "marketing" && /Small ad \(\+20% copies\)/.test(t.label)),
+    "Active build direction must retain committed paid Launch Promo",
+  );
+});

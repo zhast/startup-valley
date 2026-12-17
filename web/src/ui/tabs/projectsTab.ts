@@ -26,10 +26,12 @@ import {
   buildActiveBuildDirection,
   buildPitchTradeoffBrief,
   computeBuildCardGuidance,
+  computeEstimatedPitchDays,
   computePitchDisclosureDefaults,
   computeTeamCraftReadiness,
   computeTeamMemberMood,
   evaluateSeasonalLaunchWindow,
+  formatMarketingOptionLabel,
   getRumoredCombos,
   hasMatchaInspiredToday,
   loadStoryState,
@@ -538,7 +540,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
 
     const selTypeObj = types.find((t) => t.id === pitch.selectedType) ?? types[0];
     const baseDays = Number(selTypeObj?.devDays ?? 3);
-    const estDays = Math.max(2, baseDays + (pitch.selectedSize === "short" ? -1 : pitch.selectedSize === "long" ? 1 : 0));
+    const estDays = computeEstimatedPitchDays(baseDays, pitch.selectedSize);
 
     // Compute live Team Craft Readiness purely from authoritative tycoon.staff & current mood cues
     const storySt = loadStoryState();
@@ -885,7 +887,7 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
           <div class="field-grid-2">
             <div class="field-row">
               <label for="sel-mkt">Launch Promo</label>
-              <select id="sel-mkt">${mktOpts.map((m) => `<option value="${m.id}" ${m.id === pitch.selectedMarketing ? "selected" : ""} ${m.enabled === false ? "disabled" : ""}>${m.label}${m.costCents ? ` (${fmtMoney(m.costCents)})` : ""}</option>`).join("")}</select>
+              <select id="sel-mkt">${mktOpts.map((m) => `<option value="${m.id}" ${m.id === pitch.selectedMarketing ? "selected" : ""} ${m.enabled === false ? "disabled" : ""}>${formatMarketingOptionLabel(m)}</option>`).join("")}</select>
             </div>
             <div class="field-row">
               <label for="sel-engine">Game Engine</label>
@@ -1036,7 +1038,8 @@ export function renderProjectsTab(body: HTMLElement, tycoon: any, ctx: DrawerTab
     const startBtn = document.createElement("button");
     startBtn.className = shippedHistory.length === 0 ? "action-btn onboard-pulse" : "action-btn";
     startBtn.id = "btn-start-dev";
-    startBtn.textContent = "Start Development";
+    const startCostCents = Number(selMktObj?.costCents ?? 0);
+    startBtn.textContent = startCostCents > 0 ? `Start Development (−${fmtMoney(startCostCents)})` : "Start Development";
     startBtn.addEventListener("click", async () => {
       ctx.app.audio.playUiClick();
       pitch.selectedSize = (card.querySelector("#sel-size") as HTMLSelectElement).value;
