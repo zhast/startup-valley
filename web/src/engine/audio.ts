@@ -27,6 +27,50 @@ export const JUKEBOX_TRACKS: JukeboxTrackMeta[] = [
   { id: "midnight_boss", title: "Midnight Pixel Boss",      subtitle: "Ren's upbeat 16-bit tracker synth groove", icon: "⚡", bpm: 132 },
 ];
 
+export interface SceneAmbienceMix {
+  oceanGain: number;
+  oceanFilterHz: number;
+  rainGain: number;
+  windGain: number;
+  windFilterHz: number;
+}
+
+/**
+ * Computes deterministic indoor vs. outdoor procedural bed targets for the existing
+ * ocean, rain, and coastal wind beds. Silences all three beds when music/ambience is off.
+ */
+export function computeSceneAmbienceMix(
+  scene: SceneId,
+  opts: {
+    musicEnabled: boolean;
+    raining: boolean;
+    effectiveTrackId: Exclude<JukeboxTrackId, "auto">;
+    windGust: number;
+  },
+): SceneAmbienceMix {
+  const gust = Math.max(0, Math.min(1, Number.isFinite(opts.windGust) ? opts.windGust : 0.25));
+  const indoors = scene === "studio";
+  const hilltop = scene === "shrine";
+  const oceanFilterHz = indoors ? 260 : hilltop ? 320 : 460;
+  const windFilterHz = indoors ? 460 + gust * 420 : 640 + gust * 740;
+  if (!opts.musicEnabled) {
+    return {
+      oceanGain: 0.0001,
+      oceanFilterHz,
+      rainGain: 0.0001,
+      windGain: 0.0001,
+      windFilterHz,
+    };
+  }
+  const rainActive = opts.raining || opts.effectiveTrackId === "lofi_rain";
+  const oceanGain = indoors ? 0.068 : hilltop ? 0.078 : 0.125;
+  const rainGain = rainActive ? (indoors ? 0.095 : 0.11) : 0.0001;
+  const windGain = indoors
+    ? 0.003 + gust * (opts.raining ? 0.022 : 0.014)
+    : 0.01 + gust * (opts.raining ? 0.056 : 0.042);
+  return { oceanGain, oceanFilterHz, rainGain, windGain, windFilterHz };
+}
+
 /**
  * Zero-asset synthesized Web Audio soundscape for Kamakura Seaside Studio & Town.
  * Supports 6 selectable Ren's Coastal Jukebox tracks (+ Auto by Scene), separate Music/SFX toggles,
@@ -37,7 +81,9 @@ export const JUKEBOX_TRACKS: JukeboxTrackMeta[] = [
 export class StudioAudio {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private motifGain: GainNode | null = null;
   private oceanGain: GainNode | null = null;
+  private oceanFilter: BiquadFilterNode | null = null;
   private rainGain: GainNode | null = null;
   private windGain: GainNode | null = null;
   private windFilter: BiquadFilterNode | null = null;
@@ -48,11 +94,13 @@ export class StudioAudio {
   private jukeboxTrack: JukeboxTrackId = "auto";
   private unlocked = false;
   private ambientTimer: number | null = null;
+  private sceneIntroTimer: number | null = null;
   private chordStep = 0;
   private scene: SceneId = "studio";
   private mood: LightingMood = "morning";
   private weather: WeatherKind = "breeze";
   private raining = false;
+  private lastWindGust = 0.25;
   private lastGullAt = 0;
   private crtLoopTimer: number | null = null;
   private crtStep = 0;
@@ -74,13 +122,20 @@ export class StudioAudio {
     } catch {
       this.muted = false;
     }
-    const unlock = () => {
+    const handleGesture = () => {
+      if (this.muted) return;
       this.unlock();
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
     };
-    window.addEventListener("pointerdown", unlock, { passive: true });
-    window.addEventListener("keydown", unlock, { passive: true });
+    const handleVisibility = () => {
+      if (typeof document !== "undefined" && !document.hidden && !this.muted && this.unlocked && this.ctx?.state === "suspended") {
+        void this.ctx.resume().catch(() => {});
+      }
+    };
+    window.addEventListener("pointerdown", handleGesture, { passive: true });
+    window.addEventListener("keydown", handleGesture, { passive: true });
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", handleVisibility);
+    }
   }
 
   private canPlaySfx(): boolean {
@@ -140,8 +195,11 @@ export class StudioAudio {
     }
     this.syncAmbienceGains();
     if (on && !this.muted) {
-      this.unlock();
+      this.unlock(false);
+      this.restartMotifLoop(false);
       this.playCurrentTrackPhrase();
+    } else if (!on) {
+      this.clearSceneIntroTimer();
     }
   }
 
@@ -164,10 +222,12 @@ export class StudioAudio {
       // ignore
     }
     this.syncAmbienceGains();
-    this.restartMotifLoop();
     if (!this.muted && this.musicEnabled) {
-      this.unlock();
+      this.unlock(false);
+      this.restartMotifLoop(false);
       this.playCurrentTrackPhrase();
+    } else {
+      this.restartMotifLoop(false);
     }
   }
 
@@ -193,15 +253,29 @@ export class StudioAudio {
     return levels;
   }
 
-  private syncAmbienceGains(): void {
+  private syncAmbienceGains(timeConstant = 0.35): void {
     if (!this.ctx) return;
     const now = this.ctx.currentTime;
-    const rainActive = this.raining || this.getEffectiveTrackId() === "lofi_rain";
-    if (this.rainGain) {
-      this.rainGain.gain.setTargetAtTime(this.musicEnabled && rainActive ? 0.095 : 0.0001, now, 0.4);
-    }
+    const mix = computeSceneAmbienceMix(this.scene, {
+      musicEnabled: this.musicEnabled,
+      raining: this.raining,
+      effectiveTrackId: this.getEffectiveTrackId(),
+      windGust: this.lastWindGust,
+    });
     if (this.oceanGain) {
-      this.oceanGain.gain.setTargetAtTime(this.musicEnabled ? 0.10 : 0.0001, now, 0.3);
+      this.oceanGain.gain.setTargetAtTime(mix.oceanGain, now, timeConstant);
+    }
+    if (this.oceanFilter) {
+      this.oceanFilter.frequency.setTargetAtTime(mix.oceanFilterHz, now, timeConstant);
+    }
+    if (this.rainGain) {
+      this.rainGain.gain.setTargetAtTime(mix.rainGain, now, Math.max(timeConstant, 0.35));
+    }
+    if (this.windGain) {
+      this.windGain.gain.setTargetAtTime(mix.windGain, now, timeConstant);
+    }
+    if (this.windFilter) {
+      this.windFilter.frequency.setTargetAtTime(mix.windFilterHz, now, timeConstant);
     }
   }
 
@@ -217,17 +291,42 @@ export class StudioAudio {
     } catch {
       // ignore
     }
+    if (mute) {
+      this.clearSceneIntroTimer();
+    }
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(mute ? 0 : 0.48 * this.masterVolume, this.ctx.currentTime, 0.08);
     }
-    if (!mute) this.unlock();
+    if (!mute) {
+      const wasUnlocked = this.unlocked;
+      this.unlock(true);
+      if (wasUnlocked) {
+        this.syncAmbienceGains(0.2);
+        if (this.ambientTimer === null && this.sceneIntroTimer === null) {
+          this.startSceneMotifLoop(true);
+        }
+      }
+    }
   }
 
   setScene(scene: SceneId): void {
+    const changed = this.scene !== scene;
     this.scene = scene;
+    if (!this.muted && this.unlocked && this.ctx?.state === "suspended") {
+      void this.ctx.resume().catch(() => {});
+    }
+    this.syncAmbienceGains(0.35);
+    if (!changed) return;
     if (this.jukeboxTrack === "auto") {
       this.chordStep = 0;
-      this.restartMotifLoop();
+      if (this.motifGain && this.ctx && !this.muted && this.musicEnabled) {
+        // Smoothly soften any lingering tail from the previous scene before introducing the new motif
+        const now = this.ctx.currentTime;
+        this.motifGain.gain.cancelScheduledValues(now);
+        this.motifGain.gain.setTargetAtTime(0.08, now, 0.09);
+        this.motifGain.gain.setTargetAtTime(1.0, now + 0.32, 0.08);
+      }
+      this.restartMotifLoop(true);
     }
   }
 
@@ -243,18 +342,26 @@ export class StudioAudio {
 
   /** Synchronizes subtle pine/bamboo coastal wind-rustle audio to LivingWorldFilter gust strength (0..1). */
   setWindGust(gust: number): void {
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(gust) ? gust : 0.25));
+    this.lastWindGust = clamped;
     if (!this.ctx || !this.windGain || !this.windFilter || this.muted || !this.musicEnabled) return;
-    const clamped = Math.max(0, Math.min(1, gust));
     const now = this.ctx.currentTime;
-    const targetGain = 0.006 + clamped * (this.raining ? 0.048 : 0.032);
-    const targetFreq = 520 + clamped * 680;
-    this.windGain.gain.setTargetAtTime(targetGain, now, 0.25);
-    this.windFilter.frequency.setTargetAtTime(targetFreq, now, 0.25);
+    const mix = computeSceneAmbienceMix(this.scene, {
+      musicEnabled: this.musicEnabled,
+      raining: this.raining,
+      effectiveTrackId: this.getEffectiveTrackId(),
+      windGust: clamped,
+    });
+    this.windGain.gain.setTargetAtTime(mix.windGain, now, 0.25);
+    this.windFilter.frequency.setTargetAtTime(mix.windFilterHz, now, 0.25);
   }
 
-  unlock(): void {
+  unlock(scheduleIntro = true): void {
+    if (this.muted) return;
     if (this.unlocked && this.ctx) {
-      if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {});
+      if (this.ctx.state === "suspended") {
+        void this.ctx.resume().catch(() => {});
+      }
       return;
     }
     try {
@@ -264,9 +371,17 @@ export class StudioAudio {
       this.masterGain = this.ctx.createGain();
       this.masterGain.gain.value = this.muted ? 0 : 0.48 * this.masterVolume;
       this.masterGain.connect(this.ctx.destination);
+      this.motifGain = this.ctx.createGain();
+      this.motifGain.gain.value = 1.0;
+      this.motifGain.connect(this.masterGain);
+      this.ctx.addEventListener?.("statechange", () => {
+        if (this.ctx?.state === "running") {
+          this.syncAmbienceGains(0.2);
+        }
+      });
       this.unlocked = true;
       this.startOceanAndRainBeds();
-      this.startSceneMotifLoop();
+      this.startSceneMotifLoop(scheduleIntro);
     } catch {
       // Headless or blocked audio context
     }
@@ -275,6 +390,12 @@ export class StudioAudio {
   private startOceanAndRainBeds(): void {
     if (!this.ctx || !this.masterGain) return;
     try {
+      const mix = computeSceneAmbienceMix(this.scene, {
+        musicEnabled: this.musicEnabled,
+        raining: this.raining,
+        effectiveTrackId: this.getEffectiveTrackId(),
+        windGust: this.lastWindGust,
+      });
       const sampleRate = this.ctx.sampleRate;
       const length = sampleRate * 4;
       const buffer = this.ctx.createBuffer(1, length, sampleRate);
@@ -288,24 +409,24 @@ export class StudioAudio {
         data[i] = (b0 + b1 + b2) * 0.35;
       }
 
-      // 1. Ocean surf bed (lowpass with slow tidal LFO)
+      // 1. Ocean surf bed (lowpass with slow tidal LFO, filtered warmer indoors vs. brighter outdoors)
       const oceanSrc = this.ctx.createBufferSource();
       oceanSrc.buffer = buffer;
       oceanSrc.loop = true;
-      const oceanFilter = this.ctx.createBiquadFilter();
-      oceanFilter.type = "lowpass";
-      oceanFilter.frequency.value = 340;
+      this.oceanFilter = this.ctx.createBiquadFilter();
+      this.oceanFilter.type = "lowpass";
+      this.oceanFilter.frequency.value = mix.oceanFilterHz;
       const lfo = this.ctx.createOscillator();
       lfo.type = "sine";
       lfo.frequency.value = 0.13;
       const lfoGain = this.ctx.createGain();
-      lfoGain.gain.value = 135;
+      lfoGain.gain.value = 110;
       lfo.connect(lfoGain);
-      lfoGain.connect(oceanFilter.frequency);
+      lfoGain.connect(this.oceanFilter.frequency);
       this.oceanGain = this.ctx.createGain();
-      this.oceanGain.gain.value = 0.10;
-      oceanSrc.connect(oceanFilter);
-      oceanFilter.connect(this.oceanGain);
+      this.oceanGain.gain.value = mix.oceanGain;
+      oceanSrc.connect(this.oceanFilter);
+      this.oceanFilter.connect(this.oceanGain);
       this.oceanGain.connect(this.masterGain);
       oceanSrc.start();
       lfo.start();
@@ -319,7 +440,7 @@ export class StudioAudio {
       rainFilter.frequency.value = 1450;
       rainFilter.Q.value = 0.7;
       this.rainGain = this.ctx.createGain();
-      this.rainGain.gain.value = this.raining ? 0.095 : 0.0001;
+      this.rainGain.gain.value = mix.rainGain;
       rainSrc.connect(rainFilter);
       rainFilter.connect(this.rainGain);
       this.rainGain.connect(this.masterGain);
@@ -331,10 +452,10 @@ export class StudioAudio {
       windSrc.loop = true;
       this.windFilter = this.ctx.createBiquadFilter();
       this.windFilter.type = "bandpass";
-      this.windFilter.frequency.value = 680;
+      this.windFilter.frequency.value = mix.windFilterHz;
       this.windFilter.Q.value = 1.4;
       this.windGain = this.ctx.createGain();
-      this.windGain.gain.value = 0.012;
+      this.windGain.gain.value = mix.windGain;
       windSrc.connect(this.windFilter);
       this.windFilter.connect(this.windGain);
       this.windGain.connect(this.masterGain);
@@ -344,12 +465,20 @@ export class StudioAudio {
     }
   }
 
-  private restartMotifLoop(): void {
+  private clearSceneIntroTimer(): void {
+    if (this.sceneIntroTimer !== null) {
+      window.clearTimeout(this.sceneIntroTimer);
+      this.sceneIntroTimer = null;
+    }
+  }
+
+  private restartMotifLoop(scheduleIntro = false): void {
+    this.clearSceneIntroTimer();
     if (this.ambientTimer !== null) {
       window.clearInterval(this.ambientTimer);
       this.ambientTimer = null;
     }
-    if (this.unlocked) this.startSceneMotifLoop();
+    if (this.unlocked) this.startSceneMotifLoop(scheduleIntro);
   }
 
   private playCurrentTrackPhrase(): void {
@@ -424,13 +553,14 @@ export class StudioAudio {
     const idxStep = this.chordStep++;
     const chord = spec.chords[idxStep % spec.chords.length];
     const now = this.ctx.currentTime;
+    const bus = this.motifGain ?? this.masterGain;
     chord.forEach((freq, idx) => {
-      this.softTone(freq, now + idx * spec.gap, spec.dur, spec.vol, spec.wave);
+      this.softTone(freq, now + idx * spec.gap, spec.dur, spec.vol, spec.wave, bus);
     });
     if (spec.bass) {
       const bassNote = spec.bass[idxStep % spec.bass.length];
-      this.softTone(bassNote, now, 0.36, 0.032, "triangle");
-      this.softTone(bassNote * 1.5, now + 0.42, 0.28, 0.026, "triangle");
+      this.softTone(bassNote, now, 0.36, 0.032, "triangle", bus);
+      this.softTone(bassNote * 1.5, now + 0.42, 0.28, 0.026, "triangle", bus);
     }
 
     // Occasional gentle distant seagull call on sunny/breezy mornings
@@ -448,13 +578,26 @@ export class StudioAudio {
     }
   }
 
-  private startSceneMotifLoop(): void {
+  private startSceneMotifLoop(scheduleIntro = false): void {
     if (this.ambientTimer !== null) return;
     const trackId = this.getEffectiveTrackId();
     const intervalMs = trackId === "midnight_boss" ? 1900 : trackId === "lofi_rain" ? 5600 : 5200;
-    this.ambientTimer = window.setInterval(() => {
-      this.playCurrentTrackPhrase();
-    }, intervalMs);
+    const beginInterval = () => {
+      if (this.ambientTimer !== null) return;
+      this.ambientTimer = window.setInterval(() => {
+        this.playCurrentTrackPhrase();
+      }, intervalMs);
+    };
+    if (scheduleIntro) {
+      this.clearSceneIntroTimer();
+      this.sceneIntroTimer = window.setTimeout(() => {
+        this.sceneIntroTimer = null;
+        this.playCurrentTrackPhrase();
+        beginInterval();
+      }, 420);
+      return;
+    }
+    beginInterval();
   }
 
   private playDistantSeagull(start: number): void {
@@ -474,7 +617,14 @@ export class StudioAudio {
     osc.stop(start + 0.45);
   }
 
-  private softTone(freq: number, start: number, dur: number, peak: number, type: OscillatorType = "sine"): void {
+  private softTone(
+    freq: number,
+    start: number,
+    dur: number,
+    peak: number,
+    type: OscillatorType = "sine",
+    destNode?: AudioNode | null,
+  ): void {
     if (!this.ctx || !this.masterGain) return;
     const osc = this.ctx.createOscillator();
     const gain = this.ctx.createGain();
@@ -484,7 +634,7 @@ export class StudioAudio {
     gain.gain.linearRampToValueAtTime(peak, start + 0.02);
     gain.gain.exponentialRampToValueAtTime(0.0001, start + dur);
     osc.connect(gain);
-    gain.connect(this.masterGain);
+    gain.connect(destNode ?? this.masterGain);
     osc.start(start);
     osc.stop(start + dur + 0.03);
   }
@@ -681,7 +831,7 @@ export class StudioAudio {
   /** Lightweight synthesized 8-bit chiptune loop tailored to the game's Theme while playing on the CRT! */
   startCrtChiptune(topicId: string): void {
     this.stopCrtChiptune();
-    this.unlock();
+    this.unlock(false);
     const melodies: Record<string, number[]> = {
       gaming:         [523.25, 659.25, 783.99, 659.25, 587.33, 739.99, 880.0, 783.99],
       fitness:        [587.33, 739.99, 880.0, 987.77, 880.0, 739.99, 659.25, 739.99],

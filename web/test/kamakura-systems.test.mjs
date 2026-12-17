@@ -5089,3 +5089,271 @@ test("fn_studio_boat shore viewpoint is keyboard-reachable from the northwest ve
   // Standing at Veranda Tea Table keeps seaside-deck station strictly first
   assert.equal(sceneDirector.findNearestFieldNote(verandaDeck.x, verandaDeck.y, studioNotes, 74), null);
 });
+
+test("computeSceneAmbienceMix differentiates indoor studio vs outdoor Coastal Lane and silences all beds when Music is OFF", () => {
+  const studioMix = audioMod.computeSceneAmbienceMix("studio", {
+    musicEnabled: true,
+    raining: false,
+    effectiveTrackId: "studio",
+    windGust: 0.4,
+  });
+  const townMix = audioMod.computeSceneAmbienceMix("town", {
+    musicEnabled: true,
+    raining: false,
+    effectiveTrackId: "town",
+    windGust: 0.4,
+  });
+  assert.ok(townMix.oceanFilterHz > studioMix.oceanFilterHz, "Outdoor Coastal Lane ocean lowpass must open wider than indoor Studio");
+  assert.ok(townMix.oceanGain > studioMix.oceanGain, "Outdoor Coastal Lane ocean bed must lift above indoor Studio");
+  assert.ok(townMix.windGain > studioMix.windGain, "Outdoor Coastal Lane breeze must lift above indoor Studio");
+  assert.ok(townMix.windFilterHz > studioMix.windFilterHz, "Outdoor Coastal Lane breeze filter must brighten outdoors");
+
+  const musicOffStudio = audioMod.computeSceneAmbienceMix("studio", {
+    musicEnabled: false,
+    raining: true,
+    effectiveTrackId: "lofi_rain",
+    windGust: 0.9,
+  });
+  assert.equal(musicOffStudio.oceanGain, 0.0001);
+  assert.equal(musicOffStudio.rainGain, 0.0001);
+  assert.equal(musicOffStudio.windGain, 0.0001);
+});
+
+test("StudioAudio scene transitions, rapid bounce, muted/music-off reload, and suspend recovery obey lifecycle guarantees", () => {
+  const savedWindow = globalThis.window;
+  const savedDoc = globalThis.document;
+
+  function makeFakeEnv() {
+    const winListeners = new Map();
+    const docListeners = new Map();
+    const timeouts = new Map();
+    const intervals = new Map();
+    let nextTimerId = 1;
+    const createdContexts = [];
+
+    class FakeAudioParam {
+      constructor(v = 0) {
+        this.value = v;
+        this.ops = [];
+      }
+      setValueAtTime(v, t) {
+        this.value = v;
+        this.ops.push({ op: "setValue", v, t });
+      }
+      setTargetAtTime(v, t, tc) {
+        this.value = v;
+        this.ops.push({ op: "setTarget", v, t, tc });
+      }
+      linearRampToValueAtTime(v, t) {
+        this.ops.push({ op: "linearRamp", v, t });
+      }
+      exponentialRampToValueAtTime(v, t) {
+        this.ops.push({ op: "expRamp", v, t });
+      }
+      cancelScheduledValues(t) {
+        this.ops.push({ op: "cancel", t });
+      }
+    }
+
+    class FakeAudioContext {
+      constructor() {
+        this.state = "running";
+        this.currentTime = 1.0;
+        this.sampleRate = 48000;
+        this.destination = { kind: "dest" };
+        this.resumeCalls = 0;
+        this.oscillators = [];
+        this.gains = [];
+        this.filters = [];
+        this.stateListeners = [];
+        createdContexts.push(this);
+      }
+      addEventListener(ev, fn) {
+        if (ev === "statechange") this.stateListeners.push(fn);
+      }
+      resume() {
+        this.resumeCalls += 1;
+        this.state = "running";
+        for (const fn of this.stateListeners) fn();
+        return Promise.resolve();
+      }
+      createBuffer(_ch, len) {
+        return { getChannelData: () => new Float32Array(len) };
+      }
+      createBufferSource() {
+        return { buffer: null, loop: false, connect() {}, start() {}, stop() {} };
+      }
+      createBiquadFilter() {
+        const f = { type: "lowpass", frequency: new FakeAudioParam(350), Q: new FakeAudioParam(1), connect() {} };
+        this.filters.push(f);
+        return f;
+      }
+      createGain() {
+        const g = { gain: new FakeAudioParam(1), connect() {} };
+        this.gains.push(g);
+        return g;
+      }
+      createOscillator() {
+        const o = {
+          type: "sine",
+          frequency: new FakeAudioParam(440),
+          started: false,
+          connect() {},
+          start() {
+            this.started = true;
+          },
+          stop() {},
+        };
+        this.oscillators.push(o);
+        return o;
+      }
+    }
+
+    const fakeDoc = {
+      hidden: false,
+      addEventListener(ev, fn) {
+        if (!docListeners.has(ev)) docListeners.set(ev, new Set());
+        docListeners.get(ev).add(fn);
+      },
+      dispatch(ev) {
+        for (const fn of docListeners.get(ev) ?? []) fn();
+      },
+    };
+
+    const fakeWin = {
+      localStorage: memStorage,
+      AudioContext: FakeAudioContext,
+      addEventListener(ev, fn) {
+        if (!winListeners.has(ev)) winListeners.set(ev, new Set());
+        winListeners.get(ev).add(fn);
+      },
+      removeEventListener(ev, fn) {
+        winListeners.get(ev)?.delete(fn);
+      },
+      dispatch(ev) {
+        for (const fn of winListeners.get(ev) ?? []) fn();
+      },
+      setTimeout(fn, ms) {
+        const id = nextTimerId++;
+        timeouts.set(id, { fn, ms });
+        return id;
+      },
+      clearTimeout(id) {
+        timeouts.delete(id);
+      },
+      setInterval(fn, ms) {
+        const id = nextTimerId++;
+        intervals.set(id, { fn, ms });
+        return id;
+      },
+      clearInterval(id) {
+        intervals.delete(id);
+      },
+    };
+
+    globalThis.window = fakeWin;
+    globalThis.document = fakeDoc;
+    return { fakeWin, fakeDoc, timeouts, intervals, createdContexts };
+  }
+
+  try {
+    // 1. Normal Studio -> Town -> Studio walk & rapid bounce cancellation
+    memStorage.clear();
+    const env1 = makeFakeEnv();
+    const a1 = new audioMod.StudioAudio();
+    assert.equal(env1.createdContexts.length, 0, "AudioContext must not be created before user gesture");
+
+    env1.fakeWin.dispatch("pointerdown");
+    assert.equal(env1.createdContexts.length, 1);
+    const ctx1 = env1.createdContexts[0];
+    assert.equal(env1.timeouts.size, 1, "Initial unlock schedules one short intro cue");
+    assert.equal(ctx1.filters[0].frequency.value, 260, "Studio starts with warm indoor ocean lowpass (260Hz)");
+
+    // Flush initial Studio intro timer -> schedules D-major Rhodes chord + starts 1 interval
+    const [introId, introEntry] = [...env1.timeouts.entries()][0];
+    env1.timeouts.delete(introId);
+    introEntry.fn();
+    assert.equal(env1.intervals.size, 1);
+    const studioNotes = ctx1.oscillators.filter((o) => o.type === "triangle").map((o) => o.frequency.value);
+    assert.ok(studioNotes.includes(293.66), "Studio Rhodes intro played");
+
+    // Same-scene setScene("studio") is a no-op (does not churn interval)
+    const prevIntervalId = [...env1.intervals.keys()][0];
+    a1.setScene("studio");
+    assert.equal([...env1.intervals.keys()][0], prevIntervalId, "Same-scene setScene must not restart interval");
+
+    // Step outdoors to Coastal Lane -> ocean filter opens to 460Hz + schedules 1 short arrival cue
+    const oscBeforeTown = ctx1.oscillators.length;
+    a1.setScene("town");
+    assert.equal(ctx1.filters[0].frequency.value, 460, "Coastal Lane opens ocean lowpass to 460Hz");
+    assert.equal(env1.intervals.size, 0, "Old studio interval cleared while Town intro waits");
+    assert.equal(env1.timeouts.size, 1, "One Town intro timer scheduled");
+    const [townIntroId, townIntro] = [...env1.timeouts.entries()][0];
+    env1.timeouts.delete(townIntroId);
+    townIntro.fn();
+    assert.equal(env1.intervals.size, 1, "Exactly one active motif interval after Town arrival");
+    const townNotes = ctx1.oscillators.slice(oscBeforeTown).map((o) => o.frequency.value);
+    assert.ok(townNotes.includes(392), "Town Coastal Lane Koto intro played within arrival cue");
+
+    // Rapid bounce: Studio -> Town -> Studio before 420ms fires -> Town intro is cancelled, zero Town leak
+    const oscBeforeBounce = ctx1.oscillators.length;
+    a1.setScene("studio");
+    a1.setScene("town");
+    a1.setScene("studio");
+    assert.equal(env1.timeouts.size, 1, "Rapid bounce keeps at most one pending intro timer");
+    const [bounceId, bounceFn] = [...env1.timeouts.entries()][0];
+    env1.timeouts.delete(bounceId);
+    bounceFn.fn();
+    assert.equal(env1.intervals.size, 1, "Rapid bounce ends with exactly one active interval");
+    const bounceNotes = ctx1.oscillators.slice(oscBeforeBounce).map((o) => o.frequency.value);
+    assert.ok(bounceNotes.includes(293.66) && !bounceNotes.includes(587.33), "Cancelled Town cue must not leak into Studio");
+
+    // Suspend + visibilitychange + gesture recovery
+    ctx1.state = "suspended";
+    env1.fakeDoc.hidden = false;
+    env1.fakeDoc.dispatch("visibilitychange");
+    assert.equal(ctx1.resumeCalls, 1, "visibilitychange visible resumes suspended AudioContext");
+
+    ctx1.state = "suspended";
+    env1.fakeWin.dispatch("keydown");
+    assert.equal(ctx1.resumeCalls, 2, "Subsequent keydown gesture resumes suspended AudioContext");
+
+    // Muted context must NOT be resumed by visibilitychange or gesture
+    a1.setMuted(true);
+    ctx1.state = "suspended";
+    env1.fakeDoc.dispatch("visibilitychange");
+    env1.fakeWin.dispatch("pointerdown");
+    assert.equal(ctx1.resumeCalls, 2, "Muted player choice must never be overridden by resume handlers");
+
+    // 2. Muted reload control: zero AudioContext created until explicit unmute
+    memStorage.clear();
+    memStorage.setItem("sv_kamakura_audio_muted_v1", "1");
+    const env2 = makeFakeEnv();
+    const a2 = new audioMod.StudioAudio();
+    env2.fakeWin.dispatch("pointerdown");
+    a2.setScene("town");
+    assert.equal(env2.createdContexts.length, 0, "Muted reload must not create AudioContext on pointer/walk");
+    a2.setMuted(false);
+    assert.equal(env2.createdContexts.length, 1, "Explicit unmute unlocks AudioContext cleanly");
+
+    // 3. Music OFF reload control: ambient beds initialize silent (0.0001)
+    memStorage.clear();
+    memStorage.setItem("sv_kamakura_music_on_v1", "0");
+    const env3 = makeFakeEnv();
+    const a3 = new audioMod.StudioAudio();
+    env3.fakeWin.dispatch("pointerdown");
+    assert.equal(env3.createdContexts.length, 1);
+    const ctx3 = env3.createdContexts[0];
+    // gains: [0]=master, [1]=motif, [2]=lfoGain, [3]=oceanGain, [4]=rainGain, [5]=windGain
+    assert.equal(ctx3.gains[3].gain.value, 0.0001, "Ocean bed must initialize silent when Music is OFF");
+    assert.equal(ctx3.gains[4].gain.value, 0.0001, "Rain bed must initialize silent when Music is OFF");
+    assert.equal(ctx3.gains[5].gain.value, 0.0001, "Wind bed must initialize silent when Music is OFF");
+    a3.setScene("town");
+    assert.equal(ctx3.gains[3].gain.value, 0.0001);
+    assert.equal(ctx3.gains[5].gain.value, 0.0001);
+  } finally {
+    globalThis.window = savedWindow;
+    globalThis.document = savedDoc;
+    memStorage.clear();
+  }
+});
