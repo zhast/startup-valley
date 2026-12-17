@@ -5059,3 +5059,33 @@ test("sceneDirector: [E] proximity arbitration strictly prioritizes Portal > Sta
     null,
   );
 });
+
+test("fn_studio_boat shore viewpoint is keyboard-reachable from the northwest veranda railing without wall reach-through", () => {
+  const studioNotes = sceneDirector.getUndiscoveredFieldNotesForDiorama("tier1-seaside-studio", new Set());
+  const boat = studioNotes.find((n) => n.id === "fn_studio_boat");
+  assert.ok(boat, "Expected fn_studio_boat in Tier 1 Studio");
+
+  const manifest = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "../public/dioramas/tier1-seaside-studio/diorama.json"), "utf8"),
+  );
+  const indoorPoly = manifest.walkablePolygons[0];
+  const verandaDeck = manifest.stations.find((s) => s.id === "seaside-deck");
+  assert.ok(verandaDeck, "Expected seaside-deck station");
+
+  // Reachable from the open northwest veranda railing overlooking the moored rowboat (clear of seaside-deck)
+  const atRailing = sceneDirector.findNearestFieldNote(200, 196, studioNotes, 74);
+  assert.equal(atRailing?.id, "fn_studio_boat");
+  assert.ok(Math.hypot(200 - verandaDeck.x, 196 - verandaDeck.y) > 58, "Railing viewpoint must sit clear of seaside-deck");
+
+  // Unreachable from every vertex/point of the indoor studio polygon (zero wall reach-through!)
+  for (const [ix, iy] of indoorPoly) {
+    assert.ok(
+      Math.hypot(ix - boat.x, iy - boat.y) > 74,
+      `Indoor point (${ix},${iy}) must stay outside 74px of fn_studio_boat`,
+    );
+  }
+  assert.equal(sceneDirector.findNearestFieldNote(332, 204, studioNotes, 74), null);
+
+  // Standing at Veranda Tea Table keeps seaside-deck station strictly first
+  assert.equal(sceneDirector.findNearestFieldNote(verandaDeck.x, verandaDeck.y, studioNotes, 74), null);
+});

@@ -217,8 +217,8 @@ export const KAMAKURA_FIELD_NOTES: FieldNoteSpec[] = [
   {
     id: "fn_studio_boat",
     dioramaId: "tier1-seaside-studio",
-    x: 278,
-    y: 44,
+    x: 198,
+    y: 179,
     title: "Tide-Rocked Rowboat",
     caption: "Watching the moored wooden rowboat rock gently against Kamakura's turquoise surf.",
   },
