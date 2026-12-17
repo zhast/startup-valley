@@ -587,69 +587,6 @@
       "w": 9,
       "h": 45,
       "zY": 289
-    },
-    {
-      "id": "expo_stall_front_00",
-      "file": "occluders/expo_stall_front_00.png",
-      "x": 130,
-      "y": 126,
-      "w": 16,
-      "h": 38,
-      "zY": 162
-    },
-    {
-      "id": "expo_stall_front_01",
-      "file": "occluders/expo_stall_front_01.png",
-      "x": 146,
-      "y": 130,
-      "w": 16,
-      "h": 37,
-      "zY": 165
-    },
-    {
-      "id": "expo_stall_front_02",
-      "file": "occluders/expo_stall_front_02.png",
-      "x": 162,
-      "y": 133,
-      "w": 16,
-      "h": 37,
-      "zY": 168
-    },
-    {
-      "id": "expo_stall_front_03",
-      "file": "occluders/expo_stall_front_03.png",
-      "x": 178,
-      "y": 137,
-      "w": 16,
-      "h": 36,
-      "zY": 171
-    },
-    {
-      "id": "expo_stall_front_04",
-      "file": "occluders/expo_stall_front_04.png",
-      "x": 194,
-      "y": 140,
-      "w": 16,
-      "h": 36,
-      "zY": 174
-    },
-    {
-      "id": "expo_stall_front_05",
-      "file": "occluders/expo_stall_front_05.png",
-      "x": 210,
-      "y": 144,
-      "w": 16,
-      "h": 35,
-      "zY": 177
-    },
-    {
-      "id": "expo_stall_front_06",
-      "file": "occluders/expo_stall_front_06.png",
-      "x": 226,
-      "y": 147,
-      "w": 7,
-      "h": 34,
-      "zY": 179
     }
   ],
   "upgrades": []

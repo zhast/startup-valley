@@ -6233,3 +6233,34 @@ test("research lab: surfaces permanent Pitch unlock +6%/+12% fit benefit and act
   });
   assert.equal(starter.tags.some((t) => t.id === "research"), false, "Starter combo must not show Researched tag");
 });
+
+test("enoshima-expo: Taiyaki & Matcha counter approach is not occluded by backwards-sloped floor slices while railings & stage stay intact", () => {
+  const manifest = JSON.parse(
+    readFileSync(resolve(import.meta.dirname, "../public/dioramas/enoshima-expo/diorama.json"), "utf8"),
+  );
+  const stall = manifest.stations.find((s) => s.id === "expo-stall");
+  assert.ok(stall, "expo-stall station must exist");
+
+  // Sample walkable spots directly in front of the Taiyaki & Matcha counter within [E] proximity (<=58px)
+  const approachSpots = [
+    [214, 169],
+    [220, 166],
+    [230, 162],
+  ];
+  for (const [fx, fy] of approachSpots) {
+    assert.equal(isoNav.isWalkable(fx, fy, manifest.walkablePolygons), true, `(${fx},${fy}) must be walkable`);
+    assert.ok(Math.hypot(fx - stall.x, fy - stall.y) <= 58, `(${fx},${fy}) must be within [E] reach of expo-stall`);
+    const blocking = manifest.occluders.filter(
+      (o) => o.zY > fy && fx >= o.x && fx <= o.x + o.w && fy >= o.y && fy - 24 <= o.y + o.h,
+    );
+    assert.deepEqual(
+      blocking.map((o) => o.id),
+      [],
+      `Walkable Taiyaki & Matcha approach (${fx},${fy}) must not be covered by foreground occluders`,
+    );
+  }
+
+  // Genuine foreground pier railings and center synth stage occluders must stay intact
+  assert.ok(manifest.occluders.some((o) => o.id.startsWith("expo_rail_se_")), "South pier railing occluders must stay intact");
+  assert.ok(manifest.occluders.some((o) => o.id.startsWith("expo_synth_stage_")), "Center synth stage occluders must stay intact");
+});
