@@ -69,6 +69,7 @@ import {
   getRumoredCombos,
   getStudioCrest,
   hasMatchaInspiredToday,
+  isPierGameJamUnlocked,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   markSparkCardResolved,
@@ -1225,7 +1226,7 @@ export class StudioHud {
         this.refreshChrome();
         this.toast(`Previewing Kamakura in ${SEASON_ICON[season]} ${season.charAt(0).toUpperCase() + season.slice(1)}!`);
       },
-      () => this.openPierGameJam(),
+      isPierGameJamUnlocked() ? () => this.openPierGameJam() : undefined,
       this.app.getFestivalAtmosphere(),
       (fest) => {
         this.app.setFestivalAtmosphere(fest);
@@ -1273,8 +1274,22 @@ export class StudioHud {
     this.modals.showPierGameJam(
       { studioName: this.studioName, day },
       (jam) => {
-        this.checkCareerMilestones(true);
-        this.toast(`⚡ Shipped Pier Jam Cartridge "${jam.title}" (★ ${jam.score}/10)! Mounted in Hall of Fame!`);
+        const prevMs = new Set(loadStoryState().unlockedMilestones);
+        this.lastNewlyEarnedSeal = null;
+        this.checkCareerMilestones(false);
+        const newlyEarnedSeal = this.consumeNewlyEarnedSeal();
+        const afterMs = loadStoryState().unlockedMilestones;
+        const unlockedPierMs = !prevMs.has("pier_game_jam") && afterMs.includes("pier_game_jam");
+        this.syncStudioDecor();
+        this.refreshChrome();
+        const extras: string[] = [];
+        if (unlockedPierMs) extras.push("🏅 Milestone: 48-Hour Pier Jammer");
+        if (newlyEarnedSeal) {
+          const def = SEASONAL_SEALS[newlyEarnedSeal];
+          extras.push(`📮 ${def.icon} ${def.name} (${def.postmarkWord}) earned`);
+        }
+        const suffix = extras.length > 0 ? ` · ${extras.join(" · ")}!` : " Mounted in Hall of Fame!";
+        this.toast(`⚡ Shipped Pier Jam Cartridge "${jam.title}" (★ ${jam.score}/10)!${suffix}`);
       },
       (jam) => {
         this.openCrtPlaytest({
@@ -1612,7 +1627,7 @@ export class StudioHud {
         this.toast(`🎪 Demoing "${title}" on the Enoshima Pier CRT! Visitors are gathering!`);
         this.openCrtPlaytest(prod);
       },
-      () => this.openPierGameJam(),
+      isPierGameJamUnlocked() ? () => this.openPierGameJam() : undefined,
     );
   }
 

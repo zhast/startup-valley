@@ -21,6 +21,7 @@ import {
   computeStudioMotto,
   getActiveChapterProgress,
   getDevCapsuleProgress,
+  isPierGameJamUnlocked,
   KAMAKURA_FIELD_NOTES,
   loadStoryState,
   PIER_JAM_MODIFIERS,
@@ -214,7 +215,7 @@ export function renderStoryJournal(
 
         <div class="section-label">7-Chapter Kamakura Story Arc (${storyState.seenChapters.length} / ${CHAPTER_CATALOG.length} Chapters · ✦ ${storyState.discoveredFieldNotes.length} / ${KAMAKURA_FIELD_NOTES.length} Field Notes · 🏅 ${storyState.unlockedMilestones.length} / ${CAREER_MILESTONES.length} Milestones)</div>
         ${
-          onLaunchPierJam && (storyState.seenChapters.includes(7) || storyState.jamCartridges.length > 0)
+          onLaunchPierJam && isPierGameJamUnlocked(storyState)
             ? `<button class="action-btn amber" id="btn-journal-pier-jam">⚡ Launch 48-Hour Enoshima Pier Game Jam (${storyState.jamCartridges.length} Jam Cart${storyState.jamCartridges.length === 1 ? "" : "s"} Built)</button>`
             : ""
         }
@@ -397,14 +398,14 @@ export function renderPierGameJam(
   let pickedCrisis: { id: string; label: string; bonus: number; speakerId: string; reaction: string } | null = null;
   let mintedJam: JamCartridgeRecord | null = null;
 
-  const render = () => {
+  const render = (focusPrimary = false) => {
     let bodyHtml = "";
     if (step === 0) {
       bodyHtml = `
-        <div class="jam-clock-pill">⏱ HOUR 00 / 48 · ENOSHIMA LANTERN PIER</div>
+        <div class="jam-clock-pill">⏱ HOUR 00 / 48 · ENOSHIMA LANTERN PIER · FREE ($0) · 0 OFFICE DAYS</div>
         <div class="shop-keeper-note">
           <img src="${staffPortrait("mei")}" alt="Mei" />
-          <div><strong>Mei (Kitsune Softworks):</strong> "Lanterns are lit and twelve CRTs are humming! Draw a wild coastal jam modifier for ${opts.studioName}'s 48-hour sprint!"</div>
+          <div><strong>Mei (Kitsune Softworks):</strong> "Lanterns are lit and twelve CRTs are humming! It's free ($0) and takes 0 office days — your active studio build stays untouched. Draw a wild coastal jam modifier for ${opts.studioName}'s 48-hour sprint!"</div>
         </div>
         <div class="jam-choice-grid">
           ${PIER_JAM_MODIFIERS.map((m) => {
@@ -521,7 +522,7 @@ export function renderPierGameJam(
         pickedMod = found;
         step = 1;
         host.audio.playUiClick();
-        render();
+        render(true);
       });
     });
 
@@ -560,7 +561,7 @@ export function renderPierGameJam(
         step = 2;
         host.audio.playMilestoneFanfare();
         onComplete?.(mintedJam);
-        render();
+        render(true);
       });
     });
 
@@ -580,11 +581,18 @@ export function renderPierGameJam(
         host.close();
       });
     }
+
+    if (focusPrimary) {
+      const card = host.overlay.querySelector<HTMLElement>("#pier-game-jam-modal");
+      const nextFocus =
+        card?.querySelector<HTMLElement>("button:not([disabled]):not(.drawer-close)") ?? card;
+      nextFocus?.focus({ preventScroll: true });
+    }
   };
 
+  render(false);
   host.present("48-Hour Enoshima Pier Game Jam");
   host.audio.playUiClick();
-  render();
 }
 
 export function renderJukebox(host: ModalHost, onTrackChange?: (label: string) => void): void {

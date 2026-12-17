@@ -5926,3 +5926,17 @@ test("winter challenge: lost award (won: false) does not satisfy Year-End Legend
   assert.match(storyEngine.formatSeasonalSealPayoffLine("winter", false), /optional.*Winter Seal.*YUKI.*Chronicle & Postcards/i);
   assert.match(storyEngine.formatSeasonalSealPayoffLine("winter", true), /Winter Seal.*YUKI.*earned/i);
 });
+
+test("pier game jam: unlock gate requires Chapter 7 or existing jam cart consistently across Chronicle and Expo Pier", () => {
+  assert.equal(typeof storyEngine.isPierGameJamUnlocked, "function", "isPierGameJamUnlocked must be exported");
+  assert.equal(storyEngine.isPierGameJamUnlocked({ seenChapters: [1, 2], jamCartridges: [] }), false);
+  assert.equal(storyEngine.isPierGameJamUnlocked({ seenChapters: [1, 2, 3, 4, 5, 6], jamCartridges: [] }), false);
+  assert.equal(storyEngine.isPierGameJamUnlocked({ seenChapters: [1, 2, 3, 4, 5, 6, 7], jamCartridges: [] }), true);
+  assert.equal(
+    storyEngine.isPierGameJamUnlocked({
+      seenChapters: [1],
+      jamCartridges: [{ id: "jam_1", title: "Enoden Noodle Orbit", topicId: "cooking", typeId: "course", modifierLabel: "Zero-G", crisisLabel: "Synth", score: 9, shellId: "teal", stickerId: "ramen", day: 10 }],
+    }),
+    true,
+  );
+});

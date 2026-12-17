@@ -531,6 +531,13 @@ export function markChapterSeen(chapter: ChapterNum, unlockScrapbook = false): S
   return st;
 }
 
+export function isPierGameJamUnlocked(
+  story?: Pick<StoryState, "seenChapters" | "jamCartridges">,
+): boolean {
+  const st = story ?? loadStoryState();
+  return st.seenChapters.includes(7) || st.jamCartridges.length > 0;
+}
+
 export function recordJamCartridge(record: JamCartridgeRecord): StoryState {
   const st = loadStoryState();
   const idx = st.jamCartridges.findIndex((j) => j.id === record.id);
