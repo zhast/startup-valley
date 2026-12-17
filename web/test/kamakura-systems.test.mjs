@@ -1361,7 +1361,7 @@ test("pitchReadiness: computeTeamCraftReadiness aggregates staff totals, inspire
   assert.equal(res.totalTech, 4);
   assert.equal(res.totalHype, 3);
   assert.equal(res.inspiredCount, 2);
-  assert.equal(res.engineLabel, "Kuma2D (+1★)");
+  assert.equal(res.engineLabel, "Kuma2D (+1 Score)");
   assert.equal(res.synergyTone, "great");
   assert.match(res.synergyLabel, /Great.*\+20%/);
 });
@@ -5939,4 +5939,54 @@ test("pier game jam: unlock gate requires Chapter 7 or existing jam cart consist
     }),
     true,
   );
+});
+
+test("kuma2d engine: active build direction, pitch score label, and launch post-mortem reflect authoritative engine bonus without false advice", () => {
+  // 1. Pitch readiness pill uses "+1 Score" (not "+1★" fan symbol)
+  const ready = storyEngine.computeTeamCraftReadiness({
+    staff: [{ id: "founder", hired: true, design: 2, tech: 2, hype: 2 }],
+    engineId: "whop_kit",
+  });
+  assert.equal(ready.engineLabel, "Kuma2D (+1 Score)");
+
+  // 2. Active build direction surfaces Kuma2D when authoritative dev.engine is set, and omits it on Hand-Rolled
+  const withEng = storyEngine.buildActiveBuildDirection({
+    dev: {
+      topicId: "cooking",
+      typeId: "template_pack",
+      pricePercent: 100,
+      priceCents: 1900,
+      engine: { id: "whop_kit", name: "TownSquare Kit Engine", scoreBonus: 1 },
+    },
+    typeWeights: { design: 1, tech: 2, hype: 1, priceCents: 1900 },
+  });
+  const engTag = withEng.tags.find((t) => t.id === "engine");
+  assert.ok(engTag, "Active build direction must show Kuma2D engine tag when dev.engine is active");
+  assert.match(engTag.label, /Kuma2D.*\+1/i);
+
+  const withoutEng = storyEngine.buildActiveBuildDirection({
+    dev: { topicId: "cooking", typeId: "template_pack", pricePercent: 100, priceCents: 1900, engine: null },
+    typeWeights: { design: 1, tech: 2, hype: 1, priceCents: 1900 },
+  });
+  assert.equal(withoutEng.tags.some((t) => t.id === "engine"), false, "Hand-Rolled build must not show engine tag");
+
+  // 3. Launch post-mortem shows Engine pill and never advises "Add Kuma2D Engine" when the release already used Kuma2D
+  const pmWithEngine = japaneseTheme.computeLaunchPostMortem(
+    {
+      topicId: "gaming",
+      typeId: "template_pack",
+      design: 8,
+      tech: 10,
+      hype: 8,
+      fit: "good",
+      bugs: 0,
+      review: { score: 8 },
+      engine: { id: "whop_kit", name: "TownSquare Kit Engine", scoreBonus: 1 },
+    },
+    { typeWeights: { design: 1, tech: 2, hype: 1, devDays: 2 }, currentDay: 6 },
+  );
+  const pmEngPill = pmWithEngine.pills.find((p) => p.id === "engine");
+  assert.ok(pmEngPill, "Post-mortem must surface Engine pill when release used Kuma2D");
+  assert.match(pmEngPill.value, /Kuma2D.*\+1/i);
+  assert.doesNotMatch(pmWithEngine.minaTip, /Add Kuma2D Engine|or Kuma2D Engine/i, "Mina must not advise adding Kuma2D when release already used it");
 });

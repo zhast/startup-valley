@@ -336,22 +336,37 @@ export function renderBoardTab(body: HTMLElement, tycoon: any, ctx: DrawerTabCon
     }
 
     if (eng) {
+      const engPriceCents = Number(eng.priceCents ?? eng.costCents ?? 12000);
+      const cashNowCents = Number(ctx.state?.journey?.company?.cashCents ?? 0);
+      const shortCents = Math.max(0, engPriceCents - cashNowCents);
       const eBox = document.createElement("div");
       eBox.className = "board-engine-box";
       eBox.innerHTML = `
         <div class="card-title">
           <span>Kuma2D Custom Engine</span>
-          <span class="badge ${eng.owned ? "great" : "amber"}">${eng.owned ? "Owned" : fmtMoney(eng.priceCents ?? eng.costCents ?? 12000)}</span>
+          <span class="badge ${eng.owned ? "great" : "amber"}">${eng.owned ? "Owned" : fmtMoney(engPriceCents)}</span>
         </div>
-        <div class="card-sub">In-house pixel renderer &amp; dialogue kit (+1 review score on games built with it).</div>
+        <div class="card-sub">${
+          eng.owned
+            ? "Owned — auto-equipped on new pitches (+1 review score up to 10/10; switchable in Pitch → Strategy &amp; Box)."
+            : "One-time kit (0 days · +1 review score up to 10/10 on games built with it; themes &amp; genres still unlock via RP above)."
+        }</div>
       `;
       if (!eng.owned) {
         const eb = document.createElement("button");
         eb.type = "button";
         eb.className = "action-btn";
-        eb.textContent = engCanBuy ? `Build Engine (${fmtMoney(eng.priceCents ?? eng.costCents ?? 12000)})` : sanitizeText(eng.reason || "Need more cash");
+        eb.textContent = engCanBuy ? `Build Engine (${fmtMoney(engPriceCents)})` : sanitizeText(eng.reason || "Need more cash");
         eb.disabled = !engCanBuy;
-        eb.addEventListener("click", () => void ctx.runAction(() => ctx.worker.buyEngine(eng.id), "Built Kuma2D Custom Engine!"));
+        if (!engCanBuy && shortCents > 0) {
+          eb.title = `Need ${fmtMoney(shortCents)} more cash for the one-time ${fmtMoney(engPriceCents)} Kuma2D Engine.`;
+        }
+        eb.addEventListener("click", () =>
+          void ctx.runAction(
+            () => ctx.worker.buyEngine(eng.id),
+            `Built Kuma2D Custom Engine (−${fmtMoney(engPriceCents)})! Auto-equipped on new pitches (+1 review score, up to 10/10).`,
+          ),
+        );
         eBox.appendChild(eb);
       }
       rdBody.appendChild(eBox);

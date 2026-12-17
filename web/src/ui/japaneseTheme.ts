@@ -1307,7 +1307,7 @@ export function drawDailyOmikuji(
 // Actionable Launch Review Post-Mortem Breakdown (Pure Authoritative Read)
 // ---------------------------------------------------------------------------
 export interface PostMortemPill {
-  id: "fit" | "craft" | "polish" | "market";
+  id: "fit" | "craft" | "polish" | "market" | "engine";
   label: string;
   value: string;
   tone: "great" | "good" | "amber" | "danger";
@@ -1535,12 +1535,20 @@ export function computeLaunchPostMortem(
     ? { id: "market", label: "Market Timing", value: "⚠ −10% Rival", tone: "danger" }
     : { id: "market", label: "Market Timing", value: "🌿 Neutral", tone: "good" };
 
+  const usedEngine = Boolean(
+    (typeof product?.engine === "object" && product.engine && (product.engine.id || Number(product.engine.scoreBonus ?? 0) > 0)) ||
+      (typeof product?.engine === "string" && product.engine !== "" && product.engine !== "none"),
+  );
+
   const pills: PostMortemPill[] = [
     { id: "fit", label: "Combo Fit", value: fitPillInfo.value, tone: fitPillInfo.tone },
     { id: "craft", label: "Craft Balance", value: craftVal, tone: craftTone },
     polishPill,
     marketPill,
   ];
+  if (usedEngine) {
+    pills.push({ id: "engine", label: "Engine", value: "Kuma2D (+1 score)", tone: "great" });
+  }
 
   // Actionable 1-line Mina Studio Tip grounded strictly in authoritative deterministic score/sales rules
   const bugPhrase = bugCount === 1 ? "that 1 remaining bug" : `those ${bugCount} remaining bugs`;
@@ -1574,9 +1582,13 @@ export function computeLaunchPostMortem(
     const weakest = d <= c && d <= h ? "Design" : c <= d && c <= h ? "Code" : "Hype";
     minaTip = `Boost ${weakest} with studio upgrades, crew training, or Focus shifts to push your next cartridge toward 9–10/10!`;
   } else if (fit !== "great") {
-    minaTip = "Solid craft! Pair a ★ Great combo or Kuma2D Engine (+1 review) to push into 9–10/10 Gold Foil (🔥 +20% Trends boost sales copies)!";
+    minaTip = usedEngine
+      ? "Solid craft with Kuma2D (+1 score) active! Pair a ★ Great combo to push into 9–10/10 Gold Foil (🔥 +20% Trends boost sales copies)!"
+      : "Solid craft! Pair a ★ Great combo or Kuma2D Engine (+1 review) to push into 9–10/10 Gold Foil (🔥 +20% Trends boost sales copies)!";
   } else {
-    minaTip = "Strong launch craft! Add Kuma2D Engine (+1 review) or recruit & train teammates to chase a 10/10 Kamakura classic!";
+    minaTip = usedEngine
+      ? "Strong launch craft with Kuma2D (+1 score) active! Recruit & train teammates to chase a 10/10 Kamakura classic!"
+      : "Strong launch craft! Add Kuma2D Engine (+1 review) or recruit & train teammates to chase a 10/10 Kamakura classic!";
   }
 
   return { pills, minaTip };

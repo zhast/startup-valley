@@ -1608,7 +1608,7 @@ export function computeTeamCraftReadiness(input: {
   const totalHype = baseHype + upgradeBonusHype;
   const trainingTodayCount = active.filter((s) => Boolean(s.trainedToday)).length;
   const inspiredCount = Math.max(0, Math.min(teamCount, Math.floor(Number(input.inspiredCount ?? 0))));
-  const engineLabel = input.engineId ? "Kuma2D (+1★)" : "Hand-Rolled";
+  const engineLabel = input.engineId ? "Kuma2D (+1 Score)" : "Hand-Rolled";
 
   const effTrendWindow: SeasonalLaunchWindow["trendWindow"] =
     input.trendWindow ?? (input.isFavored ? "full" : "none");
@@ -2647,6 +2647,11 @@ export function buildActiveBuildDirection(input: {
   if (focusStat === "design" || focusStat === "tech" || focusStat === "hype") {
     const fLbl = focusStat === "tech" ? "Code" : focusStat === "design" ? "Design" : "Hype";
     tags.push({ id: "focus", label: `Start +1 ${fLbl}`, tone: "great" });
+  }
+
+  const engId = typeof dev.engine === "object" && dev.engine ? String(dev.engine.id ?? "") : typeof dev.engine === "string" ? dev.engine : "";
+  if (engId && engId !== "none") {
+    tags.push({ id: "engine", label: "Kuma2D (+1 score)", tone: "great" });
   }
 
   const mktId = String(dev.marketing ?? "none");
